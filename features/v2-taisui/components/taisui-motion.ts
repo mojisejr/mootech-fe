@@ -342,8 +342,8 @@ export function startTaisui(root: HTMLElement, api: TaisuiApi): () => void {
     else if (p < 0.86 && p > 0.745 && heLinks.length) say(heLinks.length > 1 ? `เส้นที่วงล้อคือตัวที่เชื่อมกับแพะ: ${heLinks.map((l) => l.short).join(' · ')}` : heLinks[0].sentence, 'special')
     else if (p < 0.86) { const n = careCount(), h = heCount(); say(n || h ? `ตัวที่เรืองแสงคือของคุณ ปีนี้${n ? `มี ${n} เสาที่โดนแรงของปี` : ''}${n && h ? ' และ' : ''}${h ? `มี ${h} เสาที่จับมือกับปี` : ''}` : 'ตัวที่เรืองแสงคือของคุณ ปีนี้ไม่มีเสาไหนโดนแรงของปีตรงๆ ครับ', n ? 'special' : 'happy') }
     else if (offerKind() === 'none') say(me?.member && me.level === 'pro' ? 'คุณเป็นสมาชิก Pro แล้ว อ่านได้ครบทุกส่วนเลยครับ' : 'อ่านคำทำนายของคุณต่อได้เลยครับ', 'happy')
-    else if (offerKind() === 'upgrade') say(api.proOffer.discounted ? 'อ่านแบบย่อต่อได้เลยครับ หรืออัปเกรดเป็น Pro ลด 50%' : 'อ่านแบบย่อต่อได้เลยครับ หรืออัปเกรดเป็น Mumate Pro', 'happy')
-    else say(api.proOffer.discounted ? 'เลือกได้เลยครับ อ่านแบบย่อฟรี หรืออ่านแบบเต็มกับ Pro ลด 50%' : 'เลือกได้เลยครับ อ่านแบบย่อฟรี หรืออ่านแบบเต็มกับ Mumate Pro', 'happy')
+    else if (offerKind() === 'upgrade') say(api.proOffer.discounted ? 'อ่านฉบับย่อต่อได้เลยครับ หรืออัปเกรดเป็น Pro ลด 50%' : 'อ่านฉบับย่อต่อได้เลยครับ หรืออัปเกรดเป็น Mumate Pro', 'happy')
+    else say(api.proOffer.discounted ? 'เลือกได้เลยครับ อ่านฉบับย่อฟรี หรือดูดวงแบบเต็มกับ Pro ลด 50%' : 'เลือกได้เลยครับ อ่านฉบับย่อฟรี หรือดูดวงแบบเต็มกับ Mumate Pro', 'happy')
     bub.classList.toggle('dense', p >= 0.52 && p < 0.62 && (caps[Math.max(0, spot)] ?? '').split('\n').length > 2)
     updateNext(); updateDock()
   }
@@ -490,7 +490,7 @@ export function startTaisui(root: HTMLElement, api: TaisuiApi): () => void {
       art.appendChild(el('h3', undefined, 'ทำ 3 อย่างนี้'))
       const ul = el('ul', 'acts'); rd.actions.forEach((a, k) => { const li = el('li'); li.appendChild(el('span', undefined, String(k + 1))); li.appendChild(document.createTextNode(a)); ul.appendChild(li) }); art.appendChild(ul)
       // revision 0.14: the card's ask leads to the offer at the end of the page, not to the chat
-      const ask = el('button', 'ask') as HTMLButtonElement; ask.type = 'button'; ask.hidden = offerKind() === 'none'; ask.textContent = offerKind() === 'upgrade' ? (api.proOffer.discounted ? 'อัปเกรดเป็น Pro · ลด 50% ›' : 'อัปเกรดเป็น Mumate Pro ›') : api.proOffer.discounted ? 'อ่านแบบเต็ม · Pro ลด 50% ›' : 'อ่านแบบเต็ม · Mumate Pro ›'
+      const ask = el('button', 'ask') as HTMLButtonElement; ask.type = 'button'; ask.hidden = offerKind() === 'none'; ask.textContent = offerKind() === 'upgrade' ? (api.proOffer.discounted ? 'อัปเกรดเป็น Pro · ลด 50% ›' : 'อัปเกรดเป็น Mumate Pro ›') : api.proOffer.discounted ? 'ดูดวงแบบเต็มกับ Pro ลด 50% ›' : 'ดูดวงแบบเต็มกับ Mumate Pro ›'
       on(ask, 'click', () => { api.track('taisui_way', { pick: 'card' }); toSection('shop') })
       // the LINE send lives only on the share card (team review, revision 0.11)
       const foot = el('div', 'cfoot'); foot.appendChild(ask); art.appendChild(foot)
@@ -646,11 +646,11 @@ export function startTaisui(root: HTMLElement, api: TaisuiApi): () => void {
     const im = el('img'); im.src = api.sender?.image ?? '/images/v2/mascot/personas/mu/greet.png'; im.alt = ''
     const t = el('div'); t.append(el('b', undefined, `${api.sender?.name ?? 'เพื่อน'} ส่งอั่งเปาให้คุณ 🧧`), el('span', undefined, 'ในซองมีชี่ 5–10 · แอด LINE รับเพิ่มอีก 100 ชี่'))
     who.append(im, t); card.appendChild(who)
-    const b = el('button', 'pkLine') as HTMLButtonElement; b.type = 'button'; b.append(el('i', undefined, 'LINE'), document.createTextNode('เข้าสู่ระบบ · แกะซองเลย'))
+    const b = el('button', 'pkLine') as HTMLButtonElement; b.type = 'button'; b.append(el('i', undefined, 'LINE'), document.createTextNode('แกะซองเลย! · เข้าสู่ระบบด้วย LINE'))
     on(b, 'click', () => { api.track('taisui_login_click', { from: 'packet_invite' }); api.login(typed, 'packet') })
     card.appendChild(b)
     card.appendChild(el('p', 'pkNote', 'LINE จะถามให้แอด MuMate เป็นเพื่อน กด "เพิ่มเพื่อน" เพื่อรับ 100 ชี่'))
-    const lt = el('button', 'pkLater', 'ไว้ทีหลัง · ดูปีมะแมของฉันก่อน') as HTMLButtonElement; lt.type = 'button'
+    const lt = el('button', 'pkLater', 'ยังก่อน! ขอดูปีมะแมของฉันก่อนนะ') as HTMLButtonElement; lt.type = 'button'
     on(lt, 'click', () => { api.track('taisui_packet_later', { from: 'invite' }); card.remove(); lt.remove(); kept.forEach((c) => { c.hidden = false }); $('member').hidden = true; glideTo(0.3) })
     cta.append(card, lt)
     cleanups.push(() => { card.remove(); lt.remove(); kept.forEach((c) => { c.hidden = false }) })
@@ -669,7 +669,7 @@ export function startTaisui(root: HTMLElement, api: TaisuiApi): () => void {
     const card = el('div', 'wcard')
     const mem = Boolean(me?.member)
     card.appendChild(el('span', 'wlk', mem ? '✓ ล็อกอินแล้ว · ขั้นสุดท้าย' : '🔒 ปีของคุณรออยู่ข้างล่าง'))
-    const h = el('h2', undefined, 'คุณเกิดวันไหน?'); h.id = 'wallT'; card.appendChild(h)
+    const h = el('h2', undefined, 'อ๊ะ! ขอวันเกิดหน่อยนะ'); h.id = 'wallT'; card.appendChild(h)
     card.appendChild(el('p', 'wsub', needsBirth ? 'กรอกครั้งเดียว บันทึกลงบัญชีให้เลย ไม่ต้องไปกรอกในแอปอีก' : mem ? 'กรอกวันเกิด แล้วเสี่ยวมู่จะพาไปดูว่าปีมะแมส่งผลกับคุณยังไง' : 'กรอกวันเกิดก่อน แล้วเสี่ยวมู่จะพาไปดูว่าปีมะแมส่งผลกับคุณยังไง ฟรี ไม่ต้องล็อกอิน'))
     const copy = (src: HTMLSelectElement, label: string) => { const c = src.cloneNode(true) as HTMLSelectElement; c.removeAttribute('id'); c.className = ''; c.value = ''; c.setAttribute('aria-label', label); return c }
     card.appendChild(el('label', undefined, 'วัน เดือน ปีเกิด (พ.ศ.)'))
@@ -682,7 +682,7 @@ export function startTaisui(root: HTMLElement, api: TaisuiApi): () => void {
     const sex = el('div', 'wsex'); let sx = -1
     sexBtns.forEach((rb, i) => { const b = el('button', undefined, rb.textContent || '') as HTMLButtonElement; b.type = 'button'; b.setAttribute('aria-pressed', 'false'); on(b, 'click', () => { sx = i; sex.querySelectorAll('button').forEach((x, k) => x.setAttribute('aria-pressed', String(k === i))); check() }); sex.appendChild(b) })
     card.appendChild(sex)
-    const goLabel = needsBirth ? 'บันทึก แล้วดูปีมะแมของฉัน' : 'ดูปีมะแมของฉัน'
+    const goLabel = needsBirth ? 'บันทึกแล้วไปดูปีมะแมกัน!' : 'ดูปีมะแมของฉันกัน!'
     const go = el('button', 'wgo', goLabel) as HTMLButtonElement; go.type = 'button'; go.disabled = true
     const err = el('p', 'werr'); err.setAttribute('role', 'alert')
     card.append(go, err, el('p', 'whint', needsBirth ? 'แก้ไขได้ทีหลังในโปรไฟล์' : 'ใช้เวลาไม่ถึง 10 วินาที'))
@@ -787,8 +787,8 @@ export function startTaisui(root: HTMLElement, api: TaisuiApi): () => void {
     priceBox.appendChild(document.createTextNode(' / ปี'))
   }
   $('adOff').hidden = !offer.discounted
-  const proBtn = $<HTMLAnchorElement>('adPro'); proBtn.href = offer.href; proBtn.textContent = offer.discounted ? 'สมัคร Pro ลด 50%' : 'สมัคร Mumate Pro'
-  $('toFullT').textContent = offer.discounted ? 'อ่านแบบเต็ม · Pro ลด 50%' : 'อ่านแบบเต็ม · Mumate Pro'
+  const proBtn = $<HTMLAnchorElement>('adPro'); proBtn.href = offer.href; proBtn.textContent = offer.discounted ? 'สมัครเลย! Pro ลด 50%' : 'สมัครเลย! Mumate Pro'
+  $('toFullT').textContent = offer.discounted ? 'มาดูดวงแบบเต็มกัน! · Pro ลด 50%' : 'มาดูดวงแบบเต็มกัน! · Mumate Pro'
   // a visitor logs in on this page first, so the 100 QI is paid and shown here, then comes back to the shop
   on(proBtn, 'click', (e) => { api.track('taisui_shop', { item: 'pro' }); if (!member) { e.preventDefault(); gate('pro', 'shop') } })
   // revision 0.15: the page offers only what fits the reader. Pro (or a level we cannot read) sees no Pro offer,
@@ -807,9 +807,9 @@ export function startTaisui(root: HTMLElement, api: TaisuiApi): () => void {
     } else {
       $('adProCard').hidden = true
       $('toFull').hidden = true
-      $('toShort').textContent = 'อ่านคำทำนายของฉัน ›'
+      $('toShort').textContent = 'ไปดูดวงปีมะแมของฉันต่อกัน!'
       const pro = me?.member && me.level === 'pro'
-      if (pro) { const hd = root.querySelector('#shop .pagehd'); if (hd) hd.textContent = 'สำหรับสมาชิก Pro'; const kick = root.querySelector('#stat .kick'); if (kick) kick.textContent = 'สมาชิก Pro 👑 อ่านได้ครบทุกส่วน' }
+      if (pro) { const hd = root.querySelector('#shop .pagehd'); if (hd) hd.textContent = 'สำหรับสมาชิก Pro'; const q = root.querySelector('#stat .q'); if (q) q.textContent = 'ขอบคุณที่อยู่กับแก๊ง MuMate แบบ\u00a0Pro\u00a0นะ\u00a0👑' }
       const card = el('div', 'ad'); const ic = el('div', 'ic'); ic.appendChild(el('span', 'pkIc', '🧧')); card.appendChild(ic)
       const t = el('div'); t.append(el('b', undefined, 'ส่งอั่งเปาชวนเพื่อนดูปีมะแม'), el('p', undefined, 'เพื่อนเปิดซองได้ชี่ 5–10 และรู้ว่าปีนี้เข้ากับคุณแค่ไหน')); card.appendChild(t)
       const go = el('button', 'go', 'ส่งอั่งเปาให้เพื่อน') as HTMLButtonElement; go.type = 'button'; card.appendChild(go)
@@ -826,12 +826,12 @@ export function startTaisui(root: HTMLElement, api: TaisuiApi): () => void {
     api.track('taisui_gate', { from })
     const g = el('div', 'gate'); g.setAttribute('role', 'dialog'); g.setAttribute('aria-modal', 'true'); g.setAttribute('aria-label', 'เข้าสู่ระบบเพื่ออ่านปีของคุณ')
     const c = el('div', 'gc')
-    c.appendChild(el('h3', undefined, next === 'shop' ? 'เข้าสู่ระบบก่อนสมัคร Pro' : 'อ่านปีมะแมของคุณต่อ'))
+    c.appendChild(el('h3', undefined, next === 'shop' ? 'เข้าสู่ระบบก่อนสมัคร Pro' : 'อีกนิดเดียว! เข้าสู่ระบบแล้วอ่านปีของคุณต่อกัน'))
     c.appendChild(el('p', undefined, 'เข้าสู่ระบบด้วย LINE ครั้งเดียว ใช้เวลาไม่ถึงนาที'))
     const ul = el('ul'); ['คำทำนายทั้ง 4 เสาของคุณ', 'โคม 12 เดือน ดูว่าเดือนไหนต้องระวัง', 'รับ 100 ชี่ เมื่อเป็นเพื่อน MuMate ใน LINE'].forEach((t) => ul.appendChild(el('li', undefined, t))); c.appendChild(ul)
     const line = el('button', 'line', 'เข้าสู่ระบบด้วย LINE') as HTMLButtonElement; line.type = 'button'
     on(line, 'click', () => { api.track('taisui_login_click', { from }); g.remove(); api.login(typed, next) })
-    const later2 = el('button', 'later', 'ไว้ทีหลัง') as HTMLButtonElement; later2.type = 'button'
+    const later2 = el('button', 'later', 'ยังก่อน! ไว้ทีหลังนะ') as HTMLButtonElement; later2.type = 'button'
     const close = () => { g.remove(); document.removeEventListener('keydown', onKey) }
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
     on(later2, 'click', close); on(g, 'click', (e) => { if (e.target === g) close() }); document.addEventListener('keydown', onKey)
@@ -842,7 +842,7 @@ export function startTaisui(root: HTMLElement, api: TaisuiApi): () => void {
   // revision 0.14: every part ends with a way on; the months lead to the shop, the shop to the share card
   const toShop = el('button', 'waynext') as HTMLButtonElement; toShop.type = 'button'; toShop.appendChild(document.createTextNode('ต่อไป: ของขวัญปีมะแมของคุณ')); toShop.appendChild(el('i'))
   $('moSec').appendChild(toShop); on(toShop, 'click', () => toSection('shop'))
-  const toShare = el('button', 'waynext') as HTMLButtonElement; toShare.type = 'button'; toShare.appendChild(document.createTextNode('ยังไม่พร้อม? ส่งอั่งเปาให้เพื่อนก่อน')); toShare.appendChild(el('i'))
+  const toShare = el('button', 'waynext') as HTMLButtonElement; toShare.type = 'button'; toShare.appendChild(document.createTextNode('ยังก่อน! งั้นส่งอั่งเปาให้เพื่อนก่อนนะ')); toShare.appendChild(el('i'))
   $('shop').appendChild(toShare); on(toShare, 'click', () => toSection('share'))
   // a visitor cannot send a red packet before logging in (owner, 2026-11-25): the way to the share card is members' only
   const syncShare = () => { toShare.hidden = !member || offerKind() === 'none' }
