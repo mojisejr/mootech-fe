@@ -15,8 +15,8 @@
 // = phase 'resolving' && user null) to disambiguate: true → still loading (skeleton); false + null user →
 // settled-with-no-row (empty state). Without it the hook cannot tell a wait from a failure and would either
 // flash the empty state during load (the old bug) or hang forever on error.
-import { useEffect, useState } from 'react'
-import { userRowToFeCalcInput, isBirthProfileComplete } from '@/lib/bazi-bridge/input'
+import { useEffect, useMemo, useState } from 'react'
+import { userRowToFeCalcInput, isBirthProfileComplete, type FeCalcInput } from '@/lib/bazi-bridge/input'
 import type { HomeUser } from '@/features/auth/hooks/useV2Home'
 import type { DailyFortune, HomePersona } from '@/pages/api/home-fortune'
 
@@ -26,7 +26,7 @@ export type { DailyFortune, HomePersona }
 // (ธาตุ + strength) — bazi derives them from the same compute, so exposing both here keeps it to a
 // single round-trip (no second bazi compute). ScoreRingCard consumes `fortune`; the greeting ธาตุ
 // line consumes `persona.strengthLabel` (element comes from the compute/mascot source at the wire).
-export function useHomeFortune(user: HomeUser | null, userLoading: boolean): { fortune: DailyFortune | null; persona: HomePersona | null; loading: boolean } {
+export function useHomeFortune(user: HomeUser | null, userLoading: boolean): { fortune: DailyFortune | null; persona: HomePersona | null; loading: boolean; person: FeCalcInput | null } {
   const [fortune, setFortune] = useState<DailyFortune | null>(null)
   const [persona, setPersona] = useState<HomePersona | null>(null)
   const [loading, setLoading] = useState(true)
@@ -94,5 +94,12 @@ export function useHomeFortune(user: HomeUser | null, userLoading: boolean): { f
     }
   }, [user, userLoading])
 
-  return { fortune, persona, loading }
+  // Home v3 slice 5 — the SAME person this hook sends to home-fortune, handed to the seven-day strip so its
+  // calendar reads compute the same chart. null whenever this hook would not ask for a fortune.
+  const person = useMemo(
+    () => (!userLoading && user && !user.error && user.user_id && isBirthProfileComplete(user) ? userRowToFeCalcInput(user) : null),
+    [user, userLoading],
+  )
+
+  return { fortune, persona, loading, person }
 }

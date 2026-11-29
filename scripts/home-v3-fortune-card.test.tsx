@@ -118,11 +118,12 @@ describe('home v3 slice 2 — the card', () => {
     expect(screen.getByTestId('home-fortune-full').getAttribute('href')).toBe('/v2/calendar')
   })
 
-  it('leaves out แชร์ให้เพื่อน and the seven-day strip (slice 5)', () => {
+  it('leaves out แชร์ให้เพื่อน; without a strip prop no strip renders (the strip is slice 5)', () => {
     const { container } = render(<HomeFortuneCard {...base} />)
     expect(container.textContent).not.toContain('แชร์')
     expect(container.querySelectorAll('a').length).toBe(2)
-    expect(src('features/v2-home/components/HomeFortuneCard.tsx')).not.toMatch(/from 'framer-motion'|navigator\.share/)
+    expect(screen.queryByTestId('home-week')).toBeNull()
+    expect(src('features/v2-home/components/HomeFortuneCard.tsx')).not.toMatch(/navigator\.share/)
   })
 
   it('colour rows: loading keeps a placeholder, empty groups hide, nothing at all hides the row', () => {
