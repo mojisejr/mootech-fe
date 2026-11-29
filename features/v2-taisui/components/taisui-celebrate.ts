@@ -42,11 +42,11 @@ export function celebrate(host: HTMLElement, o: CelebrateOpts): () => void {
     card.appendChild(el('div', 'celT', `คุณรับ ${o.qi} ชี่จากการแอด LINE ไปแล้ว`))
     card.appendChild(el('p', 'celUse', 'สิทธิ์นี้ได้ครั้งเดียวต่อคน · ส่งอั่งเปาให้เพื่อน เพื่อนเปิดซองได้ชี่ 5–10 ชี่'))
   } else if (o.gifts?.length) {
-    card.appendChild(el('div', 'celK', 'ยินดีต้อนรับสู่แก๊งมูเมท!'))
+    card.appendChild(el('div', 'celK', 'ยินดีต้อนรับสู่แก๊ง MuMate!'))
     const g = el('div', 'celGifts')
     o.gifts.forEach(([n, t]) => { const r = el('div'); r.append(el('b', undefined, n), el('span', undefined, t)); g.appendChild(r) })
     card.appendChild(g)
-    card.appendChild(el('p', 'celUse', o.readLabel ? 'เข้ากระเป๋าแล้ว · อีกขั้นเดียว กรอกวันเกิดแล้วดูปีมะแมของคุณ' : 'เข้ากระเป๋าแล้ว ใช้ถามเสี่ยวมู่ต่อได้'))
+    card.appendChild(el('p', 'celUse', o.readLabel ? 'มาใช้ดวงของคุณวางแผนรับปีมะแมไปด้วยกันนะ · อีกขั้นเดียว กรอกวันเกิดแล้วไปดูกัน!' : 'เข้ากระเป๋าแล้ว ใช้ถามเสี่ยวมู่ต่อได้'))
   } else {
     card.appendChild(el('div', 'celK', 'ขอบคุณที่เป็นเพื่อน MuMate ใน LINE'))
     big.appendChild(num); big.appendChild(el('small', undefined, 'ชี่')); card.appendChild(big)

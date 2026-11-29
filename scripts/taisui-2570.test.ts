@@ -244,8 +244,11 @@ describe('the LINE OA reward after login', () => {
       expect(oaClaimFrom(status, body)).toEqual({ state: 'skip' })
     }
   })
-  it('sends the red packet through LINE only', () => {
-    expect(TAISUI_MARKUP).toContain('ส่งอั่งเปาทาง LINE')
+  it('sends the red packet through LINE only', async () => {
+    const fs = await import('node:fs')
+    const motion = fs.readFileSync('features/v2-taisui/components/taisui-motion.ts', 'utf8')
+    expect(TAISUI_MARKUP).toContain('id="sendPk" style="animation:none">ส่งอั่งเปาให้เพื่อนกัน!</button>')
+    expect(motion).toMatch(/https:\/\/line\.me/)
   })
 })
 
@@ -304,7 +307,7 @@ describe('the page after the team review (revision 0.11)', () => {
     expect(TAISUI_MARKUP).not.toMatch(/wishform|wishsky|ปล่อยโคม/)
     const fs = await import('node:fs')
     const motion = fs.readFileSync('features/v2-taisui/components/taisui-motion.ts', 'utf8').split('\n').filter((l) => !l.trim().startsWith('//')).join('\n')
-    expect(TAISUI_MARKUP.match(/ทาง LINE<\/button>/g)).toHaveLength(1)
+    expect(TAISUI_MARKUP.match(/id="sendPk"/g)).toHaveLength(1)
     expect(motion).not.toMatch(/ทาง LINE`|'ส่งอั่งเปาทาง LINE'|line_pillar|api\.lantern/)
   })
   it('types no price into the page: the shop prices come from the server (revision 0.14)', () => {
@@ -459,7 +462,7 @@ describe('the team meeting of 2026-11-24 (revision 0.14)', () => {
   it('offers อ่านแบบย่อ and อ่านแบบเต็ม on the count; อ่านแบบเต็ม lands on the shop', async () => {
     const fs = await import('node:fs')
     const motion = fs.readFileSync('features/v2-taisui/components/taisui-motion.ts', 'utf8')
-    expect(TAISUI_MARKUP).toMatch(/id="toFull"[\s\S]*id="toShort">อ่านแบบย่อ · ฟรี</)
+    expect(TAISUI_MARKUP).toMatch(/id="toFull"[\s\S]*id="toShort">ยังก่อน! ขออ่านฉบับย่อต่ออีกสักนิดนะ</)
     expect(motion).toMatch(/on\(\$\('toFull'\), 'click', \(\) => \{[^\n]*toSection\('shop'\)/)
     // the short read is free for everyone: it glides to the year, and the login waits at the year's end
     expect(motion).toMatch(/on\(\$\('toShort'\), 'click', \(\) => \{[^\n]*toSection\(roleSec\.hidden \? 'readT' : 'yearSec'\)/)
@@ -594,5 +597,26 @@ describe('fit the page to who reads it (revision 0.15)', () => {
   })
   it('registers its analytics events', () => {
     for (const e of ['taisui_save_birth', 'taisui_packet_way', 'taisui_packet_later', 'taisui_google'] as const) expect(ANALYTICS_EVENTS[e]).toBeDefined()
+  })
+})
+
+describe('one voice across the page (owner, 2026-11-29: the copywriter\'s count words, C2)', () => {
+  it('opens the count with the copywriter\'s words and keeps the Pro button as short as before', async () => {
+    const fs = await import('node:fs')
+    const motion = fs.readFileSync('features/v2-taisui/components/taisui-motion.ts', 'utf8')
+    expect(TAISUI_MARKUP).toContain('<span class="kick">อ๊ะ! คุณคือหนึ่งใน..</span>')
+    expect(TAISUI_MARKUP).toContain('<p class="fam">คนที่แวะมาเช็กดวง เตรียมรับปีมะแม 2570 ไปด้วยกัน!</p><p class="q">อยากรู้ไหมว่าปี 70 นี้มีอะไรที่คุณต้องเตรียมรับมือบ้าง?</p>')
+    expect(TAISUI_MARKUP).toContain('<small>คำทำนายละเอียด วางแผน 365 วัน ถามเสี่ยวมู่ไม่จำกัด</small>')
+    expect(motion).toContain("$('toFullT').textContent = offer.discounted ? 'มาดูดวงแบบเต็มกัน! · Pro ลด 50%' : 'มาดูดวงแบบเต็มกัน! · Mumate Pro'")
+    // a Pro member is thanked where the others are asked, and is offered nothing
+    expect(motion).toContain("q.textContent = 'ขอบคุณที่อยู่กับแก๊ง MuMate แบบ\\u00a0Pro\\u00a0นะ\\u00a0👑'")
+  })
+  it('spells the gang one way and starts the approved quiet ways out with ยังก่อน!', async () => {
+    const fs = await import('node:fs')
+    const all = ['taisui-motion.ts', 'taisui-celebrate.ts'].map((f) => fs.readFileSync(`features/v2-taisui/components/${f}`, 'utf8')).join('\n') + TAISUI_MARKUP
+    expect(all).not.toContain('แก๊งมูเมท')
+    expect(all).toContain('ยินดีต้อนรับสู่แก๊ง MuMate!')
+    for (const later of ['ยังก่อน! ขอดูปีมะแมของฉันก่อนนะ', 'ยังก่อน! ไว้ทีหลังนะ', 'ยังก่อน! งั้นส่งอั่งเปาให้เพื่อนก่อนนะ']) expect(all).toContain(later)
+    expect(all).not.toMatch(/อ่านแบบเต็ม ·|อ่านแบบย่อฟรี/)
   })
 })
