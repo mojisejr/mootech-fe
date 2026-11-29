@@ -22,8 +22,8 @@ const tracks = vi.hoisted(() => [] as Array<[string, Record<string, unknown>]>)
 vi.mock('next/config', () => ({ default: () => ({ publicRuntimeConfig: {}, serverRuntimeConfig: {} }) }))
 vi.mock('next/router', () => ({ useRouter: () => ({ pathname: nav.pathname, push: nav.push }) }))
 vi.mock('next/image', () => ({ default: () => null }))
-vi.mock('next/link', () => ({ default: ({ href, children, onClick, 'data-testid': tid }: { href: string; children: React.ReactNode; onClick?: () => void; 'data-testid'?: string }) => (
-  <a href={href} data-testid={tid} onClick={(e) => { e.preventDefault(); onClick?.() }}>{children}</a>
+vi.mock('next/link', () => ({ default: ({ href, children, onClick, 'data-testid': tid }: { href: string; children: React.ReactNode; onClick?: (e: React.MouseEvent) => void; 'data-testid'?: string }) => (
+  <a href={href} data-testid={tid} onClick={(e) => { onClick?.(e); e.preventDefault() }}>{children}</a>
 ) }))
 vi.mock('@/lib/auth/use-current-user', () => ({
   useCurrentUser: () => ({ userId: auth.status === 'authed' ? 'u-1' : '', status: auth.status }),
@@ -31,8 +31,9 @@ vi.mock('@/lib/auth/use-current-user', () => ({
 vi.mock('@/lib/analytics/track', () => ({ track: (name: string, params: Record<string, unknown> = {}) => { tracks.push([name, params]); return { ok: true } } }))
 
 import { QiChip } from '@/features/v2-home/components/QiChip'
-import { ShortcutBar, withShortcut } from '@/features/v2-home/components/ShortcutBar'
-import { parseShortcuts, DEFAULT_SHORTCUTS, SHORTCUT_CATALOG, SHORTCUT_KEY, SHORTCUT_SLOTS } from '@/features/v2-home/shortcuts'
+import { LONG_PRESS_MS, ShortcutBar } from '@/features/v2-home/components/ShortcutBar'
+import { FAVOURITE_CATALOG, FAVOURITE_KEY, FAVOURITE_SLOTS, moveFavourite, parseFavourites, togglePin } from '@/features/v2-home/shortcuts'
+import { existsSync, readdirSync } from 'node:fs'
 import { formatCountdown, limitedOfferConfig, limitedOfferFrom, parseOffer } from '@/features/v2-home/limited-offer'
 import { PromoPopup } from '@/features/v2-home/components/PromoPopup'
 import { ANALYTICS_EVENTS, FORBIDDEN_PARAM_KEY } from '@/lib/analytics/events'
@@ -74,60 +75,151 @@ describe('H1 ชิป QI', () => {
   })
 })
 
-describe('H2 ทางลัด 4 ช่อง', () => {
-  it('parseShortcuts: ค่าว่าง/พัง → ค่าเริ่มต้น · key ไม่รู้จัก/ซ้ำ → ตัดแล้วเติม · เกิน → ตัดเหลือ 4', () => {
-    expect(SHORTCUT_SLOTS).toBe(4)
-    expect(DEFAULT_SHORTCUTS.length).toBe(4)
-    expect(parseShortcuts(null)).toEqual([...DEFAULT_SHORTCUTS])
-    expect(parseShortcuts('{oops')).toEqual([...DEFAULT_SHORTCUTS])
-    expect(parseShortcuts('["qi"]')).toEqual(['qi', 'destiny', 'calendar', 'love'])
-    expect(parseShortcuts('["qi","destiny","destiny","ghost-key","calendar","shop"]')).toEqual(['qi', 'destiny', 'calendar', 'shop'])
-    for (const k of DEFAULT_SHORTCUTS) expect(SHORTCUT_CATALOG.some((s) => s.key === k), k).toBe(true)
+describe('H2 ฟีเจอร์โปรดของฉัน (Figma 55755:5168 · 55755:6596)', () => {
+  const DESIGN_ORDER = ['sian', 'love', 'oracle', 'spirit', 'lifecode', 'phone', 'manifest']
+  const OLD_KEYS = ['destiny', 'calendar', 'colleague', 'shop', 'qi', 'referral', 'service', 'account']
+  const saved = () => JSON.parse(window.localStorage.getItem(FAVOURITE_KEY) ?? 'null')
+  const pageExists = (href: string) => {
+    const base = join(process.cwd(), 'pages', href.replace(/^\//, ''))
+    if (existsSync(`${base}.tsx`) || existsSync(join(base, 'index.tsx'))) return true
+    // หน้าแบบ dynamic route ([type].tsx) ในโฟลเดอร์แม่
+    const dir = join(base, '..')
+    return existsSync(dir) && readdirSync(dir).some((f) => /^\[[^\]]+\]\.tsx$/.test(f))
+  }
+
+  it('รายการ: 7 อย่างตามเฟรมเรียงก่อน แล้วต่อด้วยทางลัดชุดเดิม · ทุกลิงก์เป็นหน้าที่มีจริง · เซียมซีไปโป๊ยเซียน', () => {
+    expect(FAVOURITE_SLOTS).toBe(4)
+    expect(FAVOURITE_CATALOG.slice(0, 7).map((f) => f.key)).toEqual(DESIGN_ORDER)
+    expect(FAVOURITE_CATALOG.slice(7).map((f) => f.key)).toEqual(OLD_KEYS)
+    expect(FAVOURITE_CATALOG.find((f) => f.key === 'sian')?.href).toBe('/v2/fortune/sage')
+    expect(new Set(FAVOURITE_CATALOG.map((f) => f.key)).size).toBe(FAVOURITE_CATALOG.length)
+    for (const f of FAVOURITE_CATALOG) {
+      expect(pageExists(f.href), f.href).toBe(true)
+      if ('src' in f.icon) expect(existsSync(join(process.cwd(), 'public', f.icon.src)), f.icon.src).toBe(true)
+    }
   })
 
-  it('🔴 เฟรม SSR = บล็อกเทา 4 ก้อน ไม่มีลิงก์ (ไม่อ่าน storage ฝั่ง server) → หลัง mount = ทางลัดเริ่มต้น', async () => {
+  it('parseFavourites: ว่าง/พัง → [] (คนใหม่ไม่ได้ค่าเริ่มต้น) · key ไม่รู้จัก/ซ้ำ → ตัด · เกิน → 4 · ของที่บันทึกจากรอบแรกยังใช้ได้', () => {
+    expect(parseFavourites(null)).toEqual([])
+    expect(parseFavourites('{oops')).toEqual([])
+    expect(parseFavourites('"qi"')).toEqual([])
+    expect(parseFavourites('["qi","ghost-key","qi","love"]')).toEqual(['qi', 'love'])
+    expect(parseFavourites('["sian","love","oracle","spirit","phone"]')).toEqual(['sian', 'love', 'oracle', 'spirit'])
+    // รายการที่รอบแรก (PR 980) บันทึกไว้ — 4 ช่องเต็ม key เดิม
+    expect(parseFavourites('["destiny","calendar","love","shop"]')).toEqual(['destiny', 'calendar', 'love', 'shop'])
+  })
+
+  it('togglePin / moveFavourite (pure): ปัก = ต่อท้าย · ปักซ้ำ = เอาออก · ครบ 4 ปักเพิ่มไม่ได้ · ลาก = ย้ายแล้วตัวอื่นเลื่อนหลบ', () => {
+    expect(togglePin([], 'sian')).toEqual(['sian'])
+    expect(togglePin(['sian', 'love'], 'sian')).toEqual(['love'])
+    expect(togglePin(['sian', 'love', 'oracle', 'spirit'], 'phone')).toEqual(['sian', 'love', 'oracle', 'spirit'])
+    expect(togglePin(['sian'], 'ghost-key')).toEqual(['sian'])
+    expect(moveFavourite(['a', 'b', 'c', 'd'], 0, 2)).toEqual(['b', 'c', 'a', 'd'])
+    expect(moveFavourite(['a', 'b', 'c', 'd'], 3, 0)).toEqual(['d', 'a', 'b', 'c'])
+    expect(moveFavourite(['a', 'b'], 0, 5)).toEqual(['a', 'b'])
+  })
+
+  it('🔴 เฟรม SSR = บล็อกเทา 4 ก้อน ไม่มีลิงก์ ไม่มีป้าย (ไม่อ่าน storage ฝั่ง server)', () => {
     const ssr = renderToString(<ShortcutBar />)
-    expect(ssr.match(/home-shortcut-skeleton-/g)?.length).toBe(4)
+    expect(ssr.match(/home-fav-skeleton-/g)?.length).toBe(4)
     expect(ssr).not.toContain('href=')
-    render(<ShortcutBar />)
-    const first = await screen.findByTestId('home-shortcut-0')
-    expect(first.getAttribute('href')).toBe('/v2/destiny')
-    expect(screen.getByTestId('home-shortcut-1').getAttribute('href')).toBe('/v2/calendar')
-    expect(screen.getByTestId('home-shortcut-2').getAttribute('href')).toBe('/v2/service/compatibility/love')
-    expect(screen.getByTestId('home-shortcut-3').getAttribute('href')).toBe('/v2/shop')
-    expect(screen.queryAllByTestId(/^home-shortcut-skeleton-/)).toEqual([])
-    fireEvent.click(screen.getByTestId('home-shortcut-0'))
-    expect(tracks).toEqual([['home_shortcut_open', { slot: '0', target: 'destiny' }]])
+    expect(ssr).not.toContain('home-fav-new')
   })
 
-  it('อ่านค่าที่เคยตั้งไว้จาก storage · กดแก้ไข → เลือก → บันทึก + สลับไม่ให้ช่องซ้ำ + ชีตอยู่ที่ body', async () => {
-    window.localStorage.setItem(SHORTCUT_KEY, JSON.stringify(['qi', 'calendar', 'love', 'shop']))
+  it('ขั้น 1: คนใหม่ = ช่องว่าง 4 ช่อง ป้าย "ใหม่" 0/4 และบรรทัดบอกวิธี', async () => {
     render(<ShortcutBar />)
-    expect((await screen.findByTestId('home-shortcut-0')).getAttribute('href')).toBe('/v2/qi')
-    fireEvent.click(screen.getByTestId('home-shortcut-toggle-edit'))
-    fireEvent.click(screen.getByTestId('home-shortcut-edit-0'))
-    // เลือก "shop" ให้ช่อง 0 ทั้งที่ shop อยู่ช่อง 3 → สลับ: ช่อง 0 = shop, ช่อง 3 = qi
-    const dialog = screen.getByRole('dialog', { name: 'เลือกทางลัด' })
+    expect(await screen.findByTestId('home-fav-new')).toBeTruthy()
+    expect(screen.getByTestId('home-fav-count').textContent).toBe('0/4')
+    for (let i = 0; i < 4; i++) expect(screen.getByTestId(`home-fav-add-${i}`)).toBeTruthy()
+    expect(screen.getByText('แตะ + เพื่อปักฟีเจอร์ที่ใช้บ่อยไว้หน้าแรก ใส่ได้ 4 อย่าง')).toBeTruthy()
+    expect(screen.queryByTestId('home-fav-edit')).toBeNull()
+  })
+
+  it('ขั้น 2–4: แตะ + → ชีตที่ body ปุ่มเสร็จยังกดไม่ได้ → ปัก 2 อย่าง 2/4 → เสร็จ = บันทึก + ไอคอนขึ้น + toast + ป้ายใหม่หาย', async () => {
+    render(<ShortcutBar />)
+    fireEvent.click(await screen.findByTestId('home-fav-add-2'))
+    const dialog = screen.getByRole('dialog', { name: 'เลือกฟีเจอร์โปรด' })
     expect(dialog.parentElement?.parentElement).toBe(document.body)
-    fireEvent.click(screen.getByTestId('home-shortcut-pick-shop'))
-    expect(JSON.parse(window.localStorage.getItem(SHORTCUT_KEY) ?? '[]')).toEqual(['shop', 'calendar', 'love', 'qi'])
+    expect((screen.getByTestId('home-fav-done') as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByTestId('home-fav-sheet-count').textContent).toBe('เลือกแล้ว 0/4')
+    fireEvent.click(screen.getByTestId('home-fav-pin-sian'))
+    fireEvent.click(screen.getByTestId('home-fav-pin-love'))
+    expect(screen.getByTestId('home-fav-sheet-count').textContent).toBe('เลือกแล้ว 2/4')
+    expect(screen.getByTestId('home-fav-pin-sian').textContent).toBe('ปักแล้ว')
+    expect(saved()).toBeNull() // ยังไม่บันทึกจนกว่าจะกดเสร็จ
+    fireEvent.click(screen.getByTestId('home-fav-done'))
+    expect(saved()).toEqual(['sian', 'love'])
     expect(screen.queryByRole('dialog')).toBeNull()
-    // เลือกแล้วออกจากโหมดแก้ไขอัตโนมัติ → ไทล์กลับเป็นลิงก์
-    expect(screen.getByTestId('home-shortcut-0').getAttribute('href')).toBe('/v2/shop')
-    expect(screen.getByTestId('home-shortcut-3').getAttribute('href')).toBe('/v2/qi')
-    expect(tracks).toContainEqual(['home_shortcut_set', { slot: '0', target: 'shop' }])
+    expect(screen.getByTestId('home-fav-link-0').getAttribute('href')).toBe('/v2/fortune/sage')
+    expect(screen.getByTestId('home-fav-link-1').getAttribute('href')).toBe('/v2/service/compatibility/love')
+    expect(screen.getByTestId('home-fav-add-2')).toBeTruthy()
+    expect(screen.getByTestId('home-fav-toast').textContent).toContain('ปักไว้หน้าแรกแล้ว 2 อย่าง')
+    expect(screen.queryByTestId('home-fav-new')).toBeNull()
+    expect(screen.getByTestId('home-fav-edit')).toBeTruthy()
+    expect(tracks).toEqual([
+      ['home_shortcut_set', { slot: '0', target: 'sian' }],
+      ['home_shortcut_set', { slot: '1', target: 'love' }],
+    ])
   })
 
-  it('withShortcut (pure): ไม่มีช่องซ้ำหลังสลับ · เลือกของใหม่ = แทนที่ตรง ๆ', () => {
-    expect(withShortcut(['a', 'b', 'c', 'd'], 0, 'd')).toEqual(['d', 'b', 'c', 'a'])
-    expect(withShortcut(['a', 'b', 'c', 'd'], 1, 'a')).toEqual(['b', 'a', 'c', 'd'])
-    expect(withShortcut(['a', 'b', 'c', 'd'], 2, 'z')).toEqual(['a', 'b', 'z', 'd'])
+  it('ขั้น 5: ครบ 4 → แถวที่เหลือกดไม่ได้ + ข้อความให้เอาออกก่อน · เอาออก 1 → ปักอย่างอื่นได้', async () => {
+    render(<ShortcutBar />)
+    fireEvent.click(await screen.findByTestId('home-fav-add-0'))
+    for (const k of ['sian', 'love', 'oracle', 'spirit']) fireEvent.click(screen.getByTestId(`home-fav-pin-${k}`))
+    expect(screen.getByTestId('home-fav-full').textContent).toBe('ครบ 4 อย่างแล้ว ถ้าจะปักเพิ่ม ให้เอาออกก่อน 1 อย่าง')
+    expect((screen.getByTestId('home-fav-pin-lifecode') as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByTestId('home-fav-pin-sian') as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.click(screen.getByTestId('home-fav-pin-oracle'))
+    expect(screen.queryByTestId('home-fav-full')).toBeNull()
+    fireEvent.click(screen.getByTestId('home-fav-pin-lifecode'))
+    fireEvent.click(screen.getByTestId('home-fav-done'))
+    expect(saved()).toEqual(['sian', 'love', 'spirit', 'lifecode'])
+    expect(screen.queryAllByTestId(/^home-fav-add-/)).toEqual([])
   })
 
-  it('storage เสีย (private mode) → ใช้ค่าเริ่มต้นได้ ไม่ล้ม', async () => {
+  it('ขั้น 6: ของที่บันทึกไว้แล้วขึ้นตามเดิม · แก้ไข → เอาออก → เสร็จ · แตะพื้นหลัง = ยกเลิก ไม่บันทึก', async () => {
+    window.localStorage.setItem(FAVOURITE_KEY, JSON.stringify(['destiny', 'calendar', 'love', 'shop']))
+    render(<ShortcutBar />)
+    expect((await screen.findByTestId('home-fav-link-0')).getAttribute('href')).toBe('/v2/destiny')
+    expect(screen.getByTestId('home-fav-link-3').getAttribute('href')).toBe('/v2/shop')
+    fireEvent.click(screen.getByTestId('home-fav-edit'))
+    fireEvent.click(screen.getByTestId('home-fav-pin-calendar'))
+    fireEvent.click(screen.getByRole('dialog').parentElement as HTMLElement) // พื้นหลัง
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(saved()).toEqual(['destiny', 'calendar', 'love', 'shop'])
+    fireEvent.click(screen.getByTestId('home-fav-edit'))
+    fireEvent.click(screen.getByTestId('home-fav-pin-calendar'))
+    fireEvent.click(screen.getByTestId('home-fav-done'))
+    expect(saved()).toEqual(['destiny', 'love', 'shop'])
+    expect(screen.getByTestId('home-fav-add-3')).toBeTruthy()
+  })
+
+  it('แตะไอคอน = เปิดหน้า + track · กดค้าง = ยกขึ้นพร้อม overlay ปล่อยแล้ววางคืน และไม่นับเป็นการแตะเปิด', async () => {
+    window.localStorage.setItem(FAVOURITE_KEY, JSON.stringify(['sian', 'love']))
+    render(<ShortcutBar />)
+    fireEvent.click(await screen.findByTestId('home-fav-link-1'))
+    expect(tracks).toEqual([['home_shortcut_open', { slot: '1', target: 'love' }]])
+    tracks.length = 0
+    vi.useFakeTimers()
+    fireEvent.pointerDown(screen.getByTestId('home-fav-0'), { clientX: 10, clientY: 10 })
+    act(() => { vi.advanceTimersByTime(LONG_PRESS_MS + 10) })
+    expect(screen.getByTestId('home-fav-overlay')).toBeTruthy()
+    act(() => { window.dispatchEvent(new Event('pointerup')) })
+    expect(screen.queryByTestId('home-fav-overlay')).toBeNull()
+    fireEvent.click(screen.getByTestId('home-fav-link-0'))
+    expect(tracks).toEqual([]) // คลิกที่ตามหลังการกดค้าง ไม่เปิดหน้า
+    expect(saved()).toEqual(['sian', 'love']) // ไม่ได้ลาก ลำดับเดิม
+    // ขยับนิ้วก่อนครบเวลา = เลื่อนหน้า ไม่ยกขึ้น
+    fireEvent.pointerDown(screen.getByTestId('home-fav-1'), { clientX: 10, clientY: 10 })
+    fireEvent.pointerMove(screen.getByTestId('home-fav-1'), { clientX: 10, clientY: 40 })
+    act(() => { vi.advanceTimersByTime(LONG_PRESS_MS + 10) })
+    expect(screen.queryByTestId('home-fav-overlay')).toBeNull()
+  })
+
+  it('storage เสีย (private mode) → ช่องว่าง ไม่ล้ม', async () => {
     const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied') })
     render(<ShortcutBar />)
-    expect((await screen.findByTestId('home-shortcut-0')).getAttribute('href')).toBe('/v2/destiny')
+    expect(await screen.findByTestId('home-fav-add-0')).toBeTruthy()
     spy.mockRestore()
   })
 })
@@ -332,9 +424,10 @@ describe('H5/H6 analytics + การต่อสาย', () => {
     }
   })
 
-  it('หน้าหลักส่ง qi เข้า Greeting + วางชิปในแถวเครื่องมือ (ไม่เบียดชื่อ) + ShortcutBar ใต้หัวจอ', () => {
+  it('หน้าหลักส่ง qi เข้า Greeting + วางชิปในแถวเครื่องมือ (ไม่เบียดชื่อ) + ฟีเจอร์โปรดใต้การ์ดดวง ก่อนเส้นทางมือใหม่', () => {
     const s = code('features/v2-home/components/V2HomeScreen.tsx')
-    expect(s).toMatch(/<Greeting [^>]*qi=\{qi\} \/>\s*\{?\}?\s*<ShortcutBar \/>/)
+    expect(s).toMatch(/<Greeting [^>]*qi=\{qi\} \/>/)
+    expect(s).toMatch(/<ScoreRingCard [^>]*\/>\s*(\{\}\s*)*<ShortcutBar \/>\s*(\{\}\s*)*<GuideCard \/>/)
     const g = s.indexOf('<QiChip qi={qi} />')
     const name = s.indexOf('data-testid="greeting-name"')
     const tools = s.indexOf('<' + 'HeaderTools', g) // ต่อคำกันไม่ให้ walk ของ header-tier-badge นับไฟล์นี้เป็นจอที่ render header
