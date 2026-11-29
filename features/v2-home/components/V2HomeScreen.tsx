@@ -123,8 +123,6 @@ export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoadin
       {/* ── content column: 393 primary, centred + capped, safe-area top, clears the fixed nav ── */}
       <div className="relative z-10 mx-auto flex w-full max-w-md flex-col px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <Greeting name={greeting.name} mascotCharacter={mascotCharacter} element={element} profile={profile ?? PROFILE_FALLBACK} membership={membership} loading={loading} qi={qi} />
-        {/* ทางลัด 4 ช่อง (Home v3 · ข้อ 1): ก่อนการ์ดดวงวันนี้ตามเฟรม · บล็อกเทาจนกว่าจะอ่าน storage ได้หลัง mount */}
-        <ShortcutBar />
         {/* `fortuneLoading` is the WHOLE truth for this card, and that is a deliberate arrangement.
             It briefly wasn't: while the user row was in flight the hook reported loading=false with no
             fortune, so the card fell through to its empty state and announced "ยังไม่มีข้อมูลดวงวันนี้"
@@ -138,6 +136,9 @@ export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoadin
             removing this belt keeps the gate silent ✓, and removing goo's guard with the belt already
             gone turns it CLAIMED ✗. One owner for the rule, one tooth watching it. */}
         <ScoreRingCard fortune={fortune} loading={fortuneLoading} />
+        {/* ฟีเจอร์โปรดของฉัน (Home v3 · ข้อ 1): ใต้การ์ดดวงวันนี้ตามเฟรม · บล็อกเทาจนกว่าจะอ่าน storage ได้หลัง mount
+            · การ์ดเส้นทางมือใหม่ตามมาข้างล่าง (เจ้าของ 2026-11-29: เก็บไว้ เลื่อนลงใต้กล่อง) */}
+        <ShortcutBar />
         {/* เส้นทางมือใหม่ — ไกด์สอนเล่นแบบเกม (เอ็ม 2026-10-13) */}
         <GuideCard />
         {/* gafiw 2026-11-09: มานิเฟส + แบนเนอร์โปรฯ (ซินแสอยู่ในแบนเนอร์ชุดใหม่แล้ว) รวมเป็นแบนเนอร์เลื่อนอันเดียว
