@@ -24,9 +24,10 @@ describe('production switch', () => {
     expect(isTaisuiOpen('https://app.staging.mumate.co', false)).toBe(true)
     expect(isTaisuiOpen('http://localhost:3000', false)).toBe(true)
   })
-  it('ships closed: the Sinse has not approved the content yet', async () => {
+  it('ships closed until the owner names the release day, though the Sinse has passed the content', async () => {
     const live = await import('@/lib/taisui/live')
-    expect(live.TAISUI_2570_LIVE).toBe(APPROVED)
+    expect(APPROVED).toBe(true)
+    expect(live.TAISUI_2570_LIVE).toBe(false)
   })
 })
 
@@ -560,7 +561,7 @@ describe('fit the page to who reads it (revision 0.15)', () => {
   })
   it('hides the Pro offer from Pro and from an unknown level, and sells Plus an upgrade', async () => {
     const motion = await read('features/v2-taisui/components/taisui-motion.ts')
-    expect(motion).toContain("const offerKind = (): 'sell' | 'upgrade' | 'none' => (!me || !me.member || me.level === 'free' ? 'sell' : me.level === 'plus' ? 'upgrade' : 'none')")
+    expect(motion).toContain("const offerKind = (): 'sell' | 'upgrade' | 'none' => (!me ? (memberSeen ? 'none' : 'sell') : !me.member || me.level === 'free' ? 'sell' : me.level === 'plus' ? 'upgrade' : 'none')")
     expect(motion).toContain("$('adProCard').hidden = true")
     expect(motion).toContain("$('toFull').hidden = true")
     expect(motion).toContain("ask.hidden = offerKind() === 'none'")
@@ -618,5 +619,33 @@ describe('one voice across the page (owner, 2026-11-29: the copywriter\'s count 
     expect(all).toContain('ยินดีต้อนรับสู่แก๊ง MuMate!')
     for (const later of ['ยังก่อน! ขอดูปีมะแมของฉันก่อนนะ', 'ยังก่อน! ไว้ทีหลังนะ', 'ยังก่อน! งั้นส่งอั่งเปาให้เพื่อนก่อนนะ']) expect(all).toContain(later)
     expect(all).not.toMatch(/อ่านแบบเต็ม ·|อ่านแบบย่อฟรี/)
+  })
+})
+
+describe('release fixes (review of 2026-11-29)', () => {
+  const read = async (f: string) => (await import('node:fs')).readFileSync(f, 'utf8')
+  it('offers nothing to a member when the level cannot be read, and still sells to a visitor', async () => {
+    const motion = await read('features/v2-taisui/components/taisui-motion.ts')
+    expect(motion).toContain("const offerKind = (): 'sell' | 'upgrade' | 'none' => (!me ? (memberSeen ? 'none' : 'sell') :")
+    // decided from the reading before the offers are fitted: an unlocked reading or a member without a birth
+    expect(motion).toMatch(/me = m\n    if \(!m\) memberSeen = res\?\.ok \? !res\.reading\.locked : res\?\.status === 409\n[\s\S]{0,200}fitOffers\(\)/)
+  })
+  it('saves a birth typed before login to the account once, then reads the saved chart', async () => {
+    const screen = await read('features/v2-taisui/components/TaisuiScreen.tsx')
+    expect(screen).toMatch(/if \(saved\.status === 409\) \{\n\s+const put = await postJson\('\/api\/taisui\/save-birth', \{ birth: b \}\)/)
+    expect(screen).toMatch(/if \(put\.ok\) \{[\s\S]{0,120}const again = await tryOnce\(undefined\)\n\s+if \(again\.ok\) return again/)
+  })
+  it('never replaces a birth date on file, even when the gender is missing', async () => {
+    const route = await read('pages/api/taisui/save-birth.ts')
+    expect(route).toContain("if (await hasSavedBirthDate(who.userId)) return res.status(409).json({ code: 'already_saved' })")
+    const server = await read('lib/taisui/server.ts')
+    const fn = server.slice(server.indexOf('export async function hasSavedBirthDate'), server.indexOf("/** The member's saved birth"))
+    expect(fn).toContain('SELECT dob FROM "user"')
+    expect(fn).toContain('SELECT birth_date FROM "bazi_user_profile"')
+    expect(fn).toMatch(/catch \{\n\s+return true\n/) // a failed read refuses the write
+  })
+  it('carries the owner\'s word that the Sinse has passed the content', async () => {
+    const { APPROVED } = await import('@/features/v2-taisui/content/readings')
+    expect(APPROVED).toBe(true)
   })
 })

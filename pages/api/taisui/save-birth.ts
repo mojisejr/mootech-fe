@@ -9,7 +9,7 @@ import { createPostgresBirthChartStore, parseBirthChartBody, saveBirthChart } fr
 import { resolveRouteMember } from '@/lib/v2/resolve-user'
 import { isTaisuiOpen } from '@/lib/taisui/live'
 import { chartInputFrom } from '@/lib/taisui/me'
-import { parseBirth, sameOrigin, savedBirth } from '@/lib/taisui/server'
+import { hasSavedBirthDate, parseBirth, sameOrigin, savedBirth } from '@/lib/taisui/server'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (!isTaisuiOpen()) return res.status(404).json({ error: 'not_found' })
@@ -25,6 +25,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const saved = await savedBirth(who.userId)
     if (saved === 'none') return res.status(404).json({ error: 'no_account' })
     if (saved !== 'incomplete') return res.status(409).json({ code: 'already_saved' })
+    // incomplete also means a birth date without a gender: that date is kept, never replaced from this page
+    if (await hasSavedBirthDate(who.userId)) return res.status(409).json({ code: 'already_saved' })
     const r = await saveBirthChart(createPostgresBirthChartStore(db as any), who.userId, input, (b) => computeChartForBirth(b), {
       onEngineError: (e) => console.error('[taisui/save-birth] engine (saved without chart)', e instanceof Error ? e.name : 'unknown'),
     })

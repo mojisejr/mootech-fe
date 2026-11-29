@@ -49,7 +49,21 @@ export function TaisuiScreen({ refCode, sender, proOffer }: TaisuiScreenProps) {
           return r.ok ? { ok: true as const, reading: (await r.json()) as TaisuiReading } : { ok: false as const, status: r.status }
         }
         // A member's saved chart wins over a typed one.
-        if (!birth) { const saved = await tryOnce(undefined); if (saved.ok || !b) return saved }
+        if (!birth) {
+          const saved = await tryOnce(undefined)
+          if (saved.ok || !b) return saved
+          // A member whose profile has no birth typed one here before logging in: it is saved to the account
+          // once, so the app does not ask for it again. A refused or failed save still reads the typed birth.
+          if (saved.status === 409) {
+            const put = await postJson('/api/taisui/save-birth', { birth: b })
+            trackEvent('taisui_save_birth', { result: put.ok ? 'typed' : 'typed_failed' })
+            if (put.ok) {
+              try { sessionStorage.removeItem(BIRTH_KEY) } catch { /* none */ }
+              const again = await tryOnce(undefined)
+              if (again.ok) return again
+            }
+          }
+        }
         const res = await tryOnce(b)
         if (res.ok && birth) { try { sessionStorage.setItem(BIRTH_KEY, JSON.stringify(birth)) } catch { /* none */ } }
         return res
