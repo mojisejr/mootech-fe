@@ -22,7 +22,8 @@ import { baziFetch } from '@/lib/bazi/fetch'
 
 
 // bump เมื่อเปลี่ยนรูป payload { fortune, persona } → ผลเก่าที่ cache miss แล้วคำนวณใหม่เอง (0022_home_fortune_cache)
-const CACHE_VERSION = 'v1'
+// v2 (Home v3 slice 2, 2026-11-30): fortune.chartElements — ธาตุอุปถัมภ์สำหรับ "สีตามพื้นดวง" บนการ์ด
+const CACHE_VERSION = 'v2'
 const rowsOf = (r: unknown): Record<string, unknown>[] =>
   (Array.isArray(r) ? r : (r as { rows?: Record<string, unknown>[] })?.rows ?? []) as Record<string, unknown>[]
 
@@ -40,6 +41,21 @@ export type DailyFortune = {
   date: string
   best: { text: string } // ⭐ เหมาะกับวันนี้ (facet %สูงสุด)
   worst: { text: string } // ⚠️ ควรเลี่ยง (facet %ต่ำสุด)
+  /** Home v3 slice 2 — "สีตามพื้นดวง": the favourable elements (Thai names) ดวงของฉัน paints as its lucky
+   *  colours, from engine /api/bazi/life-path. [] when the engine had none or the call failed. */
+  chartElements?: string[]
+}
+
+/** life-path's favorableElementsTh → the Thai element names, deduplicated, nothing else. PURE */
+export function normalizeChartElements(lifePath: unknown): string[] {
+  const raw = (lifePath as { favorableElementsTh?: unknown } | null)?.favorableElementsTh
+  const list = Array.isArray(raw) ? raw : []
+  const out: string[] = []
+  for (const x of list) {
+    const el = typeof x === 'string' ? x.trim() : ''
+    if (el && !out.includes(el)) out.push(el)
+  }
+  return out
 }
 
 // Home "ธาตุของคุณ" line — day-master element + strength band. bazi /api/home forwards
@@ -142,6 +158,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const { rawInput } = toBaziInput(effectivePerson) // reuse the FE→bazi person mapper (birthDate/time/gender/province)
     const ac = new AbortController()
     const timer = setTimeout(() => ac.abort(), BAZI_TIMEOUT_MS)
+    // Home v3 slice 2 — "สีตามพื้นดวง" needs the favourable elements ดวงของฉัน shows. It is fetched HERE, in
+    // parallel, once per member per day, and stored in THIS route's own cache row (one row per member,
+    // upserted). It deliberately does not go through /api/destiny, which would add a row to the destiny cache.
+    // Best-effort: a failed or slow life-path costs only the colour row, never the fortune.
+    const lifePathP = baziFetch(`${BAZI_BASE}/api/bazi/life-path`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ person: rawInput }),
+      signal: ac.signal,
+    })
+      .then(async (lr) => (lr.ok ? normalizeChartElements(await lr.json()) : []))
+      .catch(() => [] as string[])
     const r = await baziFetch(`${BAZI_BASE}/api/home`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -150,10 +178,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       body: JSON.stringify({ anonId: memberId || 'home-fortune', person: rawInput }),
       signal: ac.signal,
     })
-    clearTimeout(timer)
-    if (!r.ok) return res.status(200).json({ fortune: null, persona: null }) // bazi 4xx/5xx → graceful
+    if (!r.ok) {
+      clearTimeout(timer)
+      return res.status(200).json({ fortune: null, persona: null }) // bazi 4xx/5xx → graceful
+    }
     const data = (await r.json()) as { fortune?: unknown; persona?: unknown }
-    const out = { fortune: normalize(data.fortune), persona: normalizePersona(data.persona) }
+    const chartElements = await lifePathP
+    clearTimeout(timer)
+    const fortune = normalize(data.fortune)
+    const out = { fortune: fortune ? { ...fortune, chartElements } : null, persona: normalizePersona(data.persona) }
     // เก็บ cache เฉพาะเมื่อดวงคำนวณได้จริง (ไม่ cache ค่า null จาก engine ขัดข้องชั่วคราว) — best-effort
     if (hasUser && out.fortune) {
       try {

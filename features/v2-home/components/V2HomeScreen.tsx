@@ -18,7 +18,9 @@ import { GuideCard } from '@/features/v2-guide/GuideCard'
 import { HeaderTools } from '@/features/v2-shell/components/AppHeader'
 import type { MembershipLike } from '@/features/v2-shell/header-badge'
 import { TopBarBell } from '@/features/v2-shell/components/TopBarBell'
-import { DailyFortuneCard } from '@/features/v2-shell/components/DailyFortuneCard'
+import { HomeFortuneCard } from './HomeFortuneCard'
+import { useDayColors } from '../hooks/useDayColors'
+import { chartChips } from '../fortune-colors'
 import { Spinner } from '@/features/v2-shell/components/Spinner'
 import { InstallPromptSheet } from './InstallPromptSheet'
 import { PromoCarousel } from './PromoCarousel'
@@ -34,6 +36,8 @@ export type DailyFortune = {
   date: string // fortune.date
   best: { text: string } // ⭐ เหมาะกับวันนี้
   worst: { text: string } // ⚠️ ควรเลี่ยง
+  /** Home v3 slice 2 — favourable elements (Thai) for "สีตามพื้นดวง"; absent/[] → that group is hidden */
+  chartElements?: string[]
 }
 
 // Contract #2 (greeting element line) — goo wires useHomeElement() → this shape; I render it copy-agnostic.
@@ -310,56 +314,58 @@ function ElementLine({ mascotCharacter, element, loading }: { mascotCharacter: s
   )
 }
 
-// ── Score-ring card (daily-session) ─────────────────────────────────────────────────────────────
-// verdict → ring colour. good=green(teal) · neutral=yellow · caution=orange. (Figma's lime donut is
-// replaced by a verdict-coloured arc — the lime bg would hide a lime/neutral arc; verdict must read.)
-// (VERDICT_ARC moved into the shared <DailyFortuneCard/> with the donut it colours — one place, not two.)
+// ── Fortune card (daily-session) ────────────────────────────────────────────────────────────────
+// Home v3 slice 2: home renders its own <HomeFortuneCard/> (Figma 55755:948) and no longer uses the shared
+// <DailyFortuneCard/>, which stays as it is for ปฏิทินดวง. The grade box takes the grade-scale colours.
 // LOADING = a centred spinner (ผู้ใช้ 2026-09-12: "เป็นหมุน ๆ" เหมือน /account) inside the card's own frame,
 // with a min-height so the manifest CTA + ดวงสมพงศ์ cards below don't jump when the fortune arrives. The old
 // row-for-row grey skeleton (FortuneSkeleton) was replaced — one loading language across home + /account.
 function ScoreRingCard({ fortune, loading }: { fortune: DailyFortune | null; loading: boolean }) {
+  // Home v3 slice 2: the loading/empty frame wears the designed card's sapphire ground and r26, so the
+  // reveal changes the content, not the colour of the biggest block on the screen.
   if (loading || !fortune) {
     // ผู้ใช้ 2026-09-12: อยากให้ตอนโหลด "เป็นหมุน ๆ" เหมือน /account แทน skeleton บล็อกเทา.
-    // การ์ดคงกรอบ Figma เดิม (r28, white→v3-pastel-sky, p-24, min-h กันการ์ดล่างขยับ) แต่ข้างในเป็นสปินเนอร์กลาง.
     const empty = !loading && !fortune
     return (
       <section
         data-testid="zone1-skeleton"
         aria-busy={!empty}
-        className="mb-2 grid min-h-[232px] place-items-center gap-2 rounded-[28px] bg-gradient-to-b from-white to-v3-pastel-sky p-6 text-center"
+        className="mb-2 grid min-h-[360px] place-items-center gap-2 rounded-[26px] bg-v3-sapphire p-6 text-center"
       >
         {empty ? (
-          <p className="text-sm font-medium text-v3-text-muted">ยังไม่มีข้อมูลดวงวันนี้</p>
+          <p className="text-sm font-medium text-white/80">ยังไม่มีข้อมูลดวงวันนี้</p>
         ) : (
           <>
-            <Spinner className="size-8 text-v3-sapphire" />
-            <span className="text-[12px] text-v3-text-muted">กำลังดูดวงวันนี้…</span>
+            <Spinner className="size-8 text-v3-lime" />
+            <span className="text-[12px] text-white/80">กำลังดูดวงวันนี้…</span>
           </>
         )}
       </section>
     )
   }
-  // The card body is now the SHARED <DailyFortuneCard/> (variant 'home' reproduces this screen's exact
-  // render — same ground, same verdict-coloured arc, same one-line columns, same "เปิดปฏิทินของฉัน" link).
-  // ปฏิทินดวง renders the same component with Figma's calendar variant, so the two screens can no longer
-  // drift the way home's card and the calendar's little local card already had.
-  // The shared card hardcodes mb-8; Figma puts 8px between this card and the manifest card (the 32px sits
-  // BELOW the manifest card). Overridden from outside — DailyFortuneCard is shared with ปฏิทินดวง.
+  return <LoadedFortune fortune={fortune} />
+}
+
+// Split out so the day-colour read starts only once the fortune (and its date) is known.
+function LoadedFortune({ fortune }: { fortune: DailyFortune }) {
+  const iso = /^\d{4}-\d{2}-\d{2}/.test(fortune.date) ? fortune.date.slice(0, 10) : ''
+  const dayColors = useDayColors(iso)
   return (
-    <div className="mb-2 [&>section]:mb-0" data-testid="home-fortune">
-    <DailyFortuneCard
-      variant="home"
-      ring={{ grade: fortune.grade, percent: fortune.percent, verdict: fortune.verdict }}
-      // strip a trailing "(เหมาะ NN%)" — the percent already lives in the donut, so the headline repeating
-      // it is redundant (Figma shows it only once). Non-matching headlines pass through unchanged.
-      headline={fortune.headline.replace(/\s*\(เหมาะ\s*\d+\s*%\)\s*$/, '').trim()}
-      // #3: API "2026-06-01" → "1 มิถุนายน 2569" (พ.ศ.). If formatting fails, NEVER leak a raw ISO: a
-      // malformed ISO-shaped string → hide; a non-ISO string (already formatted) → pass through.
-      dateLine={formatThaiLongDate(fortune.date) || (/^\d{4}-\d{2}-\d{2}/.test(fortune.date) ? '' : fortune.date)}
-      dateAside={<Link href="/v2/calendar" data-testid="home-open-calendar" className="shrink-0 text-v3-sapphire underline">เปิดปฏิทินของฉัน</Link>}
-      suitable={[fortune.best.text]}
-      avoid={[fortune.worst.text]}
-    />
+    <div className="mb-2" data-testid="home-fortune">
+      <HomeFortuneCard
+        grade={fortune.grade}
+        percent={fortune.percent}
+        verdict={fortune.verdict}
+        // strip a trailing "(เหมาะ NN%)" — the percent already lives in the grade box
+        headline={fortune.headline.replace(/\s*\(เหมาะ\s*\d+\s*%\)\s*$/, '').trim()}
+        // API "2026-06-01" → "1 มิถุนายน 2569" (พ.ศ.). Never leak a raw ISO: malformed ISO → hide; non-ISO → pass.
+        dateLine={formatThaiLongDate(fortune.date) || (/^\d{4}-\d{2}-\d{2}/.test(fortune.date) ? '' : fortune.date)}
+        date={iso}
+        suitable={fortune.best.text}
+        avoid={fortune.worst.text}
+        dayColors={dayColors}
+        chartColors={chartChips(fortune.chartElements)}
+      />
     </div>
   )
 }
