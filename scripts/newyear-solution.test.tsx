@@ -112,8 +112,8 @@ describe('NY1 — the production switch', () => {
     expect(isNewYearOpen('https://app.staging.mumate.co', false)).toBe(true)
     expect(isNewYearOpen('http://localhost:3000', false)).toBe(true)
   })
-  it('ships closed: the Sinse has not approved the wording yet', () => {
-    expect(NEWYEAR_LIVE).toBe(APPROVED)
+  it('ships closed until the owner says so (the wording it shares with ปีชง is approved: APPROVED is ' + APPROVED + ')', () => {
+    expect(NEWYEAR_LIVE).toBe(false)
   })
 })
 
@@ -399,7 +399,9 @@ describe('NY7 — the screen', () => {
     expect(screen.getAllByTestId('newyear-month').some((m) => m.dataset.state === 'hidden')).toBe(false)
     expect(screen.queryByTestId('newyear-unlock')).toBeNull()
     expect(screen.getByTestId('newyear-download')).toBeTruthy()
-    expect(screen.getByTestId('newyear-draft')).toBeTruthy() // the wording is still the Sinse's to approve
+    // the draft label follows the shared approval of the ปีชง wording (features/v2-taisui/content/readings.ts)
+    if (APPROVED) expect(screen.queryByTestId('newyear-draft')).toBeNull()
+    else expect(screen.getByTestId('newyear-draft')).toBeTruthy()
     expect(h.track).toHaveBeenCalledWith('newyear_result', { member: true, unlocked: true })
   })
   it('e · back from checkout or login: the stored birth is what the page asks for, not the saved one', async () => {

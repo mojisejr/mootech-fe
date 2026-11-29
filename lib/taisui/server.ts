@@ -37,6 +37,19 @@ function toEngineBirth(row: UserBirthRow): EngineBirth {
   return { birthDate: String(fe.dob ?? '').slice(0, 10), birthTime: time, gender: String(fe.gender ?? '').toLowerCase() === 'female' ? 'female' : 'male' }
 }
 
+/** True when a birth date is already on file, in the user row or the engine profile (which wins on read).
+ *  save-birth never writes over one; a read that fails counts as on file, so it fails closed. */
+export async function hasSavedBirthDate(userId: string): Promise<boolean> {
+  try {
+    const row = rowsOf(await db.execute(sql`SELECT dob FROM "user" WHERE user_id = ${userId} LIMIT 1`))[0]
+    if (row?.dob != null && String(row.dob).trim() !== '') return true
+    const prof = rowsOf(await db.execute(sql`SELECT birth_date FROM "bazi_user_profile" WHERE anon_id = ${userId} LIMIT 1`))[0]
+    return prof?.birth_date != null && String(prof.birth_date).trim() !== ''
+  } catch {
+    return true
+  }
+}
+
 /** The member's saved birth: 'none' without a row, 'incomplete' when dob or gender is missing. */
 export async function savedBirth(userId: string): Promise<EngineBirth | 'none' | 'incomplete'> {
   const row = rowsOf(await db.execute(sql`SELECT * FROM "user" WHERE user_id = ${userId} LIMIT 1`))[0] as UserBirthRow | undefined

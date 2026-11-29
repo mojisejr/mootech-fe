@@ -1,13 +1,14 @@
-// ปีชง 2570 — reading content. DRAFT, keyed by the Sinse's reactions (plan revision 0.9 of ciel-os
+// ปีชง 2570 — reading content, keyed by the Sinse's reactions (plan revision 0.9 of ciel-os
 // mumate-taisui-2570-001, design/SINSE-REACTIONS.md): what the year does (ชง เฮ้ง ไห่ ผั่ว ซำเฮ้ง …),
 // where it lands (which pillar, top or bottom character) and what the year's fire is to the day
 // master. The meanings follow the Sinse's own documents; the agent drafted the wording, and the
-// Sinse approves every line before production (slice 5). While APPROVED is false the page shows a
-// draft label and the production switch (lib/taisui/live.ts) keeps the page closed on production.
+// Sinse approves every line before production (slice 5). The owner said on 2026-11-29 that the Sinse has
+// passed it, so APPROVED is true and the draft label is gone. The production switch (lib/taisui/live.ts)
+// still keeps the page closed on production. The New Year page (lib/newyear) reads the same text and flag.
 //
 // Rules for this file: "ชง" names 冲 alone; no AI provider names; no ritual or purchase promises.
 
-export const APPROVED = false
+export const APPROVED = true
 
 /** The Sinse's reactions, as bazi names them (src/features/taisui/year-reactions.ts), plus none. */
 export type Relation = 'chong' | 'samheng' | 'heng' | 'hai' | 'phua' | 'stemClash' | 'same' | 'six' | 'half3' | 'stemCombine' | 'none'

@@ -110,7 +110,9 @@ export function startTaisui(root: HTMLElement, api: TaisuiApi): () => void {
   const pendingNext = api.takeNext()
   let nextShop = pendingNext === 'shop'
   /** sell = Pro at the list or code price · upgrade = a Plus member · none = Pro, or a member whose level is unknown */
-  const offerKind = (): 'sell' | 'upgrade' | 'none' => (!me || !me.member || me.level === 'free' ? 'sell' : me.level === 'plus' ? 'upgrade' : 'none')
+  // when /api/taisui/me cannot be read, the reading still tells a member from a visitor: a member is offered nothing
+  let memberSeen = false
+  const offerKind = (): 'sell' | 'upgrade' | 'none' => (!me ? (memberSeen ? 'none' : 'sell') : !me.member || me.level === 'free' ? 'sell' : me.level === 'plus' ? 'upgrade' : 'none')
 
   // ① birth-hour sky
   function setSky(h: string, t?: string) {
@@ -982,6 +984,7 @@ export function startTaisui(root: HTMLElement, api: TaisuiApi): () => void {
   if (api.hasRef) root.classList.add('refwait')
   void Promise.all([api.me().catch(() => null), api.loadReading().catch(() => null)]).then(([m, res]) => {
     me = m
+    if (!m) memberSeen = res?.ok ? !res.reading.locked : res?.status === 409
     root.classList.remove('refwait')
     if (api.hasRef && me && !me.member) packetInvite()
     fitOffers()
