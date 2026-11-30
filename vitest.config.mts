@@ -347,6 +347,7 @@ export default defineConfig({
       'scripts/home-v3-round1.test.tsx', // หน้าหลัก v3 รอบแรก: ชิป QI · ทางลัด 4 ช่อง · ป๊อปอัป Limited time (ประชุม 24 พ.ย. ข้อ 1 · 2026-11-27)
       'scripts/home-v3-fortune-card.test.tsx', // หน้าหลัก v3 ชิ้นที่ 2: การ์ดดวงวันนี้ตามดีไซน์ (2026-11-30)
       'scripts/home-v3-week-strip.test.tsx', // หน้าหลัก v3 ชิ้นที่ 5: แถบ 7 วันบนการ์ดดวง (2026-11-30)
+      'scripts/home-v3-fomo-qi.test.tsx', // หน้าหลัก v3 ชิ้นที่ 3: +N ฟรี บนชิป QI กับแถบเช็คอินต่อเนื่อง (2026-11-30)
       'scripts/daily-fortune-reminder.test.tsx', // แจ้งเตือนดวงประจำวัน: cron at-most-once · สิทธิ์ฟรี 7 วัน · ตั้งเวลา · sw notificationclick (ประชุม 24 พ.ย. ข้อ 6 · 2026-11-27)
       'scripts/friends-list-screen.test.tsx', // หน้ารายชื่อเพื่อน /v2/friends + การ์ดเพื่อนบนโปรไฟล์ (ประชุม 24 พ.ย. ข้อ 3 · 2026-11-27)
       'scripts/friend-reading-route.test.ts', // ดูดวงเพื่อน: ใบเสนอราคา + คำนวณก่อนหักชี + สล็อตฟรี Pro 10 คน (ข้อ 2 · 2026-11-27)

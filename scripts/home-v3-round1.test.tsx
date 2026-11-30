@@ -428,7 +428,7 @@ describe('H5/H6 analytics + การต่อสาย', () => {
     const s = code('features/v2-home/components/V2HomeScreen.tsx')
     expect(s).toMatch(/<Greeting [^>]*qi=\{qi\} \/>/)
     expect(s).toMatch(/<ScoreRingCard [^>]*\/>\s*(\{\}\s*)*<ShortcutBar \/>\s*(\{\}\s*)*<GuideCard \/>/)
-    const g = s.indexOf('<QiChip qi={qi} />')
+    const g = s.indexOf('<QiChip qi={qi}') // slice 3 adds freeQi after qi
     const name = s.indexOf('data-testid="greeting-name"')
     const tools = s.indexOf('<' + 'HeaderTools', g) // ต่อคำกันไม่ให้ walk ของ header-tier-badge นับไฟล์นี้เป็นจอที่ render header
     expect(g).toBeGreaterThan(-1)
