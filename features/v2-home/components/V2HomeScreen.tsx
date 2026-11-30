@@ -28,6 +28,9 @@ import { Spinner } from '@/features/v2-shell/components/Spinner'
 import { InstallPromptSheet } from './InstallPromptSheet'
 import { PromoCarousel } from './PromoCarousel'
 import { ShortcutBar } from './ShortcutBar'
+import { CheckinStreakLine } from './CheckinStreakLine'
+import { greetingNameClass } from '../greeting-name'
+import type { QiFomo } from '../fomo-qi'
 import { QiChip } from './QiChip'
 
 // Zone 1 daily-fortune (bazi /api/home). goo wires useHomeFortune() → this shape; I compose against it.
@@ -79,6 +82,8 @@ export type V2HomeScreenProps = {
    *  undefined (ไม่ส่ง / กำลังโหลด) → บล็อกเทา · null (อ่านไม่ได้) → ไม่โชว์ชิป · number → ยอดจริง
    *  วางข้างป้ายระดับในแถวเครื่องมือ ไม่เบียดชื่อ: Structure A ให้ชื่อครองความกว้างเต็มบรรทัด (ฟีม: ชื่อห้ามตัด) */
   qi?: number | null
+  /** slice 3 — the wallet's FOMO lines (features/v2-home/fomo-qi.ts); absent / null = no line */
+  qiFomo?: QiFomo | null
   /** Per-zone data-loading flags — goo wires from useV2Home. `true` = that zone's data is not in yet →
    *  draw a GREY BLOCK, ❌ NOT the 01.webp mascot fallback (ฟีม: one clean reveal, no fallback-then-swap
    *  flicker). `profile` un-greys when the user row lands; `mascot` (+ ธาตุ) waits for the chart — they
@@ -118,7 +123,7 @@ const PROFILE_FALLBACK: Profile = { pictureUrl: null }
 
 const HERO_FALLBACK = '/images/v2/mascot/01.webp'
 
-export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoading, fortunePerson, element, profile, membership, loading, qi }: V2HomeScreenProps) {
+export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoading, fortunePerson, element, profile, membership, loading, qi, qiFomo }: V2HomeScreenProps) {
   return (
     // page bg = Figma Home 333:6545 fill #F9F4F0 (v3-lemon-chiffon) — the CONTINUOUS ground the whole scroll sits on
     <div className="relative min-h-screen w-full overflow-x-hidden bg-v3-lemon-chiffon font-ibm">
@@ -132,7 +137,9 @@ export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoadin
 
       {/* ── content column: 393 primary, centred + capped, safe-area top, clears the fixed nav ── */}
       <div className="relative z-10 mx-auto flex w-full max-w-md flex-col px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <Greeting name={greeting.name} mascotCharacter={mascotCharacter} element={element} profile={profile ?? PROFILE_FALLBACK} membership={membership} loading={loading} qi={qi} />
+        <Greeting name={greeting.name} mascotCharacter={mascotCharacter} element={element} profile={profile ?? PROFILE_FALLBACK} membership={membership} loading={loading} freeQi={qiFomo?.freeQi} qi={qi} />
+        {/* FOMO 01 (slice 3): the strip under the greeting, only while the check-in streak is alive and unextended today */}
+        {qiFomo?.streak ? <CheckinStreakLine streak={qiFomo.streak} /> : null}
         {/* `fortuneLoading` is the WHOLE truth for this card, and that is a deliberate arrangement.
             It briefly wasn't: while the user row was in flight the hook reported loading=false with no
             fortune, so the card fell through to its empty state and announced "ยังไม่มีข้อมูลดวงวันนี้"
@@ -179,12 +186,14 @@ function MascotImg({ src }: { src: string }) {
   return <Image src={current} alt="" fill sizes="28px" style={{ objectFit: 'contain' }} onError={() => setCurrent(HERO_FALLBACK)} />
 }
 
-// ── Greeting (Structure A — ฟีม 2026-07-26) ──────────────────────────────────────────────────────────
+// ── Greeting (Structure A — ฟีม 2026-07-26; greeting moved into the name line, owner 2026-11-30) ─────────
 // The name must NEVER truncate (ฟีม). @393 the old single-row layout left only ~84px (6-7 Thai chars) for
-// the name beside the right cluster → guaranteed cut. So: row1 = the "สวัสดีคุณ" LABEL (small, faded — a tag,
-// not a headline) + the tools (badge/bell/avatar, no long text so they never squeeze anyone); row2 = the
-// name at FULL width, bold, wrapping up to 2 lines (never truncated); row3 = the element line (unchanged).
-function Greeting({ name, mascotCharacter, element, profile, membership, loading, qi }: { name: string; mascotCharacter: string; element: ElementInfo; profile: Profile; membership?: MembershipLike | null; loading: HomeScreenLoading; qi?: number | null }) {
+// the name beside the right cluster → guaranteed cut. So: row1 = the tools only (QI chip, badge, bell,
+// avatar), right-aligned; row2 = "สวัสดีคุณ<name>" at FULL width, as Figma writes it, the name stepping down
+// in size when long and moving whole to the next line rather than breaking (features/v2-home/greeting-name.ts);
+// row3 = the element line (unchanged). Row1 used to carry a small "สวัสดีคุณ" label too, and on a phone the
+// tools squeezed it to "สวัสดี…" (owner, 2026-11-30).
+function Greeting({ name, mascotCharacter, element, profile, membership, loading, qi, freeQi }: { name: string; mascotCharacter: string; element: ElementInfo; profile: Profile; membership?: MembershipLike | null; loading: HomeScreenLoading; qi?: number | null; freeQi?: number | null }) {
   return (
     // Home composes the shared right cluster DIRECTLY (<HeaderTools/>) instead of <AppHeader/>'s row.
     // Reason, found by looking at the render rather than the diff: AppHeader lays title and tools side by
@@ -199,9 +208,8 @@ function Greeting({ name, mascotCharacter, element, profile, membership, loading
     // `profile.showUpgrade`, because that boolean could not say "ไม่รู้" and so said "ยังไม่จ่าย" on error.
     // Figma header row (333:6545): px-24 py-16 → px-2 on top of the column's px-4.
     <header data-testid="home-header" className="flex flex-col gap-1.5 px-2 py-4 font-ibm">
-      <div className="flex items-center gap-2">
-        <p className="min-w-0 flex-1 truncate text-sm font-medium leading-5 text-v3-text-muted">สวัสดีคุณ</p>
-        <QiChip qi={qi} />
+      <div className="flex min-h-8 items-center justify-end gap-2">
+        <QiChip qi={qi} freeQi={freeQi} />
         {loading.profile ? <HeaderToolsSkeleton /> : (
           <HeaderTools
             membership={membership}
@@ -210,13 +218,14 @@ function Greeting({ name, mascotCharacter, element, profile, membership, loading
           />
         )}
       </div>
-      {/* the name at FULL width, wrapping ≤2 lines — break-words handles long unbroken Thai so it can never
-          overflow, line-clamp-2 caps the height.
+      {/* "สวัสดีคุณ" + the name at FULL width. The name is an inline-block, so when it does not fit after
+          "สวัสดีคุณ" it moves whole to the next line; break-words handles long unbroken text so it can never
+          overflow, and line-clamp-3 caps the height (the greeting line + at most two lines of name).
           An EMPTY name renders a grey bar, not an empty h1: the pre-mount frame (<HomeSkeleton/>) cannot
           read the cookie, and a zero-height heading there would collapse the header and move everything
           below it on the very next frame — the layout jump this whole card exists to remove. */}
       {name
-        ? <Link href="/v2/account" className="block w-fit"><h1 data-testid="greeting-name" className="line-clamp-2 break-words text-2xl font-bold leading-8 text-v3-navy">{name}</h1></Link>
+        ? <Link href="/v2/account" className="block w-fit max-w-full"><h1 data-testid="greeting-name" className={`line-clamp-3 break-words font-bold text-v3-navy ${greetingNameClass(name)}`}>สวัสดีคุณ<span data-testid="greeting-name-text" className="inline-block max-w-full">{name}</span></h1></Link>
         : <Skeleton className="my-1 h-6 w-40 rounded" />}
       <ElementLine mascotCharacter={mascotCharacter} element={element} loading={loading.mascot} />
       {/* #359 (ซินแสนุ้ย 2026-09-15): ปุ่ม "ดูดวงของฉัน" หลังบรรทัดดิถี — ให้รู้ว่ากดเข้าดวงตัวเองได้ */}

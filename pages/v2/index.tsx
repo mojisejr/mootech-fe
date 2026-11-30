@@ -134,7 +134,8 @@ function V2HomeRoute({ status, returning: fromServer }: { status: AuthStatus; re
   const { fortune, persona, loading: fortuneLoading, person: fortunePerson } = useHomeFortune(user, loading.profile)
   // ชิป QI ข้างป้ายระดับ (Home v3 รอบแรก · ข้อ 1): อ่านกระเป๋าหลัง user row มาแล้วเท่านั้น — เรียกไม่มีเงื่อนไข
   // (ก่อน branch ของ loading) ให้ลำดับ hook คงที่ · null = อ่านไม่ได้ → จอไม่โชว์ชิป ไม่โชว์ 0 ปลอม
-  const qi = useHomeQi(!!user && !loading.profile)
+  // slice 3: the same wallet read also decides the FOMO lines (+N ฟรี on the chip, the check-in streak strip)
+  const { qi, fomo: qiFomo } = useHomeQi(!!user && !loading.profile)
 
   // Mascot glyph = `${นักษัตร}-${ธาตุ}`. The year นักษัตร comes from the compute payload (the birth-year
   // zodiac — unambiguous, both engines agree), but the day-master ธาตุ comes ONLY from bazi's persona
@@ -176,6 +177,7 @@ function V2HomeRoute({ status, returning: fromServer }: { status: AuthStatus; re
       // loading.profile false), the header un-greyed, and a PAYING member was shown "อัพเกรด".
       membership={profile}
       qi={qi}
+      qiFomo={qiFomo}
       // ธาตุ line: element ← the compute/mascot source FIRST (so text ธาตุ matches the character),
       // then FALL BACK to bazi's persona.elementTh — defense-in-depth after the compute path proved
       // fragile in prod (the toComputeSource envelope bug hid the element). persona.elementTh is the
