@@ -133,7 +133,7 @@ describe('home v3 slice 3 — the streak line', () => {
     expect(greet).toBeGreaterThan(-1)
     expect(line).toBeGreaterThan(greet)
     expect(line).toBeLessThan(card)
-    expect(s).toMatch(/\{qiFomo\?\.streak \? <CheckinStreakLine streak=\{qiFomo\.streak\} \/> : null\}/)
+    expect(s).toMatch(/strip === 'streak' && qiFomo\?\.streak \? <CheckinStreakLine streak=\{qiFomo\.streak\} \/> : null/)
   })
 })
 

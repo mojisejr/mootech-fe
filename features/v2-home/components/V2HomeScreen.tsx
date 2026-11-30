@@ -29,6 +29,8 @@ import { InstallPromptSheet } from './InstallPromptSheet'
 import { PromoCarousel } from './PromoCarousel'
 import { ShortcutBar } from './ShortcutBar'
 import { CheckinStreakLine } from './CheckinStreakLine'
+import { SiamsiFreeLine } from './SiamsiFreeLine'
+import { freeBadgeKeys, stripMessage } from '../fomo-free'
 import { greetingNameClass } from '../greeting-name'
 import type { QiFomo } from '../fomo-qi'
 import { QiChip } from './QiChip'
@@ -84,6 +86,8 @@ export type V2HomeScreenProps = {
   qi?: number | null
   /** slice 3 — the wallet's FOMO lines (features/v2-home/fomo-qi.ts); absent / null = no line */
   qiFomo?: QiFomo | null
+  /** slice 4 — a FREE member's daily free use is still there (features/v2-home/fomo-free.ts); absent / null = unknown → no prompt */
+  freeToday?: boolean | null
   /** Per-zone data-loading flags — goo wires from useV2Home. `true` = that zone's data is not in yet →
    *  draw a GREY BLOCK, ❌ NOT the 01.webp mascot fallback (ฟีม: one clean reveal, no fallback-then-swap
    *  flicker). `profile` un-greys when the user row lands; `mascot` (+ ธาตุ) waits for the chart — they
@@ -123,7 +127,10 @@ const PROFILE_FALLBACK: Profile = { pictureUrl: null }
 
 const HERO_FALLBACK = '/images/v2/mascot/01.webp'
 
-export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoading, fortunePerson, element, profile, membership, loading, qi, qiFomo }: V2HomeScreenProps) {
+export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoading, fortunePerson, element, profile, membership, loading, qi, qiFomo, freeToday }: V2HomeScreenProps) {
+  // FOMO: the strip under the greeting shows one message (orange time-limited before green streak), and the
+  // favourites' ฟรีวันนี้ badges skip whatever the strip is already saying (Figma FOMO page notes 01 and 12)
+  const strip = stripMessage(freeToday, qiFomo?.streak)
   return (
     // page bg = Figma Home 333:6545 fill #F9F4F0 (v3-lemon-chiffon) — the CONTINUOUS ground the whole scroll sits on
     <div className="relative min-h-screen w-full overflow-x-hidden bg-v3-lemon-chiffon font-ibm">
@@ -138,8 +145,8 @@ export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoadin
       {/* ── content column: 393 primary, centred + capped, safe-area top, clears the fixed nav ── */}
       <div className="relative z-10 mx-auto flex w-full max-w-md flex-col px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <Greeting name={greeting.name} mascotCharacter={mascotCharacter} element={element} profile={profile ?? PROFILE_FALLBACK} membership={membership} loading={loading} freeQi={qiFomo?.freeQi} qi={qi} />
-        {/* FOMO 01 (slice 3): the strip under the greeting, only while the check-in streak is alive and unextended today */}
-        {qiFomo?.streak ? <CheckinStreakLine streak={qiFomo.streak} /> : null}
+        {/* FOMO 01: the strip under the greeting, one message — เซียมซีฟรี (slice 4) before the check-in streak (slice 3) */}
+        {strip === 'siamsi' ? <SiamsiFreeLine /> : strip === 'streak' && qiFomo?.streak ? <CheckinStreakLine streak={qiFomo.streak} /> : null}
         {/* `fortuneLoading` is the WHOLE truth for this card, and that is a deliberate arrangement.
             It briefly wasn't: while the user row was in flight the hook reported loading=false with no
             fortune, so the card fell through to its empty state and announced "ยังไม่มีข้อมูลดวงวันนี้"
@@ -155,7 +162,7 @@ export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoadin
         <ScoreRingCard fortune={fortune} loading={fortuneLoading} person={fortunePerson ?? null} />
         {/* ฟีเจอร์โปรดของฉัน (Home v3 · ข้อ 1): ใต้การ์ดดวงวันนี้ตามเฟรม · บล็อกเทาจนกว่าจะอ่าน storage ได้หลัง mount
             · การ์ดเส้นทางมือใหม่ตามมาข้างล่าง (เจ้าของ 2026-11-29: เก็บไว้ เลื่อนลงใต้กล่อง) */}
-        <ShortcutBar />
+        <ShortcutBar freeKeys={freeBadgeKeys(freeToday, strip)} />
         {/* เส้นทางมือใหม่ — ไกด์สอนเล่นแบบเกม (เอ็ม 2026-10-13) */}
         <GuideCard />
         {/* gafiw 2026-11-09: มานิเฟส + แบนเนอร์โปรฯ (ซินแสอยู่ในแบนเนอร์ชุดใหม่แล้ว) รวมเป็นแบนเนอร์เลื่อนอันเดียว
