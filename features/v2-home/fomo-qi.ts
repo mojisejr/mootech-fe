@@ -34,4 +34,7 @@ export function qiFomo(wallet: Wallet | null | undefined, dailyQi: number | null
 /** owner-accepted wording (the design's own, 2026-11-30) */
 export const freeQiBadge = (n: number) => `+${n} ฟรี`
 export const freeQiBubble = (n: number) => `QI ฟรี +${n} รอคุณอยู่`
-export const streakLine = (n: number) => `เช็คอินมาแล้ว ${n} วันติด อย่าให้ขาดวันนี้`
+/** the strip puts the words first and the pill last, as the design's strip does */
+export const streakText = (n: number) => `เช็คอินมาแล้ว ${n} วันติด`
+export const streakPill = 'อย่าให้ขาดวันนี้'
+export const streakLine = (n: number) => `${streakText(n)} ${streakPill}`

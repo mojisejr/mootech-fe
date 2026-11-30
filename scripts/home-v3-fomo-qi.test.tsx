@@ -115,8 +115,14 @@ describe('home v3 slice 3 — the streak line', () => {
   it('says the streak and opens the check-in screen', () => {
     render(<CheckinStreakLine streak={3} />)
     const line = screen.getByTestId('home-fomo-checkin')
-    expect(line.textContent).toContain('เช็คอินมาแล้ว 3 วันติด อย่าให้ขาดวันนี้')
+    expect(line.textContent).toBe('เช็คอินมาแล้ว 3 วันติดอย่าให้ขาดวันนี้') // the words, then the pill
     expect(line.getAttribute('href')).toBe('/v2/qi/checkin')
+  })
+
+  it('is the design\'s strip in the goal colour; the three colours keep their meanings', () => {
+    const strip = src('features/v2-home/components/FomoStrip.tsx')
+    expect(strip).toMatch(/time: \{ ground: '#FFF4E0', border: '#FED799', accent: '#E88C15' \}/) // read off fomo-01
+    expect(src('features/v2-home/components/CheckinStreakLine.tsx')).toMatch(/<FomoStrip tone="goal" /)
   })
 
   it('sits under the greeting, and only when the wallet says so', () => {
