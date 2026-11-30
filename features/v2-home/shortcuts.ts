@@ -32,7 +32,7 @@ const FAV = (file: string) => `/images/v2/home/favourites/${file}`
 export const FAVOURITE_CATALOG: readonly Favourite[] = [
   // ── 7 อย่างตามเฟรม (ไอคอน export จาก Figma · เบอร์มงคล/แมนิเฟสต์ ดีไซน์ยังไม่มีรูป → ย่อจากภาพฟีเจอร์ที่แอปมีอยู่) ──
   // ไอคอนทุกตัวเป็น webp 160px ในโฟลเดอร์เดียว (~5–12 KB) — ภาพฟีเจอร์ต้นฉบับ ~170–200 KB ต่อรูป หนักเกินสำหรับช่อง 46px
-  { key: 'sian', label: 'เสี่ยงเซียมซี', short: 'เสี่ยงเซียมซี', sub: 'ฟรีวันละครั้ง', href: '/v2/fortune/sage', icon: { src: FAV('siamsi.webp') }, tint: '#FFF3E0', design: true },
+  { key: 'sian', label: 'เสี่ยงเซียมซี', short: 'เสี่ยงเซียมซี', sub: 'เขย่าเซียมซีรับคำทำนาย', href: '/v2/fortune/sage', icon: { src: FAV('siamsi.webp') }, tint: '#FFF3E0', design: true },
   { key: 'love', label: 'ดูดวงคู่', short: 'ดูดวงคู่', sub: 'ความรักและการงาน', href: '/v2/service/compatibility/love', icon: { src: FAV('love.webp') }, tint: '#FFECEE', design: true },
   { key: 'oracle', label: 'ไพ่ออราเคิลเคี้ยงคุง', short: 'ไพ่ออราเคิล', sub: 'เปิดไพ่รับคำแนะนำ', href: '/v2/fortune/oracle', icon: { src: FAV('oracle.webp') }, tint: '#E8F0FF', design: true },
   { key: 'spirit', label: 'ไพ่จิตวิญญาณแดนสวรรค์', short: 'ไพ่จิตวิญญาณ', sub: 'ถามเรื่องที่ค้างในใจ', href: '/v2/fortune/divine', icon: { src: FAV('spirit.webp') }, tint: '#F3ECFF', design: true },
