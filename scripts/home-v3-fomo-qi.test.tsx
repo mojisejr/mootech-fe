@@ -187,3 +187,27 @@ describe('home v3 slice 3 — the wallet read', () => {
     expect(urls).toEqual([])
   })
 })
+
+import { greetingNameClass, nameColumns } from '@/features/v2-home/greeting-name'
+
+describe('home v3 slice 3 — สวัสดีคุณ moves into the name line (owner, option ก)', () => {
+  it('counts a Thai name by its letters, not its marks', () => {
+    expect(nameColumns('มิลา')).toBe(3)
+    expect(nameColumns('  ณัฐพงษ์  ')).toBe(5)
+    expect(nameColumns('Natthaphon Srisawat')).toBe(19)
+  })
+
+  it('steps a long name down in size', () => {
+    expect(greetingNameClass('มิลา')).toBe('text-2xl leading-8')
+    expect(greetingNameClass('สมศักดิ์ ใจดีมากมาย')).toBe('text-[20px] leading-7')
+    expect(greetingNameClass('ณัฐพงษ์ศักดิ์ ศรีวงศ์สวัสดิ์ (Nat)')).toBe('text-[18px] leading-[26px]')
+  })
+
+  it('the tools row has no label; the name line reads สวัสดีคุณ<name>, never truncated mid-name', () => {
+    const s = src('features/v2-home/components/V2HomeScreen.tsx')
+    const header = s.slice(s.indexOf('<header data-testid="home-header"'), s.indexOf('</header>'))
+    expect(header).not.toMatch(/<p [^>]*truncate[^>]*>สวัสดีคุณ<\/p>/)
+    expect(header).toMatch(/className=\{`line-clamp-3 break-words font-bold text-v3-navy \$\{greetingNameClass\(name\)\}`\}>สวัสดีคุณ<span data-testid="greeting-name-text" className="inline-block max-w-full">\{name\}<\/span>/)
+    expect(header).toMatch(/justify-end gap-2">\s*<QiChip /)
+  })
+})
