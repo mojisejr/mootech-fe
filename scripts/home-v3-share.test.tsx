@@ -43,7 +43,9 @@ describe('home v3 slice 6 — what is shared', () => {
     expect(s.og.tag).toBe('ดวงรายวัน')
     expect(s.og.image).toBe(SHARE_IMAGE)
     expect(s.og.skills).toEqual([{ label: 'ดวงวันนี้', percent: 75, grade: 'B', color: '#66BB6A', top: true }])
-    expect(s.og.isPublic).toBeUndefined()
+    // the friend's page shows the card only for a public snapshot with text; fullText = summary (deduped there)
+    expect(s.og.isPublic).toBe(true)
+    expect(s.og.fullText).toBe(s.og.summary)
   })
 
   it('another day says วันที่ N, never วันนี้', () => {

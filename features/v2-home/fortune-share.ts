@@ -53,6 +53,11 @@ export function dayShare(d: DayShareInput): DayShare {
       tag: 'ดวงรายวัน',
       image: SHARE_IMAGE,
       skills: [{ label: `ดวง${day}`, percent: pct, grade: grade || '—', color: d.gradeColor, top: true }],
+      // the friend's /invite page draws the shared card only for a public snapshot with its text; a share in this
+      // app is public by the team's rule (เอ็ม 2026-09-26, consent at sign-up), as the card screens do. fullText =
+      // the summary, so the page shows the image, the summary and the grade bar once (it dedups the two).
+      isPublic: true,
+      fullText: lines.join('\n'),
     },
   }
 }
