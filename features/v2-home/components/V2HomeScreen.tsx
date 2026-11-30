@@ -5,7 +5,7 @@
 // Layout = EVERY section per Figma node 333-6545 (won't be re-torn later); FEATURE content is
 // placeholder/empty-state (scope B). Key invariants: BG CONTINUOUS through the full scroll (no seam),
 // responsive @393 + no breakage / safe-area / long scroll.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
@@ -18,7 +18,9 @@ import { GuideCard } from '@/features/v2-guide/GuideCard'
 import { HeaderTools } from '@/features/v2-shell/components/AppHeader'
 import type { MembershipLike } from '@/features/v2-shell/header-badge'
 import { TopBarBell } from '@/features/v2-shell/components/TopBarBell'
-import { HomeFortuneCard } from './HomeFortuneCard'
+import { HomeFortuneCard, gradeFill } from './HomeFortuneCard'
+import { dayShare, shareNote } from '../fortune-share'
+import { shareAsInvite } from '@/lib/v2/share-invite'
 import { useDayColors } from '../hooks/useDayColors'
 import { useDayFortune, useWeekStrip } from '../hooks/useWeekStrip'
 import { thaiMonthYear, type DayCard } from '../fortune-week'
@@ -411,6 +413,36 @@ export function LoadedFortune({ fortune, person }: { fortune: DailyFortune; pers
     avoid: fortune.worst.text,
   }
   const dayColors = useDayColors(shown)
+  // แชร์ให้เพื่อน (slice 6): the day on screen, through the app's share system. The +N QI share line is claimed
+  // once per page load (the engine caps it daily, shared with every other share), then the link is shared —
+  // the same order the card-reading screen uses — and the note says what the engine actually credited.
+  const [shareBusy, setShareBusy] = useState(false)
+  const [note, setNote] = useState('')
+  const earned = useRef<{ awarded?: boolean; capped?: boolean; earnedQi?: number } | null>(null)
+  const onShare = async () => {
+    if (shareBusy) return
+    setShareBusy(true)
+    setNote('')
+    try {
+      if (!earned.current) {
+        try {
+          const r = await fetch('/api/qi-earn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: 'share' }) })
+          const j = (r.ok ? await r.json().catch(() => null) : null) as { awarded?: boolean; capped?: boolean; earnedQi?: number } | null
+          if (j && (j.awarded || j.capped)) earned.current = j
+        } catch { /* QI unreachable: share anyway, try the line again next tap */ }
+      }
+      const s = dayShare({
+        date: shown, today, grade: body.grade, percent: body.percent, headline: body.headline, suitable: body.suitable,
+        colors: (dayColors ?? []).map((c) => c.name), gradeColor: gradeFill(body.grade, body.verdict).fill,
+      })
+      const result = await shareAsInvite({ title: s.title, text: s.text, og: s.og })
+      setNote(shareNote(earned.current, result))
+      // the first credit is reported once; later taps today read as already credited
+      if (earned.current?.awarded) earned.current = { capped: true }
+    } finally {
+      setShareBusy(false)
+    }
+  }
   const strip = person && today ? { days: week, selected, onSelect: (d: string) => { setError(''); setSelected(d) }, error } : undefined
   return (
     <div className="mb-2" data-testid="home-fortune">
@@ -428,6 +460,9 @@ export function LoadedFortune({ fortune, person }: { fortune: DailyFortune; pers
         bodyKey={shown}
         direction={dir}
         bodyLoading={target === 'loading'}
+        onShare={() => void onShare()}
+        shareBusy={shareBusy}
+        shareNote={note}
       />
     </div>
   )

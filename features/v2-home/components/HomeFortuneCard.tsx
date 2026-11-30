@@ -48,6 +48,12 @@ export type HomeFortuneCardProps = {
   /** which day the card speaks of: 'วันนี้' (default) or 'วันที่ 3' for another day. The header (ดวง…) and the
    *  body's เหมาะกับ… and สีมงคล… labels all follow it, so another day is never called วันนี้ (owner, slice 5). */
   dayWord?: string
+  /** slice 6 — แชร์ให้เพื่อน; absent = no button (ดูดวงฉันแบบเต็ม spans the row) */
+  onShare?: () => void
+  /** a share is in flight */
+  shareBusy?: boolean
+  /** the line under the buttons after a share (QI credited, link copied, failed) */
+  shareNote?: string
 }
 
 // A grade the wire has not sent yet ('' — see pages/api/home-fortune.ts) must not fall to grade-scale's
@@ -65,6 +71,13 @@ export function facetLine(text: string): string {
   return parts.length ? parts.join(' · ') : '—'
 }
 
+function ShareIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 3v12" /><path d="m7.5 7.5 4.5-4.5 4.5 4.5" /><path d="M5 12.5V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6.5" />
+    </svg>
+  )
+}
 function CheckIcon() {
   return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
 }
@@ -248,14 +261,32 @@ export function HomeFortuneCard(p: HomeFortuneCardProps) {
           )}
         </div>
 
-        {/* actions (55755:1031) — แชร์ให้เพื่อน left out until sharing exists */}
-        <Link
-          href={fullHref}
-          data-testid="home-fortune-full"
-          className="flex w-full items-center justify-center rounded-full bg-v3-lime p-[14px] text-[15px] font-bold text-v3-sapphire"
-        >
-          ดูดวงฉันแบบเต็ม
-        </Link>
+        {/* actions (55755:1031): ดูดวงฉันแบบเต็ม + แชร์ให้เพื่อน (slice 6) side by side; without onShare the link spans the row */}
+        <div className={p.onShare ? 'grid grid-cols-2 gap-2' : ''}>
+          <Link
+            href={fullHref}
+            data-testid="home-fortune-full"
+            className="flex w-full items-center justify-center rounded-full bg-v3-lime p-[14px] text-[15px] font-bold text-v3-sapphire"
+          >
+            ดูดวงฉันแบบเต็ม
+          </Link>
+          {p.onShare && (
+            <button
+              type="button"
+              data-testid="home-fortune-share"
+              onClick={p.onShare}
+              disabled={p.shareBusy}
+              aria-busy={p.shareBusy || undefined}
+              className="flex w-full items-center justify-center gap-1.5 rounded-full border border-white/45 bg-white/10 p-[13px] text-[15px] font-bold text-white disabled:opacity-60"
+            >
+              <ShareIcon />
+              แชร์ให้เพื่อน
+            </button>
+          )}
+        </div>
+        {p.shareNote && (
+          <p role="status" data-testid="home-fortune-share-note" className="-mt-2 text-center text-[12px] font-medium text-[#FFE082]">{p.shareNote}</p>
+        )}
       </motion.div>
       </AnimatePresence>
       </div>
