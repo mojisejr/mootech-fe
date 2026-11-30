@@ -24,6 +24,7 @@ import {
   togglePin,
   type Favourite,
 } from '../shortcuts'
+import { freeTodayBadge } from '../fomo-free'
 
 /** กดค้างนานเท่านี้ (ms) ถึงจะยกไอคอนขึ้นลาก */
 export const LONG_PRESS_MS = 450
@@ -56,10 +57,12 @@ function Icon({ fav, box }: { fav: Favourite; box: 'tile' | 'row' }) {
 }
 
 /** ไอคอนหนึ่งช่องที่ลากได้: แตะ = เปิดหน้า · กดค้าง = ยกขึ้นลาก */
-function FavTile({ fav, index, lifted, onLift, onDrop }: {
+function FavTile({ fav, index, lifted, free, onLift, onDrop }: {
   fav: Favourite
   index: number
   lifted: boolean
+  /** FOMO 12 (slice 4): today's free use is still there for this feature */
+  free?: boolean
   onLift: (key: string) => void
   onDrop: () => void
 }) {
@@ -124,8 +127,16 @@ function FavTile({ fav, index, lifted, onLift, onDrop }: {
         }}
         className="flex flex-col items-center gap-1.5"
       >
-        <span className={`block rounded-[20px] transition-shadow ${lifted ? 'shadow-[0_10px_24px_rgba(11,48,91,0.35)]' : ''}`}>
+        <span className={`relative block rounded-[20px] transition-shadow ${lifted ? 'shadow-[0_10px_24px_rgba(11,48,91,0.35)]' : ''}`}>
           <Icon fav={fav} box="tile" />
+          {free && (
+            <span
+              data-testid={`home-fav-free-${index}`}
+              className="pointer-events-none absolute -right-2 -top-1.5 whitespace-nowrap rounded-full bg-[#E88C15] px-1.5 py-px text-[10px] font-bold leading-4 text-white shadow-[0_1px_3px_rgba(0,0,0,0.18)]"
+            >
+              {freeTodayBadge}
+            </span>
+          )}
         </span>
         <span className="w-[84px] truncate text-center text-[12px] font-medium leading-4 text-[#16202D]">{fav.short}</span>
       </Link>
@@ -133,7 +144,8 @@ function FavTile({ fav, index, lifted, onLift, onDrop }: {
   )
 }
 
-export function ShortcutBar() {
+/** freeKeys (slice 4, FOMO 12): favourites whose free use is still there today; see features/v2-home/fomo-free.ts */
+export function ShortcutBar({ freeKeys }: { freeKeys?: readonly string[] } = {}) {
   const [keys, setKeys] = useState<string[] | null>(null) // null = ยังไม่อ่าน storage → บล็อกเทา
   const [sheet, setSheet] = useState(false)
   const [lifted, setLifted] = useState<string | null>(null)
@@ -233,7 +245,7 @@ export function ShortcutBar() {
       ) : (
         <Reorder.Group as="ul" axis="x" values={keys} onReorder={setKeys} className="flex justify-between" data-testid="home-fav-row">
           {favs.map((f, i) => (
-            <FavTile key={f.key} fav={f} index={i} lifted={lifted === f.key} onLift={lift} onDrop={drop} />
+            <FavTile key={f.key} fav={f} index={i} lifted={lifted === f.key} free={!!freeKeys?.includes(f.key)} onLift={lift} onDrop={drop} />
           ))}
           {Array.from({ length: FAVOURITE_SLOTS - favs.length }, (_, i) => (
             <li key={`empty-${i}`} className="flex w-16 flex-col items-center gap-1.5">

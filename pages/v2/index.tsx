@@ -29,6 +29,7 @@ import { ReturnLoading } from '@/features/v2-taisui/components/ReturnLoading'
 import { isBirthProfileComplete } from '@/lib/bazi-bridge/input'
 import { V2HomeScreen } from '@/features/v2-home/components/V2HomeScreen'
 import { useHomeQi } from '@/features/v2-home/hooks/useHomeQi'
+import { useHomeFreeUse } from '@/features/v2-home/hooks/useHomeFreeUse'
 // 🔴 TEMPORARY (#249) — #248 removes this import and its one <TeamPreviewResetBadge /> below.
 import { TeamPreviewResetBadge } from '@/features/v2-team-preview/TeamPreviewResetBadge'
 
@@ -136,6 +137,8 @@ function V2HomeRoute({ status, returning: fromServer }: { status: AuthStatus; re
   // (ก่อน branch ของ loading) ให้ลำดับ hook คงที่ · null = อ่านไม่ได้ → จอไม่โชว์ชิป ไม่โชว์ 0 ปลอม
   // slice 3: the same wallet read also decides the FOMO lines (+N ฟรี on the chip, the check-in streak strip)
   const { qi, fomo: qiFomo } = useHomeQi(!!user && !loading.profile)
+  // slice 4: a FREE member's daily free use (cards · เซียมซี · phone reading), for the orange strip and ฟรีวันนี้
+  const freeToday = useHomeFreeUse(!!user && !loading.profile)
 
   // Mascot glyph = `${นักษัตร}-${ธาตุ}`. The year นักษัตร comes from the compute payload (the birth-year
   // zodiac — unambiguous, both engines agree), but the day-master ธาตุ comes ONLY from bazi's persona
@@ -178,6 +181,7 @@ function V2HomeRoute({ status, returning: fromServer }: { status: AuthStatus; re
       membership={profile}
       qi={qi}
       qiFomo={qiFomo}
+      freeToday={freeToday}
       // ธาตุ line: element ← the compute/mascot source FIRST (so text ธาตุ matches the character),
       // then FALL BACK to bazi's persona.elementTh — defense-in-depth after the compute path proved
       // fragile in prod (the toComputeSource envelope bug hid the element). persona.elementTh is the
