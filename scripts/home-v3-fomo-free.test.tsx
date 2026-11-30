@@ -96,7 +96,7 @@ describe('home v3 slice 4 — the strip and the badge', () => {
 
   it('home picks one strip message and badges what the strip is not saying', () => {
     const s = src('features/v2-home/components/V2HomeScreen.tsx')
-    expect(s).toMatch(/const strip = stripMessage\(freeToday, qiFomo\?\.streak\)/)
+    expect(s).toMatch(/const strip = stripMessage\(freeToday, qiFomo\?\.streak, goal\)/)
     expect(s).toMatch(/\{strip === 'siamsi' \? <SiamsiFreeLine \/> : strip === 'streak'/)
     expect(s).toMatch(/<ShortcutBar freeKeys=\{freeBadgeKeys\(freeToday, strip\)\} \/>/)
   })

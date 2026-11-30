@@ -32,6 +32,9 @@ import { PromoCarousel } from './PromoCarousel'
 import { ShortcutBar } from './ShortcutBar'
 import { CheckinStreakLine } from './CheckinStreakLine'
 import { SiamsiFreeLine } from './SiamsiFreeLine'
+import { ElementGoalLine } from './ElementGoalLine'
+import { elementGoal } from '../fomo-goal'
+import type { MissionGoals } from '@/features/v2-qi/qi-model'
 import { freeBadgeKeys, stripMessage } from '../fomo-free'
 import { greetingNameClass } from '../greeting-name'
 import type { QiFomo } from '../fomo-qi'
@@ -90,6 +93,8 @@ export type V2HomeScreenProps = {
   qiFomo?: QiFomo | null
   /** slice 4 — a FREE member's daily free use is still there (features/v2-home/fomo-free.ts); absent / null = unknown → no prompt */
   freeToday?: boolean | null
+  /** slice 7 — the missions board's goals (features/v2-home/fomo-goal.ts); absent / null = unknown → no message */
+  missionGoals?: Partial<MissionGoals> | null
   /** Per-zone data-loading flags — goo wires from useV2Home. `true` = that zone's data is not in yet →
    *  draw a GREY BLOCK, ❌ NOT the 01.webp mascot fallback (ฟีม: one clean reveal, no fallback-then-swap
    *  flicker). `profile` un-greys when the user row lands; `mascot` (+ ธาตุ) waits for the chart — they
@@ -129,10 +134,11 @@ const PROFILE_FALLBACK: Profile = { pictureUrl: null }
 
 const HERO_FALLBACK = '/images/v2/mascot/01.webp'
 
-export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoading, fortunePerson, element, profile, membership, loading, qi, qiFomo, freeToday }: V2HomeScreenProps) {
+export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoading, fortunePerson, element, profile, membership, loading, qi, qiFomo, freeToday, missionGoals }: V2HomeScreenProps) {
   // FOMO: the strip under the greeting shows one message (orange time-limited before green streak), and the
   // favourites' ฟรีวันนี้ badges skip whatever the strip is already saying (Figma FOMO page notes 01 and 12)
-  const strip = stripMessage(freeToday, qiFomo?.streak)
+  const goal = elementGoal(missionGoals, qiFomo?.elementBonusReceived)
+  const strip = stripMessage(freeToday, qiFomo?.streak, goal)
   return (
     // page bg = Figma Home 333:6545 fill #F9F4F0 (v3-lemon-chiffon) — the CONTINUOUS ground the whole scroll sits on
     <div className="relative min-h-screen w-full overflow-x-hidden bg-v3-lemon-chiffon font-ibm">
@@ -148,7 +154,7 @@ export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoadin
       <div className="relative z-10 mx-auto flex w-full max-w-md flex-col px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <Greeting name={greeting.name} mascotCharacter={mascotCharacter} element={element} profile={profile ?? PROFILE_FALLBACK} membership={membership} loading={loading} freeQi={qiFomo?.freeQi} qi={qi} />
         {/* FOMO 01: the strip under the greeting, one message — เซียมซีฟรี (slice 4) before the check-in streak (slice 3) */}
-        {strip === 'siamsi' ? <SiamsiFreeLine /> : strip === 'streak' && qiFomo?.streak ? <CheckinStreakLine streak={qiFomo.streak} /> : null}
+        {strip === 'siamsi' ? <SiamsiFreeLine /> : strip === 'streak' && qiFomo?.streak ? <CheckinStreakLine streak={qiFomo.streak} /> : strip === 'element' && goal ? <ElementGoalLine goal={goal} /> : null}
         {/* `fortuneLoading` is the WHOLE truth for this card, and that is a deliberate arrangement.
             It briefly wasn't: while the user row was in flight the hook reported loading=false with no
             fortune, so the card fell through to its empty state and announced "ยังไม่มีข้อมูลดวงวันนี้"
