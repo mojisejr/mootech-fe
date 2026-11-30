@@ -23,12 +23,14 @@ export function freeUseToday(ent: Entitlements | null | undefined): boolean | nu
   return q.limit > 0 && q.used < q.limit
 }
 
-export type StripMessage = 'siamsi' | 'streak' | null
+export type StripMessage = 'siamsi' | 'streak' | 'element' | null
 
-/** the strip shows one message: time-limited before the check-in streak, as the design ranks them */
-export function stripMessage(freeToday: boolean | null | undefined, streak: number | null | undefined): StripMessage {
+/** the strip shows one message: time-limited, then the check-in streak (lost tonight), then the five-element
+ *  goal (slice 7), as the design ranks them and the owner ordered them (2026-11-30) */
+export function stripMessage(freeToday: boolean | null | undefined, streak: number | null | undefined, elementGoal?: unknown): StripMessage {
   if (freeToday === true) return 'siamsi'
   if (streak && streak >= 1) return 'streak'
+  if (elementGoal) return 'element'
   return null
 }
 

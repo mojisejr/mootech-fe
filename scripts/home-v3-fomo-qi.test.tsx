@@ -35,19 +35,19 @@ const CATALOG = { earn: [{ code: 'daily_login', qi: 5, limit: 'daily', title: ''
 describe('home v3 slice 3 — the rules', () => {
   it('a three-day streak not yet extended today: the badge and the line', () => {
     const wallet = { qi: 40, history: [login('2026-11-29'), other('2026-11-29', 'x'), login('2026-11-28'), login('2026-11-27')] }
-    expect(qiFomo(wallet, 5, TODAY)).toEqual({ freeQi: 5, streak: 3 })
+    expect(qiFomo(wallet, 5, TODAY)).toEqual({ freeQi: 5, streak: 3, elementBonusReceived: false })
     // the same number the check-in screen computes
     expect(checkinStreak(wallet.history, TODAY)).toBe(3)
   })
 
   it('checked in today: nothing', () => {
     const wallet = { qi: 45, history: [login('2026-11-30'), login('2026-11-29')] }
-    expect(qiFomo(wallet, 5, TODAY)).toEqual({ freeQi: null, streak: null })
+    expect(qiFomo(wallet, 5, TODAY)).toEqual({ freeQi: null, streak: null, elementBonusReceived: false })
   })
 
   it('a broken streak or a new member: the badge only, no line', () => {
-    expect(qiFomo({ qi: 10, history: [login('2026-11-27')] }, 5, TODAY)).toEqual({ freeQi: 5, streak: null })
-    expect(qiFomo({ qi: 0, history: [] }, 5, TODAY)).toEqual({ freeQi: 5, streak: null })
+    expect(qiFomo({ qi: 10, history: [login('2026-11-27')] }, 5, TODAY)).toEqual({ freeQi: 5, streak: null, elementBonusReceived: false })
+    expect(qiFomo({ qi: 0, history: [] }, 5, TODAY)).toEqual({ freeQi: 5, streak: null, elementBonusReceived: false })
   })
 
   it('an unreadable wallet or one without a history list: no line at all', () => {
@@ -60,7 +60,7 @@ describe('home v3 slice 3 — the rules', () => {
     expect(dailyLoginQi({ earn: [], spend: [] })).toBeNull()
     expect(dailyLoginQi({ earn: [{ code: 'daily_login', qi: 0 }] } as never)).toBeNull()
     expect(dailyLoginQi(CATALOG as never)).toBe(5)
-    expect(qiFomo({ qi: 10, history: [login('2026-11-29')] }, null, TODAY)).toEqual({ freeQi: null, streak: 1 })
+    expect(qiFomo({ qi: 10, history: [login('2026-11-29')] }, null, TODAY)).toEqual({ freeQi: null, streak: 1, elementBonusReceived: false })
   })
 
   it('the wording is the design\'s', () => {
@@ -133,7 +133,7 @@ describe('home v3 slice 3 — the streak line', () => {
     expect(greet).toBeGreaterThan(-1)
     expect(line).toBeGreaterThan(greet)
     expect(line).toBeLessThan(card)
-    expect(s).toMatch(/strip === 'streak' && qiFomo\?\.streak \? <CheckinStreakLine streak=\{qiFomo\.streak\} \/> : null/)
+    expect(s).toMatch(/strip === 'streak' && qiFomo\?\.streak \? <CheckinStreakLine streak=\{qiFomo\.streak\} \/> :/)
   })
 })
 
@@ -161,7 +161,7 @@ describe('home v3 slice 3 — the wallet read', () => {
     catalog = { ok: true, body: CATALOG }
     const { result } = renderHook(() => useHomeQi(true))
     await waitFor(() => expect(result.current.qi).toBe(40))
-    expect(result.current.fomo).toEqual({ freeQi: 5, streak: 2 })
+    expect(result.current.fomo).toEqual({ freeQi: 5, streak: 2, elementBonusReceived: false })
     expect(urls.sort()).toEqual(['/api/qi-catalog', '/api/qi-wallet'])
     expect(src('features/v2-home/hooks/useHomeQi.ts')).not.toMatch(/qi-earn|method:\s*['"]POST/)
   })
@@ -179,7 +179,7 @@ describe('home v3 slice 3 — the wallet read', () => {
     catalog = { ok: false, body: {} }
     const { result } = renderHook(() => useHomeQi(true))
     await waitFor(() => expect(result.current.qi).toBe(40))
-    expect(result.current.fomo).toEqual({ freeQi: null, streak: 1 })
+    expect(result.current.fomo).toEqual({ freeQi: null, streak: 1, elementBonusReceived: false })
   })
 
   it('waits for the user row', () => {

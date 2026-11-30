@@ -30,6 +30,7 @@ import { isBirthProfileComplete } from '@/lib/bazi-bridge/input'
 import { V2HomeScreen } from '@/features/v2-home/components/V2HomeScreen'
 import { useHomeQi } from '@/features/v2-home/hooks/useHomeQi'
 import { useHomeFreeUse } from '@/features/v2-home/hooks/useHomeFreeUse'
+import { useHomeElementGoal } from '@/features/v2-home/hooks/useHomeElementGoal'
 // 🔴 TEMPORARY (#249) — #248 removes this import and its one <TeamPreviewResetBadge /> below.
 import { TeamPreviewResetBadge } from '@/features/v2-team-preview/TeamPreviewResetBadge'
 
@@ -139,6 +140,8 @@ function V2HomeRoute({ status, returning: fromServer }: { status: AuthStatus; re
   const { qi, fomo: qiFomo } = useHomeQi(!!user && !loading.profile)
   // slice 4: a FREE member's daily free use (cards · เซียมซี · phone reading), for the orange strip and ฟรีวันนี้
   const freeToday = useHomeFreeUse(!!user && !loading.profile)
+  // slice 7: the missions board's five-element goal, for the strip's green goal message
+  const missionGoals = useHomeElementGoal(!!user && !loading.profile)
 
   // Mascot glyph = `${นักษัตร}-${ธาตุ}`. The year นักษัตร comes from the compute payload (the birth-year
   // zodiac — unambiguous, both engines agree), but the day-master ธาตุ comes ONLY from bazi's persona
@@ -182,6 +185,7 @@ function V2HomeRoute({ status, returning: fromServer }: { status: AuthStatus; re
       qi={qi}
       qiFomo={qiFomo}
       freeToday={freeToday}
+      missionGoals={missionGoals}
       // ธาตุ line: element ← the compute/mascot source FIRST (so text ธาตุ matches the character),
       // then FALL BACK to bazi's persona.elementTh — defense-in-depth after the compute path proved
       // fragile in prod (the toComputeSource envelope bug hid the element). persona.elementTh is the

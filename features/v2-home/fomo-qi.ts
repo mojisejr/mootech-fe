@@ -13,6 +13,8 @@ export type QiFomo = {
   freeQi: number | null
   /** 01 — the streak still alive and not yet extended today; null = no line */
   streak: number | null
+  /** slice 7 — the five-element bonus (wuxing_matrix) is in the wallet's recent history */
+  elementBonusReceived?: boolean
 }
 
 export const CHECKIN_HREF = '/v2/qi/checkin'
@@ -26,9 +28,10 @@ export function dailyLoginQi(catalog: QiCatalog | null | undefined): number | nu
 /** null = the wallet could not be read (or has no history list): no FOMO line at all. */
 export function qiFomo(wallet: Wallet | null | undefined, dailyQi: number | null, today: string): QiFomo | null {
   if (!wallet || !Array.isArray(wallet.history)) return null
-  if (checkedInToday(wallet.history, today)) return { freeQi: null, streak: null }
+  const elementBonusReceived = wallet.history.some((h) => h.reason === 'qi:earn:wuxing_matrix')
+  if (checkedInToday(wallet.history, today)) return { freeQi: null, streak: null, elementBonusReceived }
   const streak = checkinStreak(wallet.history, today)
-  return { freeQi: dailyQi, streak: streak >= 1 ? streak : null }
+  return { freeQi: dailyQi, streak: streak >= 1 ? streak : null, elementBonusReceived }
 }
 
 /** owner-accepted wording (the design's own, 2026-11-30) */
