@@ -147,12 +147,18 @@ describe('home v3 slice 5 — switching day on home', () => {
     expect(screen.getByTestId('fortune-grade').textContent).toBe('C+')
     expect(screen.getByTestId('home-fortune-full').getAttribute('href')).toBe('/v2/calendar/2026-12-02')
     expect(screen.getByTestId('fortune-date').textContent).toBe('ดวงวันที่ 2 · ธันวาคม 2569')
+    // the body's labels follow the day too, never วันนี้ for another day
+    expect(screen.getByTestId('home-fortune-suitable').textContent).toContain('เหมาะกับวันที่ 2')
+    await waitFor(() => expect(screen.getByTestId('home-fortune-day-colors').textContent).toContain('สีมงคลวันที่ 2'))
+    expect(screen.getByTestId('home-fortune-body').textContent).not.toContain('วันนี้')
     expect(calls.filter((c) => c.url === '/api/v2/day-detail').map((c) => c.body?.date)).toEqual(['2026-12-02'])
     expect(calls.some((c) => c.url === '/api/v2/day-colors?date=2026-12-02')).toBe(true)
 
     fireEvent.click(screen.getByTestId('home-week-day-0'))
     await waitFor(() => expect(screen.getByTestId('home-fortune-body').getAttribute('data-day')).toBe('2026-11-30'))
     expect(screen.getByTestId('fortune-headline').textContent).toBe('วันนี้ดวงดี')
+    expect(screen.getByTestId('fortune-date').textContent).toBe('ดวงวันนี้ · พฤศจิกายน 2569')
+    expect(screen.getByTestId('home-fortune-suitable').textContent).toContain('เหมาะกับวันนี้')
     // back to the tapped day again: answered from memory, no second day read
     fireEvent.click(screen.getByTestId('home-week-day-2'))
     await waitFor(() => expect(screen.getByTestId('home-fortune-body').getAttribute('data-day')).toBe('2026-12-02'))
