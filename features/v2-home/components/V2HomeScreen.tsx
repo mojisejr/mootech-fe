@@ -5,7 +5,7 @@
 // Layout = EVERY section per Figma node 333-6545 (won't be re-torn later); FEATURE content is
 // placeholder/empty-state (scope B). Key invariants: BG CONTINUOUS through the full scroll (no seam),
 // responsive @393 + no breakage / safe-area / long scroll.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
@@ -20,6 +20,9 @@ import type { MembershipLike } from '@/features/v2-shell/header-badge'
 import { TopBarBell } from '@/features/v2-shell/components/TopBarBell'
 import { HomeFortuneCard } from './HomeFortuneCard'
 import { useDayColors } from '../hooks/useDayColors'
+import { useDayFortune, useWeekStrip } from '../hooks/useWeekStrip'
+import { thaiMonthYear, type DayCard } from '../fortune-week'
+import type { FeCalcInput } from '@/lib/bazi-bridge/input'
 import { chartChips } from '../fortune-colors'
 import { Spinner } from '@/features/v2-shell/components/Spinner'
 import { InstallPromptSheet } from './InstallPromptSheet'
@@ -56,6 +59,9 @@ export type V2HomeScreenProps = {
   /** Zone 1 — goo wires useHomeFortune(); null = no data yet (graceful fallback) */
   fortune: DailyFortune | null
   fortuneLoading: boolean
+  /** Home v3 slice 5 — the birth input home-fortune used; the seven-day strip reads the calendar with it.
+   *  Absent → no strip (the card keeps its full-date header). */
+  fortunePerson?: FeCalcInput | null
   /** Contract #2 — goo wires useHomeElement(); elementTh null = no profile yet (row hidden, graceful).
    *  No loading flag: element comes from the same settled compute as the mascot (resolved before this
    *  screen mounts), so it is never "loading" here — too caught the skeleton branch as dead in prod. */
@@ -112,7 +118,7 @@ const PROFILE_FALLBACK: Profile = { pictureUrl: null }
 
 const HERO_FALLBACK = '/images/v2/mascot/01.webp'
 
-export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoading, element, profile, membership, loading, qi }: V2HomeScreenProps) {
+export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoading, fortunePerson, element, profile, membership, loading, qi }: V2HomeScreenProps) {
   return (
     // page bg = Figma Home 333:6545 fill #F9F4F0 (v3-lemon-chiffon) — the CONTINUOUS ground the whole scroll sits on
     <div className="relative min-h-screen w-full overflow-x-hidden bg-v3-lemon-chiffon font-ibm">
@@ -139,7 +145,7 @@ export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoadin
             have stayed green while the source rule rotted. Verified as an arrangement, not assumed —
             removing this belt keeps the gate silent ✓, and removing goo's guard with the belt already
             gone turns it CLAIMED ✗. One owner for the rule, one tooth watching it. */}
-        <ScoreRingCard fortune={fortune} loading={fortuneLoading} />
+        <ScoreRingCard fortune={fortune} loading={fortuneLoading} person={fortunePerson ?? null} />
         {/* ฟีเจอร์โปรดของฉัน (Home v3 · ข้อ 1): ใต้การ์ดดวงวันนี้ตามเฟรม · บล็อกเทาจนกว่าจะอ่าน storage ได้หลัง mount
             · การ์ดเส้นทางมือใหม่ตามมาข้างล่าง (เจ้าของ 2026-11-29: เก็บไว้ เลื่อนลงใต้กล่อง) */}
         <ShortcutBar />
@@ -320,7 +326,7 @@ function ElementLine({ mascotCharacter, element, loading }: { mascotCharacter: s
 // LOADING = a centred spinner (ผู้ใช้ 2026-09-12: "เป็นหมุน ๆ" เหมือน /account) inside the card's own frame,
 // with a min-height so the manifest CTA + ดวงสมพงศ์ cards below don't jump when the fortune arrives. The old
 // row-for-row grey skeleton (FortuneSkeleton) was replaced — one loading language across home + /account.
-function ScoreRingCard({ fortune, loading }: { fortune: DailyFortune | null; loading: boolean }) {
+function ScoreRingCard({ fortune, loading, person }: { fortune: DailyFortune | null; loading: boolean; person: FeCalcInput | null }) {
   // Home v3 slice 2: the loading/empty frame wears the designed card's sapphire ground and r26, so the
   // reveal changes the content, not the colour of the biggest block on the screen.
   if (loading || !fortune) {
@@ -343,28 +349,69 @@ function ScoreRingCard({ fortune, loading }: { fortune: DailyFortune | null; loa
       </section>
     )
   }
-  return <LoadedFortune fortune={fortune} />
+  return <LoadedFortune fortune={fortune} person={person} />
 }
 
-// Split out so the day-colour read starts only once the fortune (and its date) is known.
-function LoadedFortune({ fortune }: { fortune: DailyFortune }) {
-  const iso = /^\d{4}-\d{2}-\d{2}/.test(fortune.date) ? fortune.date.slice(0, 10) : ''
-  const dayColors = useDayColors(iso)
+// Split out so the day-colour and strip reads start only once the fortune (and its date) is known.
+//
+// Slice 5 — the seven-day strip. `selected` moves the instant a day is tapped (the box slides); `shown` is
+// the day the body draws, and it follows `selected` only once that day's card is in, so the old body stays
+// put (dimmed) while the new one loads and the frame never changes height mid-load. Today is always
+// home-fortune's own answer; another day is the calendar's day route (useDayFortune).
+export function LoadedFortune({ fortune, person }: { fortune: DailyFortune; person: FeCalcInput | null }) {
+  const today = /^\d{4}-\d{2}-\d{2}/.test(fortune.date) ? fortune.date.slice(0, 10) : ''
+  const week = useWeekStrip(person, today)
+  const [selected, setSelected] = useState(today)
+  const [shown, setShown] = useState(today)
+  const [dir, setDir] = useState<1 | -1>(1)
+  const [error, setError] = useState('')
+  // the card the body draws for `shown` when it is not today (kept, so tapping on to another day that is
+  // still loading never flashes today's card in its place)
+  const [shownCard, setShownCard] = useState<DayCard | null>(null)
+  const other = useDayFortune(person, selected, selected !== today && selected !== '')
+  const target = selected === today ? 'today' : other.loading ? 'loading' : other.card ? 'ready' : 'failed'
+  useEffect(() => {
+    if (target === 'today' || target === 'ready') {
+      if (shown !== selected) {
+        setDir(selected > shown ? 1 : -1)
+        setShown(selected)
+      }
+      setShownCard(target === 'ready' ? other.card : null)
+      // the message is cleared by the NEXT tap (onSelect), not here: snapping back to the shown day lands in
+      // this branch too, and clearing here would erase the message the instant it appeared
+    } else if (target === 'failed') {
+      setSelected(shown) // snap the box back to the day still on screen
+      setError('ยังโหลดดวงวันนั้นไม่ได้ ลองแตะอีกครั้ง')
+    }
+  }, [target, selected, shown, other.card])
+
+  const body: DayCard = shownCard ?? {
+    grade: fortune.grade,
+    percent: fortune.percent,
+    verdict: fortune.verdict,
+    // strip a trailing "(เหมาะ NN%)" — the percent already lives in the grade box
+    headline: fortune.headline.replace(/\s*\(เหมาะ\s*\d+\s*%\)\s*$/, '').trim(),
+    suitable: fortune.best.text,
+    avoid: fortune.worst.text,
+  }
+  const dayColors = useDayColors(shown)
+  const strip = person && today ? { days: week, selected, onSelect: (d: string) => { setError(''); setSelected(d) }, error } : undefined
   return (
     <div className="mb-2" data-testid="home-fortune">
       <HomeFortuneCard
-        grade={fortune.grade}
-        percent={fortune.percent}
-        verdict={fortune.verdict}
-        // strip a trailing "(เหมาะ NN%)" — the percent already lives in the grade box
-        headline={fortune.headline.replace(/\s*\(เหมาะ\s*\d+\s*%\)\s*$/, '').trim()}
+        {...body}
         // API "2026-06-01" → "1 มิถุนายน 2569" (พ.ศ.). Never leak a raw ISO: malformed ISO → hide; non-ISO → pass.
         dateLine={formatThaiLongDate(fortune.date) || (/^\d{4}-\d{2}-\d{2}/.test(fortune.date) ? '' : fortune.date)}
-        date={iso}
-        suitable={fortune.best.text}
-        avoid={fortune.worst.text}
+        monthLine={thaiMonthYear(shown || today)}
+        // another day on screen must not be called "วันนี้" (agent's draft wording for the owner)
+        dayLabel={shown && shown !== today ? `ดวงวันที่ ${Number(shown.slice(8, 10))}` : 'ดวงวันนี้'}
+        date={shown}
         dayColors={dayColors}
         chartColors={chartChips(fortune.chartElements)}
+        strip={strip}
+        bodyKey={shown}
+        direction={dir}
+        bodyLoading={target === 'loading'}
       />
     </div>
   )

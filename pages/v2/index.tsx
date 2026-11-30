@@ -131,7 +131,7 @@ function V2HomeRoute({ status, returning: fromServer }: { status: AuthStatus; re
   // skeleton while the row is still coming instead of flashing "no fortune today" (μุน's catch). This is
   // the SOURCE fix — the hook now reports loading honestly on its own, so the screen no longer has to
   // compose `fortuneLoading || loading.profile` as a belt.
-  const { fortune, persona, loading: fortuneLoading } = useHomeFortune(user, loading.profile)
+  const { fortune, persona, loading: fortuneLoading, person: fortunePerson } = useHomeFortune(user, loading.profile)
   // ชิป QI ข้างป้ายระดับ (Home v3 รอบแรก · ข้อ 1): อ่านกระเป๋าหลัง user row มาแล้วเท่านั้น — เรียกไม่มีเงื่อนไข
   // (ก่อน branch ของ loading) ให้ลำดับ hook คงที่ · null = อ่านไม่ได้ → จอไม่โชว์ชิป ไม่โชว์ 0 ปลอม
   const qi = useHomeQi(!!user && !loading.profile)
@@ -159,6 +159,7 @@ function V2HomeRoute({ status, returning: fromServer }: { status: AuthStatus; re
       onLogout={logout}
       fortune={fortune}
       fortuneLoading={fortuneLoading}
+      fortunePerson={fortunePerson}
       // Per-zone loading (goo → Lamun seam): true = data not in → grey block for that zone (❌ not the
       // 01.webp fallback). profile un-greys when the user row lands; mascot waits for the chart.
       loading={loading}

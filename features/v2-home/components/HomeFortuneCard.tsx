@@ -7,13 +7,19 @@
 // What is in this slice and what is not:
 //   • header line + เปิดปฏิทินของฉัน, the grade box with its percent and bar, the glass panel with
 //     เหมาะกับวันนี้ / ควรเลี่ยง, the two colour rows, and ดูดวงฉันแบบเต็ม across the full row.
-//   • NOT the seven-day strip (slice 5) and NOT แชร์ให้เพื่อน (no share image or friend landing yet —
-//     owner, 2026-11-30: the card shows no button that does nothing).
-//   • The header shows today's full date for now. The design's "month only" header belongs with the strip,
-//     which carries the day numbers; it changes in slice 5.
+//   • NOT แชร์ให้เพื่อน (no share image or friend landing yet — owner, 2026-11-30: the card shows no
+//     button that does nothing).
+//   • Slice 5 adds the seven-day strip (55755:958). With a strip, the header reads month-only as designed,
+//     because the strip carries the day numbers; without one (no birth profile yet) it keeps the full date.
+//   • Changing day (owner, 2026-11-30): the selected-day box slides to the tapped day (shared layoutId),
+//     and the body slides left for a later day and right for an earlier one, with a fade, about 0.2 s.
+//     While the new day loads, the old body stays in place, dimmed, so the frame keeps its height.
+//     Reduced motion: the body only fades and the box moves without sliding.
 import Link from 'next/link'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { GRADE_STEP_COLOR, TIER_INK, gradeStep, gradeTier } from '@/lib/v2/grade-scale'
 import type { ColorChip } from '../fortune-colors'
+import type { WeekDay } from '../fortune-week'
 
 export type HomeFortuneCardProps = {
   grade: string
@@ -29,6 +35,18 @@ export type HomeFortuneCardProps = {
   /** undefined = still loading (a placeholder keeps the row's height); [] = none */
   dayColors: ColorChip[] | undefined
   chartColors: ColorChip[]
+  /** slice 5 — the seven-day strip. days undefined = still loading (seven placeholders keep its height). */
+  strip?: { days: WeekDay[] | undefined; selected: string; onSelect: (date: string) => void; error?: string }
+  /** "พฤศจิกายน 2569" — the header with a strip */
+  monthLine?: string
+  /** the day the body shows; changing it plays the slide */
+  bodyKey?: string
+  /** 1 = the new day is later (slides in from the right), -1 = earlier */
+  direction?: 1 | -1
+  /** a tapped day is loading: the shown body dims under a spinner */
+  bodyLoading?: boolean
+  /** the header's first words; 'ดวงวันนี้' unless the body shows another day (agent's draft wording) */
+  dayLabel?: string
 }
 
 // A grade the wire has not sent yet ('' — see pages/api/home-fortune.ts) must not fall to grade-scale's
@@ -96,7 +114,59 @@ function ColorGroup({ label, chips, loading, testId }: { label: string; chips: C
   )
 }
 
+function dotFill(day: WeekDay): { bg: string; ink: string } {
+  if (!day.grade) return { bg: 'rgba(255,255,255,0.15)', ink: 'rgba(255,255,255,0.75)' }
+  return { bg: GRADE_STEP_COLOR[gradeStep(day.grade)].ink, ink: TIER_INK[gradeTier(day.grade)] }
+}
+
+function WeekStrip({ strip, reduce }: { strip: NonNullable<HomeFortuneCardProps['strip']>; reduce: boolean }) {
+  return (
+    <div className="mt-4 bg-[rgba(33,33,33,0.2)] p-4" data-testid="home-week">
+      <div className="flex items-center" role="tablist" aria-label="เลือกวัน">
+        {strip.days === undefined
+          ? Array.from({ length: 7 }, (_, i) => (
+              <div key={i} className="flex flex-1 flex-col items-center gap-1 py-1.5" data-testid="home-week-skeleton" aria-hidden>
+                <span className="h-[15px] w-4 rounded bg-white/15" />
+                <span className="size-7 animate-pulse rounded-full bg-white/15 motion-reduce:animate-none" />
+              </div>
+            ))
+          : strip.days.map((d, i) => {
+              const on = d.date === strip.selected
+              const { bg, ink } = dotFill(d)
+              return (
+                <button
+                  key={d.date}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  aria-label={`${d.weekday} ${d.dayOfMonth}${d.grade ? ` เกรด ${d.grade}` : ''}`}
+                  data-testid={`home-week-day-${i}`}
+                  onClick={() => strip.onSelect(d.date)}
+                  className="relative flex min-w-0 flex-1 flex-col items-center gap-1 py-1.5"
+                >
+                  {on && (
+                    <motion.span
+                      layoutId="home-week-selected"
+                      className="absolute inset-0 rounded-[8px] bg-white/20"
+                      transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 500, damping: 38 }}
+                      aria-hidden
+                    />
+                  )}
+                  <span className={`relative text-[11px] font-bold ${on ? 'text-white' : 'text-[#C4D8F5]'}`}>{d.weekday}</span>
+                  <span className="relative flex size-7 items-center justify-center rounded-full text-[13px] font-bold" style={{ backgroundColor: bg, color: ink }}>
+                    {d.dayOfMonth}
+                  </span>
+                </button>
+              )
+            })}
+      </div>
+      {strip.error && <p className="mt-2 text-center text-[12px] text-white/80" role="status" data-testid="home-week-error">{strip.error}</p>}
+    </div>
+  )
+}
+
 export function HomeFortuneCard(p: HomeFortuneCardProps) {
+  const reduce = useReducedMotion() === true
   const pct = Math.max(0, Math.min(100, Math.round(p.percent)))
   const { fill, ink } = gradeFill(p.grade, p.verdict)
   const dayLoading = p.dayColors === undefined
@@ -109,7 +179,7 @@ export function HomeFortuneCard(p: HomeFortuneCardProps) {
       {/* header (55755:950): date line + เปิดปฏิทินของฉัน */}
       <div className="flex items-center justify-between gap-3 px-4 pt-4">
         <p data-testid="fortune-date" className="min-w-0 truncate text-[13px] font-medium text-[#FAF7F4]">
-          ดวงวันนี้{p.dateLine ? ` · ${p.dateLine}` : ''}
+          {p.dayLabel || 'ดวงวันนี้'}{p.strip && p.monthLine ? ` · ${p.monthLine}` : p.dateLine ? ` · ${p.dateLine}` : ''}
         </p>
         <Link href="/v2/calendar" data-testid="home-open-calendar" className="flex shrink-0 items-center gap-[3px] text-[13px] font-bold text-v3-lime">
           เปิดปฏิทินของฉัน
@@ -117,7 +187,30 @@ export function HomeFortuneCard(p: HomeFortuneCardProps) {
         </Link>
       </div>
 
-      <div className="flex flex-col gap-4 p-4">
+      {p.strip && <WeekStrip strip={p.strip} reduce={reduce} />}
+
+      <div className="relative overflow-hidden">
+      {/* the dim lives on this wrapper: framer-motion writes an inline opacity on the motion.div below,
+          which would override a class there */}
+      <div className={`transition-opacity duration-150 ${p.bodyLoading ? 'opacity-40' : ''}`} data-testid="home-fortune-body-wrap">
+      <AnimatePresence mode="wait" initial={false} custom={p.direction ?? 1}>
+      <motion.div
+        key={p.bodyKey ?? 'today'}
+        custom={p.direction ?? 1}
+        variants={{
+          enter: (dir: number) => ({ opacity: 0, x: reduce ? 0 : dir * 28 }),
+          center: { opacity: 1, x: 0 },
+          exit: (dir: number) => ({ opacity: 0, x: reduce ? 0 : dir * -28 }),
+        }}
+        initial="enter"
+        animate="center"
+        exit="exit"
+        transition={{ duration: reduce ? 0.12 : 0.2, ease: 'easeOut' }}
+        data-testid="home-fortune-body"
+        data-day={p.bodyKey ?? ''}
+        aria-busy={p.bodyLoading || undefined}
+        className="flex flex-col gap-4 p-4"
+      >
         {/* grade row (55755:990) */}
         <div className="flex items-center gap-[14px]">
           <div
@@ -161,6 +254,14 @@ export function HomeFortuneCard(p: HomeFortuneCardProps) {
         >
           ดูดวงฉันแบบเต็ม
         </Link>
+      </motion.div>
+      </AnimatePresence>
+      </div>
+      {p.bodyLoading && (
+        <span className="pointer-events-none absolute inset-0 grid place-items-center" data-testid="home-fortune-body-loading" aria-hidden>
+          <span className="size-8 animate-spin rounded-full border-[3px] border-white/30 border-t-v3-lime motion-reduce:animate-none" />
+        </span>
+      )}
       </div>
     </section>
   )
