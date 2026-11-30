@@ -45,8 +45,9 @@ export type HomeFortuneCardProps = {
   direction?: 1 | -1
   /** a tapped day is loading: the shown body dims under a spinner */
   bodyLoading?: boolean
-  /** the header's first words; 'ดวงวันนี้' unless the body shows another day (agent's draft wording) */
-  dayLabel?: string
+  /** which day the card speaks of: 'วันนี้' (default) or 'วันที่ 3' for another day. The header (ดวง…) and the
+   *  body's เหมาะกับ… and สีมงคล… labels all follow it, so another day is never called วันนี้ (owner, slice 5). */
+  dayWord?: string
 }
 
 // A grade the wire has not sent yet ('' — see pages/api/home-fortune.ts) must not fall to grade-scale's
@@ -174,12 +175,13 @@ export function HomeFortuneCard(p: HomeFortuneCardProps) {
   const showDay = dayLoading || day.length > 0
   const showChart = p.chartColors.length > 0
   const fullHref = p.date ? `/v2/calendar/${p.date}` : '/v2/calendar'
+  const dayWord = p.dayWord || 'วันนี้'
   return (
     <section data-testid="home-fortune-card" className="overflow-hidden rounded-[26px] bg-v3-sapphire font-ibm">
       {/* header (55755:950): date line + เปิดปฏิทินของฉัน */}
       <div className="flex items-center justify-between gap-3 px-4 pt-4">
         <p data-testid="fortune-date" className="min-w-0 truncate text-[13px] font-medium text-[#FAF7F4]">
-          {p.dayLabel || 'ดวงวันนี้'}{p.strip && p.monthLine ? ` · ${p.monthLine}` : p.dateLine ? ` · ${p.dateLine}` : ''}
+          ดวง{dayWord}{p.strip && p.monthLine ? ` · ${p.monthLine}` : p.dateLine ? ` · ${p.dateLine}` : ''}
         </p>
         <Link href="/v2/calendar" data-testid="home-open-calendar" className="flex shrink-0 items-center gap-[3px] text-[13px] font-bold text-v3-lime">
           เปิดปฏิทินของฉัน
@@ -231,14 +233,14 @@ export function HomeFortuneCard(p: HomeFortuneCardProps) {
 
         {/* glass panel (55755:998) */}
         <div className="flex flex-col gap-2 rounded-[20px] bg-[rgba(33,33,33,0.2)] p-3">
-          <FacetLine label="เหมาะกับวันนี้" text={p.suitable} tone="#76DDA0" icon="check" testId="home-fortune-suitable" />
+          <FacetLine label={`เหมาะกับ${dayWord}`} text={p.suitable} tone="#76DDA0" icon="check" testId="home-fortune-suitable" />
           <div className="h-px w-full bg-white/[0.12]" />
           <FacetLine label="ควรเลี่ยง" text={p.avoid} tone="#FF968C" icon="x" testId="home-fortune-avoid" />
           {(showDay || showChart) && (
             <>
               <div className="h-px w-full bg-white/[0.12]" />
               <div className="flex items-end gap-[14px]" data-testid="home-fortune-colors">
-                {showDay && <ColorGroup label="สีมงคลวันนี้" chips={day} loading={dayLoading} testId="home-fortune-day-colors" />}
+                {showDay && <ColorGroup label={`สีมงคล${dayWord}`} chips={day} loading={dayLoading} testId="home-fortune-day-colors" />}
                 {showDay && showChart && <div className="h-[30px] w-px shrink-0 bg-white/[0.14]" aria-hidden />}
                 {showChart && <ColorGroup label="สีตามพื้นดวง" chips={p.chartColors} testId="home-fortune-chart-colors" />}
               </div>

@@ -403,8 +403,8 @@ export function LoadedFortune({ fortune, person }: { fortune: DailyFortune; pers
         // API "2026-06-01" → "1 มิถุนายน 2569" (พ.ศ.). Never leak a raw ISO: malformed ISO → hide; non-ISO → pass.
         dateLine={formatThaiLongDate(fortune.date) || (/^\d{4}-\d{2}-\d{2}/.test(fortune.date) ? '' : fortune.date)}
         monthLine={thaiMonthYear(shown || today)}
-        // another day on screen must not be called "วันนี้" (agent's draft wording for the owner)
-        dayLabel={shown && shown !== today ? `ดวงวันที่ ${Number(shown.slice(8, 10))}` : 'ดวงวันนี้'}
+        // another day on screen is never called "วันนี้": header and body labels say "วันที่ N" (owner, slice 5)
+        dayWord={shown && shown !== today ? `วันที่ ${Number(shown.slice(8, 10))}` : 'วันนี้'}
         date={shown}
         dayColors={dayColors}
         chartColors={chartChips(fortune.chartElements)}

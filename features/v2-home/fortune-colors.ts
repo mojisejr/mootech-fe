@@ -21,8 +21,9 @@ export const CHART_HEX_TH: Record<string, string> = {
   น้ำ: '#1455A4',
 }
 
-/** The word under each chart swatch. ดวงของฉัน shows swatches only, so these names are the agent's draft
- *  (the design shows "เขียวเข้ม" for the wood swatch); the owner may change them. */
+/** The word under each chart swatch. ดวงของฉัน shows swatches only, so there is no name there to follow: these
+ *  are the calendar's own colour words (COLOR_STYLE), except "เขียวเข้ม", which the design shows for wood.
+ *  The owner accepted them on 2026-11-30. */
 export const CHART_NAME_TH: Record<string, string> = {
   ไม้: 'เขียวเข้ม',
   ไฟ: 'แดง',
