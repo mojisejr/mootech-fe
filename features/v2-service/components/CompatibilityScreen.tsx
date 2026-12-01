@@ -686,7 +686,11 @@ export function CompatibilityScreen({ config }: { config: CompatibilityConfig })
             </Link>
           ) : null}
 
-          {/* slice 11 · FOMO 06 — invite-code friends who ran ดูดวงคู่รัก on this member, not run back yet. The tap
+          {/* "ดูดวงสมพงศ์ล่าสุด" — 2G/D38: was a ComingSoon placeholder; now opens the history list. */}
+          <button type="button" onClick={() => router.push('/v2/service/compatibility/recent')} className="mt-1 text-[16px] font-normal leading-6 text-v3-cyan underline">
+            ดูดวงสมพงศ์ล่าสุด
+          </button>
+          {/* slice 11 · FOMO 06 (under the latest-compat link, Figma) — invite-code friends who ran ดูดวงคู่รัก on this member, not run back yet. The tap
               fills the newest one in. Love screen only: the colleague lane stores no per-person pair. */}
           {config.kind === 'love' && lookBackLine(inApp?.ranWithMe) ? (
             <FriendFomoRow
@@ -701,11 +705,6 @@ export function CompatibilityScreen({ config }: { config: CompatibilityConfig })
           {config.kind === 'love' && inAppError && !selectOpen ? (
             <p data-testid="compat-lookback-error" className="text-[13px] font-medium text-[#C2410C]">{inAppError}</p>
           ) : null}
-
-          {/* "ดูดวงสมพงศ์ล่าสุด" — 2G/D38: was a ComingSoon placeholder; now opens the history list. */}
-          <button type="button" onClick={() => router.push('/v2/service/compatibility/recent')} className="mt-1 text-[16px] font-normal leading-6 text-v3-cyan underline">
-            ดูดวงสมพงศ์ล่าสุด
-          </button>
         </div>
       </div>
 
