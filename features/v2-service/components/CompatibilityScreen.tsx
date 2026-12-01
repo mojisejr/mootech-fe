@@ -492,13 +492,19 @@ export function CompatibilityScreen({ config }: { config: CompatibilityConfig })
     config.maxCandidates > 1 ? c.person1 !== null && candidates.canCompare : c.canViewResult
 
   return (
-    <div data-testid="compat-screen" data-matching-type={c.matchingType} className="relative min-h-screen w-full overflow-x-hidden bg-v3-bg-cream font-ibm">
+    <div data-testid="compat-screen" data-matching-type={c.matchingType} className="relative min-h-screen w-full overflow-x-hidden bg-white font-ibm">
       {/* template literal = text node เดียว — กัน React แทรก <!-- --> ระหว่าง expression กับ text ใน <title> (SSR) */}
       <Head><title>{`${c.title} · MuMate`}</title></Head>
-      {/* BG01 hero fading into the ground (same continuity pattern as home/service) */}
+      {/* Figma 480:4550 "BG01 1" on a white page: a 365px box whose layers run 4.38% past its bottom (381px) — a
+          cream radial ground, the sky (BG01-back), the clouds (BG01), both centred, then white from the top to
+          solid at 50.131%. */}
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[365px] select-none">
-        <Image src="/images/v2/bg/BG01.png" alt="" fill priority sizes="100vw" style={{ objectFit: 'cover', objectPosition: 'top center' }} />
-        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-v3-bg-cream/40 to-v3-bg-cream" />
+        <div className="absolute inset-x-0 top-0 h-[104.38%]">
+          <div className="absolute inset-0" style={{ backgroundColor: '#FAF7F4', backgroundImage: 'radial-gradient(ellipse 50% 50% at 50% 50%, #FEFDFC 0%, #FAF7F4 100%)' }} />
+          <Image src="/images/v2/bg/BG01-back.jpg" alt="" fill priority sizes="100vw" style={{ objectFit: 'cover', objectPosition: 'center' }} />
+          <Image src="/images/v2/bg/BG01.png" alt="" fill priority sizes="100vw" style={{ objectFit: 'cover', objectPosition: 'center' }} />
+          <div className="absolute inset-0 bg-gradient-to-b from-white/0 to-white to-[50.131%]" />
+        </div>
       </div>
 
       <div className="relative z-10 mx-auto flex w-full max-w-md flex-col px-4 pb-36 pt-[max(0.75rem,env(safe-area-inset-top))]">
@@ -511,8 +517,10 @@ export function CompatibilityScreen({ config }: { config: CompatibilityConfig })
           <TopBarAvatar variant="sapphire" href="/v2/account" />
         </header>
 
-        {/* hero — sparkles + heading + tagline (verbatim Figma; spelling flagged in the header comment) */}
-        <div className="flex flex-col items-center gap-2 px-6 pb-4 pt-8 text-center">
+        {/* hero — sparkles + heading + tagline (verbatim Figma; spelling flagged in the header comment).
+            Figma 480:4549 spacing: 72px from the header row to the sparkles (header pb 24 + section 16 + 32),
+            24px to the rows; content 327px wide at 393 (the 375px inner frame centred, px 24). */}
+        <div className="flex flex-col items-center gap-2 px-[17px] pb-6 pt-16 text-center">
           <Sparkles />
           <h2 className="text-[32px] font-semibold uppercase leading-[1.5] text-v3-navy [word-break:break-word]">เช็คความสมพงศ์</h2>
           {/* #585 — the two lines come from the config, and they are two ELEMENTS, not one string with a
@@ -526,7 +534,7 @@ export function CompatibilityScreen({ config }: { config: CompatibilityConfig })
         </div>
 
         {/* the two rows + button + link */}
-        <div className="flex flex-col items-center gap-3 px-6">
+        <div className="flex flex-col items-center gap-3 px-[17px]">
           {/* row 1 — คุณ (real user). loading → skeleton the whole row's name */}
           {/* #2 (2026-09-13): แถวตัวเรา (person1) ต้องแก้วันเกิดที่นี่ไม่ได้ — วันเกิดมาจากโปรไฟล์อย่างเดียว
               (แก้ที่หน้าโปรไฟล์เท่านั้น) จึงไม่ส่ง onEdit = ไม่มีปุ่ม "แก้ไข" บนแถวนี้ */}
@@ -687,12 +695,14 @@ export function CompatibilityScreen({ config }: { config: CompatibilityConfig })
           ) : null}
 
           {/* "ดูดวงสมพงศ์ล่าสุด" — 2G/D38: was a ComingSoon placeholder; now opens the history list. */}
-          <button type="button" onClick={() => router.push('/v2/service/compatibility/recent')} className="mt-1 text-[16px] font-normal leading-6 text-v3-cyan underline">
+          {/* Figma: 24px from the button to this link, and 24px from it to FOMO 06 */}
+          <button type="button" onClick={() => router.push('/v2/service/compatibility/recent')} className="mt-3 text-[16px] font-normal leading-6 text-v3-cyan underline">
             ดูดวงสมพงศ์ล่าสุด
           </button>
           {/* slice 11 · FOMO 06 (under the latest-compat link, Figma) — invite-code friends who ran ดูดวงคู่รัก on this member, not run back yet. The tap
               fills the newest one in. Love screen only: the colleague lane stores no per-person pair. */}
           {config.kind === 'love' && lookBackLine(inApp?.ranWithMe) ? (
+            <div className="mt-3 w-full">
             <FriendFomoRow
               testId="compat-lookback"
               busy={inAppBusy}
@@ -701,6 +711,7 @@ export function CompatibilityScreen({ config }: { config: CompatibilityConfig })
             >
               {lookBackLine(inApp?.ranWithMe)}
             </FriendFomoRow>
+            </div>
           ) : null}
           {config.kind === 'love' && inAppError && !selectOpen ? (
             <p data-testid="compat-lookback-error" className="text-[13px] font-medium text-[#C2410C]">{inAppError}</p>

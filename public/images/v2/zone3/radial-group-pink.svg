@@ -1,3 +1,8 @@
 <svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="123" height="123" viewBox="0 0 123 123" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Group 7">
 <circle id="Ellipse 1" cx="61.5" cy="61.5" r="61.5" fill="#FFC6CC"/>
+<circle id="Ellipse 1_2" opacity="0.6" cx="61.5" cy="61.5" r="45.5" fill="#FEB7BF"/>
+<circle id="Ellipse 1_3" opacity="0.6" cx="61.5" cy="61.5" r="45.5" fill="#FEB7BF"/>
+<circle id="Ellipse 1_4" opacity="0.6" cx="61.5" cy="61.5" r="31.5" fill="#FCA2A7"/>
+</g>
 </svg>
