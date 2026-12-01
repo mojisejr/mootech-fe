@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { KitButton, SectionCard, SheetShell, SkyHeader, SkyScreen } from "@/features/v2-profile/components/kit"
 import { Menubar } from "@/features/v2-shell/components/Menubar"
 import { checkedInToday, checkinStreak, todayBangkok, checkedInDays, dayBefore, type QiCatalog, type Wallet } from "../qi-model"
+import { checkinHeader } from "../checkin-header"
 
 const WEEK_BONUS = 30 // โบนัสครบ 7 วัน (engine เป็นผู้ให้จริง — ค่านี้ใช้แสดงผล; ต่อ catalog ภายหลังได้)
 
@@ -168,7 +169,7 @@ export function QiCheckinScreen() {
           {/* การ์ดเช็คอินเดียวจบ (เฟรม check-in — states) */}
           <SectionCard>
             <div className="flex items-center justify-between">
-              <p className="text-[15px] font-black text-v3-navy">เช็คอินต่อเนื่อง</p>
+              <p data-testid="qi-checkin-title" className="text-[15px] font-black text-v3-navy">{checkinHeader(streak, done)}</p>
               <p className="text-[12px] font-bold text-v3-text-muted">
                 {isNew ? "เริ่มสัปดาห์แรก" : (<><span data-testid="qi-checkin-streak">{weekProgress}</span> / 7 วัน</>)}
               </p>
