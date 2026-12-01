@@ -32,6 +32,7 @@ import { useHomeQi } from '@/features/v2-home/hooks/useHomeQi'
 import { useHomeFreeUse } from '@/features/v2-home/hooks/useHomeFreeUse'
 import { useHomeElementGoal } from '@/features/v2-home/hooks/useHomeElementGoal'
 import { useHomeOpens } from '@/features/v2-home/hooks/useHomeOpens'
+import { useInAppFriends } from '@/features/v2-friends/hooks/useInAppFriends'
 // 🔴 TEMPORARY (#249) — #248 removes this import and its one <TeamPreviewResetBadge /> below.
 import { TeamPreviewResetBadge } from '@/features/v2-team-preview/TeamPreviewResetBadge'
 
@@ -145,6 +146,8 @@ function V2HomeRoute({ status, returning: fromServer }: { status: AuthStatus; re
   const missionGoals = useHomeElementGoal(!!user && !loading.profile)
   // slice 10: FOMO 02 — today's count of members who opened their fortune, read once the member's own card is in
   const opensToday = useHomeOpens(!!user && !loading.profile && !fortuneLoading && !!fortune)
+  // slice 11 · FOMO 04 — read once the member is known; a failed read shows no line
+  const inAppFriends = useInAppFriends(!!user && !loading.profile)
 
   // Mascot glyph = `${นักษัตร}-${ธาตุ}`. The year นักษัตร comes from the compute payload (the birth-year
   // zodiac — unambiguous, both engines agree), but the day-master ธาตุ comes ONLY from bazi's persona
@@ -190,6 +193,7 @@ function V2HomeRoute({ status, returning: fromServer }: { status: AuthStatus; re
       freeToday={freeToday}
       missionGoals={missionGoals}
       opensToday={opensToday}
+      ranWithMe={inAppFriends?.ranWithMe ?? null}
       // ธาตุ line: element ← the compute/mascot source FIRST (so text ธาตุ matches the character),
       // then FALL BACK to bazi's persona.elementTh — defense-in-depth after the compute path proved
       // fragile in prod (the toComputeSource envelope bug hid the element). persona.elementTh is the

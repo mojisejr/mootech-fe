@@ -107,9 +107,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             picture_url: friend.pictureUrl,
             create_at: friend.createAt,
             update_at: friend.updateAt,
-            dob: friend.dob,
-            time: friend.time,
-            is_remember_time: friend.isRememberTime,
+            // slice 11 (owner, 2026-12-01): a member friend's birth stays on the server — the engine reads it
+            // from their own profile (lib/matching/calculate-flow); the member who picked them sees name + photo.
+            dob: '',
+            time: '',
+            is_remember_time: false,
             gender: friend.gender,
             place_name: friend.placeName,
             is_member: true,

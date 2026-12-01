@@ -142,7 +142,14 @@ export function parseFriendFields(body: Record<string, unknown>, requireBirth: b
 
 // ── create ─────────────────────────────────────────────────────────────────────────────────────────────
 
-export type CreateFriendInput = FriendFields & { userId: string; pictureUrl?: string | null; now?: Date }
+export type CreateFriendInput = FriendFields & {
+  userId: string
+  pictureUrl?: string | null
+  now?: Date
+  /** slice 11 (FOMO set 4): set ONLY by lib/v2/friend-link after it checked the invite-code pair — the row
+   *  then links to that member (is_member true). The create route never passes it. */
+  memberId?: string
+}
 
 export type CreateFriendOutcome =
   | { ok: true; row: FriendRowJson }
@@ -197,8 +204,8 @@ export async function createFriend(input: CreateFriendInput): Promise<CreateFrie
           isRememberTime: input.isRememberTime ?? false,
           gender: input.gender ?? null,
           placeName: '',
-          isMember: false,
-          memberId: '',
+          isMember: !!input.memberId,
+          memberId: input.memberId ?? '',
           isNotify: false,
         })
         .returning()

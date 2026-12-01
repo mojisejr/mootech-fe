@@ -20,6 +20,8 @@ import type { MembershipLike } from '@/features/v2-shell/header-badge'
 import { TopBarBell } from '@/features/v2-shell/components/TopBarBell'
 import { HomeFortuneCard, gradeFill } from './HomeFortuneCard'
 import { opensTodayLine } from '../fomo-opens'
+import { FriendFomoRow } from '@/features/v2-friends/components/FriendFomoRow'
+import { lookBackHref, ranWithMeLine, type RanWithMeView } from '@/features/v2-friends/in-app'
 import { dayShare, shareNote } from '../fortune-share'
 import { shareAsInvite } from '@/lib/v2/share-invite'
 import { useDayColors } from '../hooks/useDayColors'
@@ -98,6 +100,8 @@ export type V2HomeScreenProps = {
   missionGoals?: Partial<MissionGoals> | null
   /** slice 10 — FOMO 02, today's count of members who opened their fortune; null/absent = no line */
   opensToday?: number | null
+  /** slice 11 · FOMO 04 — invite-code friends who ran ดูดวงคู่รัก on this member, not run back (null = no read) */
+  ranWithMe?: RanWithMeView[] | null
   /** Per-zone data-loading flags — goo wires from useV2Home. `true` = that zone's data is not in yet →
    *  draw a GREY BLOCK, ❌ NOT the 01.webp mascot fallback (ฟีม: one clean reveal, no fallback-then-swap
    *  flicker). `profile` un-greys when the user row lands; `mascot` (+ ธาตุ) waits for the chart — they
@@ -137,7 +141,7 @@ const PROFILE_FALLBACK: Profile = { pictureUrl: null }
 
 const HERO_FALLBACK = '/images/v2/mascot/01.webp'
 
-export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoading, fortunePerson, element, profile, membership, loading, qi, qiFomo, freeToday, missionGoals, opensToday }: V2HomeScreenProps) {
+export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoading, fortunePerson, element, profile, membership, loading, qi, qiFomo, freeToday, missionGoals, opensToday, ranWithMe }: V2HomeScreenProps) {
   // FOMO: the strip under the greeting shows one message (orange time-limited before green streak), and the
   // favourites' ฟรีวันนี้ badges skip whatever the strip is already saying (Figma FOMO page notes 01 and 12)
   const goal = elementGoal(missionGoals, qiFomo?.elementBonusReceived)
@@ -184,7 +188,7 @@ export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoadin
           ]}
         />
         {/* ฟีม สไลด์ 13: โซนล่างเลื่อนขึ้นเข้ามาตอนสกรอลล์ถึง (Reveal = IO + CSS, reduced-motion → นิ่ง) */}
-        <Reveal><SomphongSection /></Reveal>
+        <Reveal><SomphongSection ranWithMe={ranWithMe ?? null} /></Reveal>
       </div>
 
       <CalendarMenu state="default" />
@@ -546,7 +550,8 @@ const COLLEAGUE_DELAY = [0.05, 0.125, 0.2, 0.275, 0.35, 0.425, 0.5] // staggered
 const COLLEAGUE_LIFT = [10, 5, 0, 0, 0, 5, 10] // px: raise outer mascots into a back row → layered huddle (Figma)
 const charSrc = (n: string) => `/images/v2/characters/${n}.webp`
 
-function SomphongSection() {
+function SomphongSection({ ranWithMe }: { ranWithMe: RanWithMeView[] | null }) {
+  const friendLine = ranWithMeLine(ranWithMe?.[0])
   // ส่วนสุดท้ายของหน้าแรกแล้ว (2026-11-09) → เผื่อล่างให้พ้นแถบเมนูลอย ไม่งั้นปุ่ม "ดูฟีเจอร์ทั้งหมด" โดนทับ
   return (
     <section className="relative -mx-4 overflow-hidden px-4 pt-14 pb-[calc(8.5rem+env(safe-area-inset-bottom))]">
@@ -561,6 +566,15 @@ function SomphongSection() {
         <br />
         ทั้งความรัก การเงิน สุขภาพ เพื่อเสริมดวงคู่ให้แข็งแกร่ง
       </p>
+      {/* slice 11 · FOMO 04 — next to what it talks about: the newest invite-code friend who ran ดูดวงคู่รัก on
+          this member and is still waiting for a run back. The tap opens the love screen with them filled in. */}
+      {friendLine && ranWithMe?.[0] ? (
+        <div className="mt-3">
+          <FriendFomoRow testId="home-ran-with-me" href={lookBackHref(ranWithMe[0].pairId)} faces={[ranWithMe[0]]}>
+            {friendLine}
+          </FriendFomoRow>
+        </div>
+      ) : null}
       <div className="mt-4 flex gap-2">
         <SomphongCard title="ดูดวงคู่รัก" bg="#FBD9E7" radial="pink" href="/v2/service/compatibility/love">
           {/* Figma 421:826: LEFT = ไฟ (พลิกซ้ายขวา, z3-rock-r) · RIGHT = ไม้ (+7°, z3-rock-l) · หัวใจ chest-height ระหว่างคู่ */}

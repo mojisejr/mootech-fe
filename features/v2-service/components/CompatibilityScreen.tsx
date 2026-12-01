@@ -9,7 +9,7 @@
 //  • person1 "แก้ไข" (edit your own birth info) is in the Figma but NOT in Slice 1's real-work list (select +
 //    create only; no self-edit API is wired). Rendered per Figma; wired to a placeholder "เร็วๆ นี้" sheet so
 //    it is honest (never a dead-silent button), pending บอง's call on where self-edit lands.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Head from 'next/head'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -25,7 +25,7 @@ import { useCookies } from 'react-cookie'
 import { CookieKey } from '@/constants/cookie-key'
 import { MemberWithFriendGetDetailApi } from '@/constants/api/api-member-with-friend-get-detail'
 import { friendDetailToEditForm, createdFriendToSelectInput, type EditFriendForm, type FriendEditDetail, type CreatedFriendRow } from '../compatibility-api'
-import { useCompatibility, type CompatPerson } from '../hooks/useCompatibility'
+import { useCompatibility, type CompatPerson, type SelectFriendInput } from '../hooks/useCompatibility'
 import { useCurrentUser } from '@/lib/auth/use-current-user'
 import { AuthRequiredCard } from '@/features/auth/components/AuthRequiredCard'
 import { useColleagueCandidates } from '../hooks/useColleagueCandidates'
@@ -40,6 +40,9 @@ import { COLLEAGUE_ROLES, DEFAULT_COLLEAGUE_ROLE, type CompatibilityConfig, type
 import { formatCompatBirth } from './compat-format'
 import { COMPAT_CALC_LOADING, workCalcLoading } from './compat-loading-copy'
 import { CompatSelectFriendModal } from './CompatSelectFriendModal'
+import { IN_APP_LABEL, lookBackLine } from '@/features/v2-friends/in-app'
+import { useInAppFriends, useLinkInAppFriend } from '@/features/v2-friends/hooks/useInAppFriends'
+import { FriendFomoRow } from '@/features/v2-friends/components/FriendFomoRow'
 import { AddFriendSheet } from './AddFriendSheet'
 import { ComingSoonSheet } from './ComingSoonSheet'
 
@@ -142,7 +145,7 @@ function ProfileRow({ person, loadingDob, onEdit, onPick, onChangePerson, editBu
         <p data-testid={`${testId}-name`} className="truncate text-[16px] font-bold leading-6">{person.name}</p>
         {loadingDob
           ? <span data-testid={`${testId}-dob-loading`} className="h-[14px] w-32 animate-pulse rounded bg-v3-ghost-white brightness-95" aria-hidden />
-          : <p data-testid={`${testId}-dob`} className="text-[14px] font-normal leading-[22px]">{formatCompatBirth(person.dob, person.time)}</p>}
+          : <p data-testid={`${testId}-dob`} className="text-[14px] font-normal leading-[22px]">{person.inApp ? IN_APP_LABEL : formatCompatBirth(person.dob, person.time)}</p>}
         {isP1 && <span data-testid="compat-person1-time" className="sr-only">{person.time}</span>}
       </div>
       {/* #266 — the label now matches what the control does. "แก้ไข" on this row used to open the
@@ -288,6 +291,20 @@ export function CompatibilityScreen({ config }: { config: CompatibilityConfig })
   // rows that read it (a hook behind an `if` is the one thing React forbids outright).
   const candidates = useColleagueCandidates()
   const [addOpen, setAddOpen] = useState(false)
+  // slice 11 (FOMO set 4) — friends in the app, one read for the picker and for 06.
+  const inApp = useInAppFriends(authStatus === 'authed')
+  const linkInApp = useLinkInAppFriend()
+  const [inAppError, setInAppError] = useState<string | null>(null)
+  const [inAppBusy, setInAppBusy] = useState(false)
+  async function pickInApp(pairId: string, place: (input: SelectFriendInput) => void) {
+    setInAppBusy(true)
+    setInAppError(null)
+    const out = await linkInApp(pairId)
+    setInAppBusy(false)
+    if (out.ok) { place({ id: out.friend.id, name: out.friend.name, picture_url: out.friend.picture_url }); return true }
+    setInAppError(out.reason === 'quota' ? 'รายชื่อเพื่อนเต็มแล้ว ลบเพื่อนบางคนก่อน' : out.reason === 'no-birth' ? 'เพื่อนคนนี้ยังไม่ได้ใส่วันเกิดในแอป' : 'เลือกเพื่อนไม่สำเร็จ ลองใหม่อีกครั้ง')
+    return false
+  }
   // #266 — the edit flow, as three states rather than one boolean, because "loading the friend's data"
   // and "we could not load it" are NOT the same as "the sheet is open".
   //   🔴 The sheet is opened ONLY once real values are in hand. Opening it on a failed read would put an
@@ -314,6 +331,15 @@ export function CompatibilityScreen({ config }: { config: CompatibilityConfig })
   }
   const [comingSoon, setComingSoon] = useState<string | null>(null)
   const router = useRouter()
+  // 04's and 06's tap land here with ?with=<pairId>: fill that friend in once, on the love screen only.
+  const withPair = typeof router.query.with === 'string' ? router.query.with : ''
+  const withDone = useRef('')
+  useEffect(() => {
+    if (config.kind !== 'love' || !withPair || withDone.current === withPair || authStatus !== 'authed') return
+    withDone.current = withPair
+    void pickInApp(withPair, c.selectFriend)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [withPair, authStatus, config.kind])
   // #264 — identity straight from the cookie rather than waiting on person1's fetch: the two requests are
   // independent, and the indicator has no reason to arrive later than it has to.
   const [cookies] = useCookies([CookieKey.MEMBER_ID])
@@ -540,7 +566,8 @@ export function CompatibilityScreen({ config }: { config: CompatibilityConfig })
             <ProfileRow
               person={c.person2}
               loadingDob={c.loadingPerson2}
-              onEdit={openEditFriend}                 // #266 — now really edits THIS friend
+              // #266 — now really edits THIS friend. Slice 11: a friend in the app has no editable birth here.
+              onEdit={c.person2?.inApp ? undefined : openEditFriend}
               onChangePerson={() => setSelectOpen(true)} // …and the old behaviour keeps its own, honest label
               onPick={() => setSelectOpen(true)}
               editBusy={editLoading}
@@ -659,6 +686,22 @@ export function CompatibilityScreen({ config }: { config: CompatibilityConfig })
             </Link>
           ) : null}
 
+          {/* slice 11 · FOMO 06 — invite-code friends who ran ดูดวงคู่รัก on this member, not run back yet. The tap
+              fills the newest one in. Love screen only: the colleague lane stores no per-person pair. */}
+          {config.kind === 'love' && lookBackLine(inApp?.ranWithMe) ? (
+            <FriendFomoRow
+              testId="compat-lookback"
+              busy={inAppBusy}
+              faces={inApp!.ranWithMe}
+              onClick={() => { void pickInApp(inApp!.ranWithMe[0].pairId, c.selectFriend) }}
+            >
+              {lookBackLine(inApp?.ranWithMe)}
+            </FriendFomoRow>
+          ) : null}
+          {config.kind === 'love' && inAppError && !selectOpen ? (
+            <p data-testid="compat-lookback-error" className="text-[13px] font-medium text-[#C2410C]">{inAppError}</p>
+          ) : null}
+
           {/* "ดูดวงสมพงศ์ล่าสุด" — 2G/D38: was a ComingSoon placeholder; now opens the history list. */}
           <button type="button" onClick={() => router.push('/v2/service/compatibility/recent')} className="mt-1 text-[16px] font-normal leading-6 text-v3-cyan underline">
             ดูดวงสมพงศ์ล่าสุด
@@ -675,6 +718,9 @@ export function CompatibilityScreen({ config }: { config: CompatibilityConfig })
           onClose={() => setSelectOpen(false)}
           onSelect={(input) => { c.selectFriend(input); setSelectOpen(false) }}
           onAddNew={() => { setSelectOpen(false); setAddOpen(true) }}
+          inApp={inApp?.friends}
+          inAppError={inAppError}
+          onPickInApp={(pairId) => { void pickInApp(pairId, c.selectFriend).then((ok) => { if (ok) setSelectOpen(false) }) }}
           // #264 — the friend allowance, shown where the decision to spend one is made. Both indicators
           // read the SAME single fetch; two independent reads could disagree on screen at the same moment.
           friendQuota={quota.friend}
@@ -693,6 +739,9 @@ export function CompatibilityScreen({ config }: { config: CompatibilityConfig })
           onClose={() => setSlotOpen(null)}
           onSelect={(input) => { candidates.pickAt(slotOpen, input); setSlotOpen(null) }}
           onAddNew={() => { setSlotOpen(null); setAddOpen(true) }}
+          inApp={inApp?.friends}
+          inAppError={inAppError}
+          onPickInApp={(pairId) => { const slot = slotOpen; void pickInApp(pairId, (input) => candidates.pickAt(slot, input)).then((ok) => { if (ok) setSlotOpen(null) }) }}
           // #264 — the friend allowance, shown where the decision to spend one is made. Both indicators
           // read the SAME single fetch; two independent reads could disagree on screen at the same moment.
           friendQuota={quota.friend}

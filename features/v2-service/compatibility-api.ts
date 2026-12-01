@@ -30,6 +30,9 @@ export type CompatPerson = {
   time: string
   /** picture URL, '' when none */
   imageProfile: string
+  /** slice 11 — a friend in the app: their birth stays on the server (dob/time are ''), so the row says
+   *  "เพื่อนในแอป" instead and offers no edit (the engine reads their own profile). */
+  inApp?: boolean
 }
 
 // 🔶 SEAM GAP CLOSED (μุน's flag): v1 modal-select-freind's onClickMatching gives only
@@ -106,13 +109,14 @@ export function createdFriendToSelectInput(
 
 // The v1 friend-detail record — only the two fields the row-2 display needs are typed. Keys are 'dob'/'time',
 // matching the write-side (MemberWithFriendUpdateProfileApi / Create) and UserBirthRow.
-export type FriendDetail = { error?: unknown; dob?: string | null; time?: string | null }
+export type FriendDetail = { error?: unknown; dob?: string | null; time?: string | null; is_member?: boolean }
 
 // Merge the enriched dob/time onto the instant person2. PURE + defensive: on error / missing keys it KEEPS the
 // name+picture person (no strand, no fabricated dob/time) — done-cond #3 discipline applied to person2 too.
 export function applyFriendDetail(base: CompatPerson, detail: FriendDetail | null): CompatPerson {
   if (!detail || detail.error) return base
-  return { ...base, dob: detail.dob || base.dob, time: detail.time || base.time }
+  const merged = { ...base, dob: detail.dob || base.dob, time: detail.time || base.time }
+  return detail.is_member === true ? { ...merged, inApp: true } : merged
 }
 
 // The user's chosen gender. v1 uses these exact uppercase strings (modal-add-freind.tsx). A closed union so
