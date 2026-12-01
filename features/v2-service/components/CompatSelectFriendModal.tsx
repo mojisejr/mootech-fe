@@ -15,11 +15,12 @@ import { MemberWithFriendGetApi } from '@/constants/api/api-member-with-friend-g
 import type { SelectFriendInput } from '../hooks/useCompatibility'
 import type { QuotaView } from '../hooks/useQuota'
 import { QuotaLine } from './QuotaLine'
+import { IN_APP_LABEL, type InAppFriendView } from '@/features/v2-friends/in-app'
 
 // only the fields the list renders + maps (matches v1's item usage: id/name/surname/picture_url/is_disable).
 type FriendItem = { id: string; name: string; surname?: string; picture_url?: string | null; is_disable?: boolean }
 
-export function CompatSelectFriendModal({ onClose, onSelect, onAddNew, friendQuota, title }: {
+export function CompatSelectFriendModal({ onClose, onSelect, onAddNew, friendQuota, title, inApp, onPickInApp, inAppError }: {
   onClose: () => void
   onSelect: (input: SelectFriendInput) => void
   onAddNew: () => void
@@ -28,6 +29,11 @@ export function CompatSelectFriendModal({ onClose, onSelect, onAddNew, friendQuo
   friendQuota: QuotaView
   /** #569 — the sheet borrows the screen's wording; the love screen has no "เพื่อน" to offer */
   title: string
+  /** slice 11 — friends in the app not yet on this list (the screen's one read of /api/v2/friends/in-app) */
+  inApp?: InAppFriendView[]
+  /** slice 11 — the screen links the friend, then selects the row it answers */
+  onPickInApp?: (pairId: string) => void
+  inAppError?: string | null
 }) {
   const [cookies] = useCookies([CookieKey.MEMBER_ID])
   const userId = (cookies[CookieKey.MEMBER_ID] as string) || ''
@@ -67,6 +73,27 @@ export function CompatSelectFriendModal({ onClose, onSelect, onAddNew, friendQuo
         {/* #264 — directly under the action it constrains, so it is read BEFORE the form is filled in
             rather than after the effort is spent. Same quiet treatment as the calculation counter. */}
         <QuotaLine quota={friendQuota} label={(n) => `เพิ่มได้อีก ${n} คน`} testId="compat-quota-friend" />
+
+        {/* slice 11 — friends in the app: the other side of an invite code, not on the list yet. Name + photo
+            only; their birth is read on the server when the reading runs. Linked ones are in the list below. */}
+        {onPickInApp && (inApp ?? []).some((f) => !f.linked) && (
+          <div className="flex shrink-0 flex-col gap-2" data-testid="compat-inapp-list">
+            <p className="text-[13px] font-bold leading-5 text-[#1455A4]">{IN_APP_LABEL}</p>
+            {(inApp ?? []).filter((f) => !f.linked).map((f) => (
+              <button
+                key={f.pairId} type="button" data-testid={`compat-inapp-${f.pairId}`}
+                onClick={() => onPickInApp(f.pairId)}
+                className="flex w-full items-center gap-3 rounded-[56px] border border-[#C4D8F5] bg-[#EAF3FF] py-3 pl-3 pr-6 text-left"
+              >
+                <span className="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-[#1455A4] text-sm font-bold text-white">
+                  {f.pictureUrl ? <Image src={f.pictureUrl} alt="" fill sizes="40px" style={{ objectFit: 'cover' }} /> : <span>{f.name.charAt(0) || '?'}</span>}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[16px] font-bold leading-6 text-v3-navy">{f.name || '(ไม่มีชื่อ)'}</span>
+              </button>
+            ))}
+            {inAppError ? <p data-testid="compat-inapp-error" className="text-[13px] font-medium text-[#C2410C]">{inAppError}</p> : null}
+          </div>
+        )}
 
         {/* the friend LIST (ฟีม-ordered addition — not in Figma) */}
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto" data-testid="compat-friend-list">

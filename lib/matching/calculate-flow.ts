@@ -34,6 +34,7 @@ import { resolveSubscription } from '@/lib/v2/subscription'
 import { compatibilityCeilingFor, countCompatibilityInMonth, lockCompatibilityFor } from '@/lib/v2/compat-quota'
 import { getMatchingCredits, consumeMatchingCredit } from '@/lib/matching/matching-credit'
 import { BaziEngineError, fetchBaziPairMatch } from './bazi-client'
+import { memberFriendBirth } from '@/lib/v2/friend-link'
 import { mapPairMatchToComputeResult, toPairMatchRequest } from './bazi-pair-match.mapper'
 import type { MatchingType } from './bazi-pair.types'
 
@@ -138,9 +139,16 @@ export async function runCalculateMatching(params: {
 
   // 3. build the engine request. null = a birth DATE we cannot use; be would have fallen through to the
   //    legacy tables here, FE has none, so say so rather than return a zero score.
+  // slice 11 (FOMO set 4): a friend in the app is read from their OWN current profile, never the row's copy
+  // — they may have corrected their birth since being picked, and the row's copy is never shown to anyone.
+  const memberBirth = friend.isMember && friend.memberId ? await memberFriendBirth(friend.memberId) : null
+  if (friend.isMember && friend.memberId && !memberBirth) {
+    return { ok: false, kind: 'unusable-birth' }
+  }
+  const friendBirth = memberBirth ?? { name: friend.name ?? '', gender: friend.gender ?? '', dob: friend.dob, time: friend.time ?? '' }
   const req = toPairMatchRequest(
     { name: me.name ?? '', gender: me.gender ?? '', dob: me.dob, time: me.time ?? '' },
-    { name: friend.name ?? '', gender: friend.gender ?? '', dob: friend.dob, time: friend.time ?? '' },
+    friendBirth,
     params.matchingType,
   )
   if (!req) {
@@ -168,7 +176,7 @@ export async function runCalculateMatching(params: {
   const matchingId = crypto.randomUUID()
   const createAt = bkkTimestamp(now)
   const meRemembersTime = !!(me.time && me.time !== '')
-  const friendRemembersTime = !!(friend.time && friend.time !== '')
+  const friendRemembersTime = !!(friendBirth.time && friendBirth.time !== '')
   const resultJson = JSON.stringify(mapped)
 
   // 5b. THE BINDING QUOTA CHECK. Everything from the lock to the commit is one serialised unit per user,
@@ -204,11 +212,11 @@ export async function runCalculateMatching(params: {
         time: me.time ?? '',
         isRememberTime: meRemembersTime,
         gender: me.gender ?? null,
-        yourName: friend.name ?? '',
-        yourDob: friend.dob,
-        yourTime: friend.time ?? '',
+        yourName: friendBirth.name ?? '',
+        yourDob: friendBirth.dob,
+        yourTime: friendBirth.time ?? '',
         yourIsRememberTime: friendRemembersTime,
-        yourGender: friend.gender ?? null,
+        yourGender: memberBirth ? memberBirth.gender || null : friend.gender ?? null,
         result: resultJson,
         friendId: params.friendId,
       })
@@ -220,11 +228,11 @@ export async function runCalculateMatching(params: {
         time: me.time ?? '',
         isRememberTime: meRemembersTime,
         gender: me.gender ?? null,
-        yourName: friend.name ?? '',
-        yourDob: friend.dob,
-        yourTime: friend.time ?? '',
+        yourName: friendBirth.name ?? '',
+        yourDob: friendBirth.dob,
+        yourTime: friendBirth.time ?? '',
         yourIsRememberTime: friendRemembersTime,
-        yourGender: friend.gender ?? null,
+        yourGender: memberBirth ? memberBirth.gender || null : friend.gender ?? null,
         // be passes only `result` (the v1 block) to these two log tables, NOT the whole compute object —
         // chinese-horoscope.service.ts:1110 / :1197 send `baziLove.result`. Kept identical.
         result: JSON.stringify(mapped.result),
