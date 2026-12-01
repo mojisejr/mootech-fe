@@ -28,7 +28,7 @@ vi.mock('next/link', () => ({ default: ({ href, children, className, 'data-testi
 vi.mock('next/image', () => ({ default: () => null }))
 vi.mock('react-cookie', () => ({ useCookies: () => [{}] }))
 
-import { lookBackHref, lookBackLine, parseInAppFriends, ranWithMeLine, IN_APP_LABEL, type RanWithMeView } from '@/features/v2-friends/in-app'
+import { lookBackHref, lookBackLine, parseInAppFriends, ranWithMeLine, ranWithMeParts, IN_APP_LABEL, type RanWithMeView } from '@/features/v2-friends/in-app'
 import { linkInAppFriend, overallOf } from '@/lib/v2/friend-link'
 import { FriendFomoRow } from '@/features/v2-friends/components/FriendFomoRow'
 import { CompatSelectFriendModal } from '@/features/v2-service/components/CompatSelectFriendModal'
@@ -48,6 +48,11 @@ describe('copy', () => {
     expect(ranWithMeLine(ran('แพรวา', null))).toBe('แพรวาดูดวงคู่กับคุณแล้ว คุณยังไม่ได้เปิดดู')
     expect(ranWithMeLine(ran('  '))).toBeNull()
     expect(ranWithMeLine(null)).toBeNull()
+  })
+  it('04 on home is laid out as Figma draws it: score in the accent colour, then its own second line', () => {
+    expect(ranWithMeParts(ran('แพรวา สุขใจ'))).toEqual({ lead: 'แพรวาดูดวงคู่กับคุณแล้ว', score: 'ได้ 82%', tail: 'คุณยังไม่ได้เปิดดู' })
+    expect(ranWithMeParts(ran('แพรวา', null))?.score).toBeNull()
+    expect(ranWithMeParts(ran('  '))).toBeNull()
   })
   it('06 names one person and counts two or more', () => {
     expect(lookBackLine([ran('แพรวา')])).toBe('แพรวาดูดวงคู่กับคุณแล้ว คุณยังไม่ได้ดูกลับ')
@@ -146,12 +151,19 @@ describe('what the code holds to', () => {
     expect(screenSrc).toContain("config.kind === 'love' && lookBackLine(inApp?.ranWithMe)")
     expect(screenSrc).toContain("onEdit={c.person2?.inApp ? undefined : openEditFriend}")
     const home = src('features/v2-home/components/V2HomeScreen.tsx')
-    expect(home).toContain('href={lookBackHref(ranWithMe[0].pairId)}')
+    expect(home).toContain('href={lookBackHref(friend.pairId)}')
+    // Figma note 04: the row takes the description's place; the description comes back when nobody is waiting
+    expect(home).toMatch(/\{friend && parts \? \([\s\S]*home-ran-with-me[\s\S]*\) : \([\s\S]*เช็คความเข้ากันของคุณกับคนพิเศษ/)
     expect(src('pages/v2/index.tsx')).toContain('ranWithMe={inAppFriends?.ranWithMe ?? null}')
   })
 })
 
 describe('rendered', () => {
+  it('the row has no chevron, as in Figma', () => {
+    render(<FriendFomoRow testId="r" faces={[ran('แพรวา')]}>x</FriendFomoRow>)
+    expect(screen.getByTestId('r').querySelector('svg')).toBeNull()
+  })
+
   it('the row is a link on home and a button on the picker', () => {
     const { unmount } = render(<FriendFomoRow testId="r" href={lookBackHref(PAIR)} faces={[ran('แพรวา')]}>{ranWithMeLine(ran('แพรวา'))}</FriendFomoRow>)
     expect(screen.getByTestId('r').getAttribute('href')).toBe(lookBackHref(PAIR))

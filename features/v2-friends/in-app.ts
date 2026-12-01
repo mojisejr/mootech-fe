@@ -28,6 +28,16 @@ export function ranWithMeLine(r: RanWithMeView | undefined | null): string | nul
   return `${who}ดูดวงคู่กับคุณแล้ว${score} คุณยังไม่ได้เปิดดู`
 }
 
+/** 04 laid out as Figma 55755:9759 draws it: the first line with the score in the accent colour, then
+ *  "คุณยังไม่ได้เปิดดู" on its own line. Same words as ranWithMeLine. */
+export function ranWithMeParts(r: RanWithMeView | undefined | null): { lead: string; score: string | null; tail: string } | null {
+  if (!r) return null
+  const who = firstName(r.name)
+  if (!who) return null
+  const score = typeof r.percent === 'number' && Number.isFinite(r.percent) ? `ได้ ${Math.round(r.percent)}%` : null
+  return { lead: `${who}ดูดวงคู่กับคุณแล้ว`, score, tail: 'คุณยังไม่ได้เปิดดู' }
+}
+
 /** 06 — how many are waiting for a look back. One person is named; two or more are counted. */
 export function lookBackLine(list: RanWithMeView[] | undefined | null): string | null {
   const n = Array.isArray(list) ? list.length : 0

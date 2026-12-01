@@ -21,7 +21,7 @@ import { TopBarBell } from '@/features/v2-shell/components/TopBarBell'
 import { HomeFortuneCard, gradeFill } from './HomeFortuneCard'
 import { opensTodayLine } from '../fomo-opens'
 import { FriendFomoRow } from '@/features/v2-friends/components/FriendFomoRow'
-import { lookBackHref, ranWithMeLine, type RanWithMeView } from '@/features/v2-friends/in-app'
+import { lookBackHref, ranWithMeParts, type RanWithMeView } from '@/features/v2-friends/in-app'
 import { dayShare, shareNote } from '../fortune-share'
 import { shareAsInvite } from '@/lib/v2/share-invite'
 import { useDayColors } from '../hooks/useDayColors'
@@ -551,7 +551,8 @@ const COLLEAGUE_LIFT = [10, 5, 0, 0, 0, 5, 10] // px: raise outer mascots into a
 const charSrc = (n: string) => `/images/v2/characters/${n}.webp`
 
 function SomphongSection({ ranWithMe }: { ranWithMe: RanWithMeView[] | null }) {
-  const friendLine = ranWithMeLine(ranWithMe?.[0])
+  const friend = ranWithMe?.[0] ?? null
+  const parts = ranWithMeParts(friend)
   // ส่วนสุดท้ายของหน้าแรกแล้ว (2026-11-09) → เผื่อล่างให้พ้นแถบเมนูลอย ไม่งั้นปุ่ม "ดูฟีเจอร์ทั้งหมด" โดนทับ
   return (
     <section className="relative -mx-4 overflow-hidden px-4 pt-14 pb-[calc(8.5rem+env(safe-area-inset-bottom))]">
@@ -560,21 +561,26 @@ function SomphongSection({ ranWithMe }: { ranWithMe: RanWithMeView[] | null }) {
       <SomphongMound className="top-0 -scale-y-100" />
       <SomphongMound className="bottom-0" />
       <h2 className="text-xl font-bold leading-7 text-[#0B305B]">ดวงสมพงศ์</h2>
-      {/* 2 FIXED lines per Figma (was one long flowing string) */}
-      <p className="mt-2 text-sm font-medium leading-5 text-[#464646]">
-        เช็คความเข้ากันของคุณกับคนพิเศษ ดูดวงคู่ครอง
-        <br />
-        ทั้งความรัก การเงิน สุขภาพ เพื่อเสริมดวงคู่ให้แข็งแกร่ง
-      </p>
-      {/* slice 11 · FOMO 04 — next to what it talks about: the newest invite-code friend who ran ดูดวงคู่รัก on
-          this member and is still waiting for a run back. The tap opens the love screen with them filled in. */}
-      {friendLine && ranWithMe?.[0] ? (
-        <div className="mt-3">
-          <FriendFomoRow testId="home-ran-with-me" href={lookBackHref(ranWithMe[0].pairId)} faces={[ranWithMe[0]]}>
-            {friendLine}
-          </FriendFomoRow>
-        </div>
-      ) : null}
+      {/* slice 11 · FOMO 04 (Figma 55755:9757) — the row TAKES THE PLACE of the section description, directly under
+          the title; with nobody waiting the description comes back (the FOMO page's note 04). The newest
+          invite-code friend who ran ดูดวงคู่รัก on this member and is still waiting for a run back; the tap opens
+          the love screen with them filled in. */}
+      {friend && parts ? (
+        <FriendFomoRow testId="home-ran-with-me" variant="home" href={lookBackHref(friend.pairId)} faces={[friend]}>
+          <span className="block">
+            {parts.lead}
+            {parts.score ? <> <span className="whitespace-nowrap text-[#1455A4]">{parts.score}</span></> : null}
+          </span>
+          <span className="block">{parts.tail}</span>
+        </FriendFomoRow>
+      ) : (
+        /* 2 FIXED lines per Figma (was one long flowing string) */
+        <p className="mt-2 text-sm font-medium leading-5 text-[#464646]">
+          เช็คความเข้ากันของคุณกับคนพิเศษ ดูดวงคู่ครอง
+          <br />
+          ทั้งความรัก การเงิน สุขภาพ เพื่อเสริมดวงคู่ให้แข็งแกร่ง
+        </p>
+      )}
       <div className="mt-4 flex gap-2">
         <SomphongCard title="ดูดวงคู่รัก" bg="#FBD9E7" radial="pink" href="/v2/service/compatibility/love">
           {/* Figma 421:826: LEFT = ไฟ (พลิกซ้ายขวา, z3-rock-r) · RIGHT = ไม้ (+7°, z3-rock-l) · หัวใจ chest-height ระหว่างคู่ */}
