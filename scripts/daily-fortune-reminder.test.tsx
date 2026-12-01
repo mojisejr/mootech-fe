@@ -219,7 +219,8 @@ describe('DF2/DF3 cron /api/cron/daily-fortune', () => {
     expect(out.body).toMatchObject({ ok: true, claimed: 1, sent: 1, notEntitled: 0, optedOut: 0, noDevice: 0 })
     expect(h.sent.length).toBe(1)
     expect(h.sent[0].endpoint).toBe(SUB.endpoint)
-    expect(h.sent[0].payload.url).toBe('/v2')
+    // FOMO 10 (home v3 slice 10): the push opens home at today's fortune card
+    expect(h.sent[0].payload.url).toBe('/v2#today-fortune')
   })
 
   it('🔴 ไม่มีสิทธิ์ (หมดช่วงฟรี) → ไม่ส่ง นับเป็น notEntitled · ปิดสวิตช์ → ไม่ส่ง · อ่านสวิตช์ไม่ได้ → ไม่ส่ง', async () => {
@@ -299,7 +300,7 @@ describe('DF4 API /api/v2/daily-fortune-reminder', () => {
 describe('payload + sw notificationclick', () => {
   it('payload ดวงประจำวัน: ไม่ส่งเนื้อหาดวงใน push · deep-link หน้าหลัก', () => {
     const p = buildDailyFortunePayload()
-    expect(p.url).toBe('/v2')
+    expect(p.url).toBe('/v2#today-fortune')
     expect(p.title).toContain('ดวงวันนี้')
     expect(p.body).not.toMatch(/ธาตุ|ดาว|เกณฑ์/) // ข้อความทั่วไป ไม่ใช่เนื้อหาดวง
   })
