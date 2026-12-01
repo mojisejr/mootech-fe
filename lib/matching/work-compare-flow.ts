@@ -33,6 +33,7 @@ import { resolveSubscription } from '@/lib/v2/subscription'
 import { compatibilityCeilingFor, countCompatibilityInMonth, lockCompatibilityFor } from '@/lib/v2/compat-quota'
 import { getMatchingCredits, consumeMatchingCredit } from '@/lib/matching/matching-credit'
 import { mergeEngineBirth } from '@/lib/bazi-bridge/engine-birth'
+import { memberFriendBirth } from '@/lib/v2/friend-link'
 import { BaziEngineError } from './bazi-client'
 import { fetchBaziWork, MAX_CANDIDATES, type BaziRawInput, type BaziWorkRelationship } from './bazi-work-client'
 import { normalizeDate, normalizeGender, normalizeTime } from './bazi-pair.mapper'
@@ -200,7 +201,15 @@ export async function runWorkCompare(params: {
   // เหมือน chat/destiny/home — ไม่งั้นเพื่อนร่วมงาน/เจ้านายคำนวณจากวันเกิดเก่าที่ไม่ตรงโปรไฟล์
   const meMerged = await mergeEngineBirth(params.userId, { dob: me.dob, time: me.time })
   const self = toRawInput({ gender: me.gender, dob: meMerged.dob, time: meMerged.time })
-  const mapped = ordered.map((f) => toRawInput({ gender: f.gender, dob: f.dob, time: f.time }))
+  // A friend in the app (slice 11): the engine reads their own current profile, never the row's copy, as the
+  // pair lane does (lib/matching/calculate-flow). No usable birth there → the same refusal as a bad row.
+  const mapped = await Promise.all(
+    ordered.map(async (f) => {
+      if (!f.isMember) return toRawInput({ gender: f.gender, dob: f.dob, time: f.time })
+      const b = f.memberId ? await memberFriendBirth(f.memberId) : null
+      return b ? toRawInput({ gender: b.gender, dob: b.dob, time: b.time }) : null
+    }),
+  )
   if (!self || mapped.some((c) => !c)) return { ok: false, kind: 'unusable-birth' }
   const candidates = (mapped as { input: BaziRawInput; timeKnown: boolean }[]).map((c) => c.input)
   const timeKnown = (mapped as { input: BaziRawInput; timeKnown: boolean }[]).map((c) => c.timeKnown)
@@ -227,7 +236,7 @@ export async function runWorkCompare(params: {
   // nothing written, no quota spent, and the failure reads as "we could not compute", which is true.
   const people = friendIds.map((friendId, slot) => {
     const f = ordered[slot]
-    return { slot, friendId, name: f?.name, surname: f?.surname, pictureUrl: f?.pictureUrl, timeKnown: timeKnown[slot] }
+    return { slot, friendId, name: f?.name, surname: f?.surname, pictureUrl: f?.pictureUrl, timeKnown: timeKnown[slot], inApp: f?.isMember === true }
   })
   const built = buildWorkResult(comparison, people)
   if (!built.ok) {

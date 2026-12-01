@@ -74,7 +74,8 @@ export function activityIdFor(type: MatchingType): number {
 }
 
 export type CalculateOutcome =
-  | { ok: true; matchingId: string; result: unknown }
+  /** memberFriend: the friend is a friend in the app, so a route must hide their side before answering (lib/matching/hide-member-birth) */
+  | { ok: true; matchingId: string; result: unknown; memberFriend: boolean }
   | { ok: false; kind: 'quota'; message: string }
   | { ok: false; kind: 'no-friend' }
   | { ok: false; kind: 'unusable-birth' }
@@ -269,5 +270,5 @@ export async function runCalculateMatching(params: {
   // สำเร็จและดึงจาก credit → หัก matching_slot credit 1 (best-effort — engine, ไม่บล็อกคำตอบ)
   if (drawCredit) await consumeMatchingCredit(params.userId)
 
-  return { ok: true, matchingId, result: mapped }
+  return { ok: true, matchingId, result: mapped, memberFriend: friend.isMember === true }
 }

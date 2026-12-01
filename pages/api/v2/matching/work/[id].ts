@@ -48,6 +48,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         name: memberWithFriend.name,
         surname: memberWithFriend.surname,
         pictureUrl: memberWithFriend.pictureUrl,
+        isMember: memberWithFriend.isMember,
       })
       .from(workComparisonCandidate)
       .leftJoin(memberWithFriend, eq(memberWithFriend.id, workComparisonCandidate.friendId))
@@ -73,6 +74,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         surname: p.surname,
         pictureUrl: p.pictureUrl,
         timeKnown: p.timeKnown,
+        inApp: p.isMember === true,
       })),
     )
     if (!built.ok) {

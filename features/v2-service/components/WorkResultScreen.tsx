@@ -28,6 +28,7 @@ import type { WorkEntry, WorkFacet, WorkRole } from '../work-comparison'
 import { orderRoles } from '../work-role-order'
 import { colleagueRoleOfRelationship } from '../compatibility'
 import { ChartTableCard } from './ChartTableCard'
+import { IN_APP_LABEL } from '@/features/v2-friends/in-app'
 import { CompatDimensionCard } from './CompatDimensionCard'
 import { CompatElementInteractionCard } from './CompatElementInteractionCard'
 import { SectionCard } from '@/features/v2-calendar/components/day-detail/SectionCard'
@@ -140,7 +141,8 @@ function PersonRow({ entry, chart, pad, elementChip = true, mascot, testId, badg
   dataAttrs?: Record<string, string | number>
 }) {
   const tier = gradeTier(entry.grade)
-  const birth = birthLineOf(chart, entry.person.timeKnown !== false)
+  // a friend in the app: no chart is sent (lib/matching/hide-member-birth); the line names them instead
+  const birth = entry.person.inApp ? IN_APP_LABEL : birthLineOf(chart, entry.person.timeKnown !== false)
   const element = (chart?.dayElement ?? '').trim()
   return (
     <div data-testid={testId} {...dataAttrs} className={`flex items-stretch gap-3 rounded-2xl ${pad}`} style={{ backgroundColor: TIER_SOFT[tier] }}>
