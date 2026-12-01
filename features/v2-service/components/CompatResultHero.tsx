@@ -13,6 +13,7 @@ import { ScoreRing } from '@/features/v2-calendar/components/day-detail/ScoreRin
 import type { CompatOverall, CompatResultPerson, CompatMascot } from '../compatibility-result'
 import { readChartTable, CHART_ELEMENT_SOFT, CHART_PILL_INK } from '../chart-table'
 import { formatCompatBirth } from './compat-format'
+import { IN_APP_LABEL } from '@/features/v2-friends/in-app'
 
 /** element-pill (Figma 636:18819 §PillWrapper): px8 py2 r100 · 12 bold · สีจาก variables "สีธาตุ/<ธาตุ>" — ไม่มีธาตุ = ไม่วาด */
 export function ElementPill({ elementTh, testId }: { elementTh?: string | null; testId?: string }) {
@@ -36,6 +37,8 @@ const HERO_SPRITES = [
 
 /** วันเกิดของคน — chart จาก engine ก่อน (ผลใหม่ 2026-09-07), ไม่มี → ค่าที่ carried จากฟอร์ม, ไม่มี → '' */
 export function personBirthLine(person?: CompatResultPerson): string {
+  // a friend in the app: their birth never reaches this screen (lib/matching/hide-member-birth) — name them instead
+  if (person?.inApp) return IN_APP_LABEL
   const chart = readChartTable(person?.chart)
   if (chart) return formatCompatBirth(chart.birthDate, person?.timeKnown === false ? '' : chart.birthTime ?? '')
   return formatCompatBirth(person?.birthDate ?? '', person?.time ?? '')

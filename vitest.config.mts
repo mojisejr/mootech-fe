@@ -356,6 +356,7 @@ export default defineConfig({
       'scripts/fomo-set3.test.tsx', // FOMO ชุด 3 (ชิ้นที่ 10): จำนวนคนเปิดดวงวันนี้ + แจ้งเตือนเช้าวันที่ควรเลี่ยง (2026-12-01)
       'scripts/fomo-set4.test.tsx', // FOMO ชุด 4 ส่วนแรก (ชิ้นที่ 11): เพื่อนในแอปจากโค้ดชวนเพื่อน + 06 หน้าเลือกคน + 04 หน้าแรก (2026-12-01)
       'scripts/somphong-figma.test.ts', // ดวงสมพงศ์ หน้าแรก + พื้นหลังหน้าเช็คความสมพงศ์ ตาม Figma เป๊ะ (2026-12-02)
+      'scripts/inapp-hide-birth.test.ts', // เพื่อนในแอป: ซ่อนวันเกิด เวลาเกิด เสาดวง และตารางดวงในหน้าผล (2026-12-02)
       'scripts/daily-fortune-reminder.test.tsx', // แจ้งเตือนดวงประจำวัน: cron at-most-once · สิทธิ์ฟรี 7 วัน · ตั้งเวลา · sw notificationclick (ประชุม 24 พ.ย. ข้อ 6 · 2026-11-27)
       'scripts/friends-list-screen.test.tsx', // หน้ารายชื่อเพื่อน /v2/friends + การ์ดเพื่อนบนโปรไฟล์ (ประชุม 24 พ.ย. ข้อ 3 · 2026-11-27)
       'scripts/friend-reading-route.test.ts', // ดูดวงเพื่อน: ใบเสนอราคา + คำนวณก่อนหักชี + สล็อตฟรี Pro 10 คน (ข้อ 2 · 2026-11-27)

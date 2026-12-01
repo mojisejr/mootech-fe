@@ -51,6 +51,8 @@ export type CompatResultPerson = {
    * undefined → the hero shows the mascot alone, no fabricated photo (rule 4, same as the birthdate line).
    */
   imageProfile?: string
+  /** a friend in the app (slice 11): the server sent no birth, pillars or chart for them; the screen names them instead */
+  inApp?: boolean
   /** ตารางดวงจีน (Figma 720:32490) — engine แนบมาที่ persons.a/b.chart ตั้งแต่ 2026-09-07; ผลเก่าไม่มี → จอใช้ตารางสี่เสาเดิม */
   chart?: unknown
 }

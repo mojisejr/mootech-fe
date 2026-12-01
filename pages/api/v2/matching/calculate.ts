@@ -11,6 +11,7 @@
 //   5xx → 'system'  everything else, including the engine being down
 // So the engine failing can never render as "โควตาเต็ม": 503 ≠ 410, and the reason field says which.
 import type { NextApiRequest, NextApiResponse } from 'next'
+import { hideMemberPartner } from '@/lib/matching/hide-member-birth'
 import { resolveSessionUserId, memberCookieMismatch } from '@/lib/v2/resolve-user'
 import { isMatchingType, runCalculateMatching } from '@/lib/matching/calculate-flow'
 
@@ -43,7 +44,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (out.ok) {
       // `matching_id` is the key the result flow reads; a 2xx without it is a contract violation on the
       // client side (useCompatibilityResult.ts:199-200), so it is the one field that must always be here.
-      return res.status(200).json({ ok: true, matching_id: out.matchingId, result: out.result })
+      // a friend in the app: their birth, pillars and chart stay on the server (owner 2026-12-02)
+      return res.status(200).json({ ok: true, matching_id: out.matchingId, result: out.memberFriend ? hideMemberPartner(out.result) : out.result })
     }
 
     switch (out.kind) {

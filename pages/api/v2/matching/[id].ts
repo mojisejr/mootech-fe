@@ -11,6 +11,7 @@ import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { resolveSessionUserId } from '@/lib/v2/resolve-user'
 import { mergeEngineBirth } from '@/lib/bazi-bridge/engine-birth'
+import { hideMemberPartnerJson } from '@/lib/matching/hide-member-birth'
 
 type Row = {
   result: string | null
@@ -24,6 +25,7 @@ type Row = {
   friend_name: string | null
   friend_surname: string | null
   friend_picture_url: string | null
+  friend_is_member: boolean | null
 }
 
 /** dob (Date|string) → 'YYYY-MM-DD' | null */
@@ -60,7 +62,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
              u.is_remember_time AS user_is_remember_time,
              f.name             AS friend_name,
              f.surname          AS friend_surname,
-             f.picture_url      AS friend_picture_url
+             f.picture_url      AS friend_picture_url,
+             f.is_member        AS friend_is_member
         FROM log_matching lm
         JOIN user_matching um   ON lm.matching_id = um.id
         LEFT JOIN "user" u      ON lm.user_id = u.user_id
@@ -89,6 +92,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       mergedSelf.is_remember_time !== false && typeof mergedSelf.time === 'string' && /^\d{2}:\d{2}/.test(mergedSelf.time)
         ? mergedSelf.time.slice(0, 5)
         : null
+    const inApp = row.friend_is_member === true
     return res.status(200).json({
       user: {
         name: row.user_name,
@@ -97,8 +101,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         birthDate: selfBirthDate,
         time: selfTime,
       },
-      friend: { name: row.friend_name, user_surname: row.friend_surname, picture: row.friend_picture_url },
-      result: row.result,
+      // A friend in the app (slice 11): their birth date, time, pillars and chart never reach the other member
+      // (owner 2026-12-02, "ซ่อนทั้งหมด"); lib/matching/hide-member-birth keeps only the allowed fields.
+      friend: { name: row.friend_name, user_surname: row.friend_surname, picture: row.friend_picture_url, ...(inApp ? { inApp: true } : null) },
+      result: inApp ? hideMemberPartnerJson(row.result) : row.result,
       type: row.type,
     })
   } catch (e) {
