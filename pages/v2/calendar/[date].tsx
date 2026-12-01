@@ -94,6 +94,15 @@ export default function V2CalendarDayPage({ teamPreview }: { teamPreview: boolea
   const free = isPaid === false
   const reminders = useReminders()
   const draft = useReminderDraft() // goo's save-flow machine — the page MASKS it, adds no state of its own
+  // FOMO 05 (plan slice 9): the calendar month's golden-day row links here with ?remind=1 — open the reminder
+  // sheet once, for a paid member, when the day's ยาม are in. The member still picks the ยาม and where it rings.
+  const remindOpened = useRef(false)
+  useEffect(() => {
+    if (remindOpened.current || router.query.remind !== '1' || !paid || !detail || !date) return
+    if (draft.state !== 'idle') return
+    remindOpened.current = true
+    draft.open(date)
+  }, [router.query.remind, paid, detail, date, draft])
   // #286 — เพจเป็นคนอ่านความสามารถของเครื่อง แล้วส่ง *สถานะที่แปลแล้ว* ลงไปให้ชีท
   // (ชีทไม่เรียก hook เอง ⇒ unit test ป้อนครบ 6 สถานะได้โดยไม่ต้องมีเบราว์เซอร์)
   const notify = notifyStateFrom(usePwaCapability())

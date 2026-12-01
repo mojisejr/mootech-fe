@@ -20,6 +20,7 @@ import { PersonalCalendarPromo } from '@/features/v2-calendar/components/upsell/
 import { useCalendarMonth, useDayDetail, CalendarMenuState } from '@/features/v2-calendar'
 import { useClientTier } from '@/features/v2-shell/hooks/useClientTier'
 import { formatThaiLongDate } from '@/utils/formate-date-thai'
+import { GoldenDayFomo } from '@/features/v2-calendar/components/GoldenDayRow'
 
 export const getServerSideProps: GetServerSideProps<{ teamPreview: boolean }> = async (ctx) => {
   ctx.res.setHeader('Cache-Control', 'no-store, must-revalidate')
@@ -136,6 +137,8 @@ export default function V2CalendarPage({ teamPreview }: { teamPreview: boolean }
 
         {viewState === 'ready' && month && cardDay && (
         <>
+        {/* FOMO 05 (plan slice 9) — paid members only; it reads their reminders, so it mounts only for them */}
+        {isPaid === true && <GoldenDayFomo days={month.days} todayISO={todayISO} />}
         <MonthGrid weeks={month.weeks} selectedDate={selectedDate} onSelect={pickDay} onLocked={() => void router.push(SHOP_HREF)} />
 
         {/* Figma 375:11100 — the card and its CTA are ONE card; the CTA was a separate button below it. */}

@@ -24,6 +24,8 @@ import { shareAsInvite } from "@/lib/v2/share-invite"
 import { ShareCard, ShareStage } from "@/features/v2-share/components/ShareCard"
 import { againDrawLabel, introDrawLabel } from "@/features/v2-fortune/siamsi-draw-label"
 import type { CardQuota } from "@/pages/api/v2/card-quota"
+import { rareStickLabel } from "@/features/v2-fortune/siamsi-rare"
+import type { SiamsiToday } from "@/pages/api/v2/siamsi-today"
 
 export const getServerSideProps: GetServerSideProps = async (ctx) => {
   ctx.res.setHeader("Cache-Control", "no-store, must-revalidate")
@@ -90,6 +92,20 @@ export default function FortuneSagePage() {
       .catch(() => { if (alive) setQuota(null) })
     return () => { alive = false }
   }, [authStatus, phase])
+  // FOMO 15 (plan slice 9): today's draws per stick, read once the result shows (this draw is already recorded),
+  // for the "ใบนี้ออกแค่ N%" badge. A failed read shows no badge (features/v2-fortune/siamsi-rare.ts).
+  const [today, setToday] = useState<SiamsiToday | null>(null)
+  useEffect(() => {
+    if (phase !== "result" || !card) return
+    let alive = true
+    setToday(null)
+    fetch("/api/v2/siamsi-today")
+      .then((r) => (r.ok ? (r.json() as Promise<SiamsiToday>) : null))
+      .then((t) => { if (alive) setToday(t) })
+      .catch(() => { if (alive) setToday(null) })
+    return () => { alive = false }
+  }, [phase, card])
+  const rareLabel = card ? rareStickLabel(today, card.no) : null
   const [loveMode, setLoveMode] = useState<"couple" | "single">("couple")
   // ที่มาของการเปิดครั้งนี้ (จาก engine): free=ฟรีวันนี้ · qi=หัก N QI · credit=ใช้เครดิต
   const [qiInfo, setQiInfo] = useState<{ source: "free" | "credit" | "qi"; cost: number } | null>(null)
@@ -235,6 +251,12 @@ export default function FortuneSagePage() {
           ) : null}
 
           <section className="flex flex-col items-center gap-1.5 rounded-[24px] border border-[#EAD9AE] bg-[#FBF3DE] p-5 text-center">
+            {/* Figma fomo-15 tag: #FFECEC pill, 11 px bold #E5484D; a tap does what แชร์ผลนี้ does */}
+            {rareLabel ? (
+              <button type="button" onClick={share} data-testid="sage-rare" className="mb-1 rounded-full bg-[#FFECEC] px-2.5 py-1 text-[11px] font-bold text-[#E5484D]">
+                {rareLabel}
+              </button>
+            ) : null}
             <p className="text-[13px] font-bold text-[#B08A3B]">ใบที่ {card.no}</p>
             <p className="text-[26px] font-black leading-tight text-v3-navy" data-testid="sage-name">{card.name}</p>
             {card.deity ? <p className="text-[14px] font-bold text-[#8A6D2F]">{card.deity}</p> : null}
