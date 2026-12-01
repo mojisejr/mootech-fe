@@ -14,10 +14,13 @@ import { CHECKIN_HREF, freeQiBadge, freeQiBubble } from '../fomo-qi'
 
 export const QI_HREF = '/v2/qi'
 
-const CHIP = 'flex h-8 flex-none items-center gap-1 rounded-full bg-v3-qi-earn-bg pl-1.5 pr-2.5 text-[13px] font-black text-v3-navy'
+// Figma Home v3 qi-chip (55755:931): white ground, a #EBE4D6 hairline, a warm shadow, a 22 px coin and the
+// balance in bold 14 px #8A5A0C. It was the green earn fill with navy text until the header was matched to
+// the design (owner, 2026-12-01).
+const CHIP = 'flex h-8 flex-none items-center gap-1.5 rounded-full border border-[#EBE4D6] bg-white pl-[9px] pr-[11px] text-[14px] font-bold text-[#8A5A0C] shadow-[0_2px_8px_rgba(102,77,13,0.12)]'
 
 function Coin() {
-  return <Image src="/images/v2/qi/qi-coin.png" alt="" width={20} height={20} unoptimized />
+  return <Image src="/images/v2/qi/qi-coin.png" alt="" width={22} height={22} unoptimized />
 }
 
 export function QiChip({ qi, freeQi }: { qi?: number | null; freeQi?: number | null }) {
