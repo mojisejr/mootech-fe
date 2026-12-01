@@ -18,6 +18,7 @@ import { BackButton, IconTile, KitButton, SectionCard, SkyBackdrop } from "@/fea
 import { iconFor } from "@/features/v2-qi/components/MissionsScreen"
 import { resolveMascot, toNakkasat } from "@/lib/personalization"
 import { bangkokDay, checkedInToday, checkinStreak, reasonLabel, todayBangkok, type MissionBoard, type Wallet } from "@/features/v2-qi/qi-model"
+import { checkinHeader } from "@/features/v2-qi/checkin-header"
 import { qiBonusOf, qiQtyOf } from "@/lib/payment/catalog"
 import { bkkCivilDate } from "../payment-history"
 import { planFor, type Plan } from "../plan"
@@ -336,7 +337,7 @@ export function AccountScreen({ preview }: { preview?: AccountPreview } = {}) {
           {/* เช็คอินต่อเนื่อง — ช่องสี่เหลี่ยม + footer โบนัส (เฟรม daily-checkin-card) */}
           <SectionCard testId="account-checkin" className="!rounded-[20px] gap-3">
             <div className="flex items-center justify-between">
-              <p className="text-[16px] font-bold text-v3-navy">เช็คอินต่อเนื่อง</p>
+              <p data-testid="account-checkin-title" className="text-[16px] font-bold text-v3-navy">{checkinHeader(streak, done)}</p>
               <p className="text-[13px] text-v3-text-body">{streak === 0 ? "เริ่มสัปดาห์แรก" : `${((streak - 1) % 7) + 1} / 7 วัน`}</p>
             </div>
             <div className="flex items-stretch gap-1.5">

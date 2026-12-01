@@ -4,7 +4,7 @@
 import Head from "next/head"
 import Image from "next/image"
 import Link from "next/link"
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import type { GetServerSideProps } from "next"
 
 import { v2RedirectIfUnauthed } from "@/lib/v2/gate"
@@ -22,6 +22,8 @@ import { SiamsiHistory, SiamsiReviewBox } from "@/features/v2-fortune/components
 import { AuthRequiredCard } from "@/features/auth/components/AuthRequiredCard"
 import { shareAsInvite } from "@/lib/v2/share-invite"
 import { ShareCard, ShareStage } from "@/features/v2-share/components/ShareCard"
+import { againDrawLabel, introDrawLabel } from "@/features/v2-fortune/siamsi-draw-label"
+import type { CardQuota } from "@/pages/api/v2/card-quota"
 
 export const getServerSideProps: GetServerSideProps = async (ctx) => {
   ctx.res.setHeader("Cache-Control", "no-store, must-revalidate")
@@ -76,6 +78,18 @@ export default function FortuneSagePage() {
   const [quotaOut, setQuotaOut] = useState(false)
   // ฟรีวันละ 1 ครั้ง (รวมไพ่/เซียมซี/เบอร์มงคล) — ครั้งที่จะหัก QI ขึ้นป็อปอัปชวนแพ็กเกจก่อน (Kittipon 2026-10-20)
   const gate = useCardGate()
+  // FOMO 07 (plan slice 8): the next draw's source, read when the intro or the result shows, so the buttons can say
+  // "เสี่ยงฟรีวันนี้" or the real price. A failed read keeps the plain labels (features/v2-fortune/siamsi-draw-label.ts).
+  const [quota, setQuota] = useState<CardQuota | null>(null)
+  useEffect(() => {
+    if (authStatus !== "authed" || (phase !== "intro" && phase !== "result")) return
+    let alive = true
+    fetch("/api/v2/card-quota")
+      .then((r) => (r.ok ? (r.json() as Promise<CardQuota>) : null))
+      .then((q) => { if (alive) setQuota(q) })
+      .catch(() => { if (alive) setQuota(null) })
+    return () => { alive = false }
+  }, [authStatus, phase])
   const [loveMode, setLoveMode] = useState<"couple" | "single">("couple")
   // ที่มาของการเปิดครั้งนี้ (จาก engine): free=ฟรีวันนี้ · qi=หัก N QI · credit=ใช้เครดิต
   const [qiInfo, setQiInfo] = useState<{ source: "free" | "credit" | "qi"; cost: number } | null>(null)
@@ -196,7 +210,7 @@ export default function FortuneSagePage() {
                 )}
                 {redeemMsg && <p className="text-center text-[12px] font-bold text-v3-error">{redeemMsg}</p>}
                 {error && <p data-testid="sage-error" className="text-center text-[12px] font-bold text-v3-error">{error}</p>}
-                <KitButton onClick={() => void gate.guard(() => void draw())} disabled={cd.active || authStatus === "loading"} testId="sage-draw">{authStatus === "loading" ? "กำลังเชื่อมต่อบัญชี…" : cd.active ? `รออีก ${cd.secondsLeft} วินาที` : "กดเพื่อเสี่ยงทาย"}</KitButton>
+                <KitButton onClick={() => void gate.guard(() => void draw())} disabled={cd.active || authStatus === "loading"} testId="sage-draw">{authStatus === "loading" ? "กำลังเชื่อมต่อบัญชี…" : cd.active ? `รออีก ${cd.secondsLeft} วินาที` : introDrawLabel(quota)}</KitButton>
                 {authStatus === "loading" && <p className="text-center text-[11px] text-v3-text-muted">กำลังตรวจสอบบัญชีของคุณ สักครู่…</p>}
               </>
             )}
@@ -257,7 +271,7 @@ export default function FortuneSagePage() {
               </span>
             </KitButton>
             <button onClick={() => { setCard(null); setPhase("intro") }} data-testid="sage-again" className="grid h-12 w-full place-items-center rounded-full border border-v3-border-card bg-white text-[15px] font-bold text-v3-navy">
-              เสี่ยงอีกครั้ง · 10 QI
+              {againDrawLabel(quota)}
             </button>
             <button onClick={() => setPhase("history")} data-testid="sage-history-from-result" className="text-center text-[13px] font-bold text-v3-sapphire">📜 ดูประวัติเซียมซีย้อนหลัง</button>
           </div>
