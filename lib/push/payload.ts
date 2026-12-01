@@ -38,10 +38,18 @@ export function buildManifestPayload(): PushPayload {
 
 // ประชุม 24 พ.ย. 2569 ข้อ 6 — แจ้งเตือน "ดวงประจำวัน" (สวิตช์เดิมในจอแจ้งเตือน · ส่งโดย /api/cron/daily-fortune).
 // ทั่วไปโดยตั้งใจ: ไม่ส่งเนื้อหาดวงใน push (ดวงอยู่ในแอปและ lock หน้าจอไม่ควรโชว์ของส่วนตัว) · deep-link → หน้าหลักที่มีดวงวันนี้
-export function buildDailyFortunePayload(): PushPayload {
+// FOMO 10 (plan slice 10): on a day with something to avoid (lib/push/avoid-day.ts) the title is the design's teaser,
+// which still says nothing personal on the lock screen; every other day keeps the message members already get.
+// Both open home at today's fortune card.
+export const DAILY_FORTUNE_URL = "/v2#today-fortune"
+export const AVOID_DAY_TITLE = "วันนี้มี 1 เรื่องที่คุณไม่ควรทำเด็ดขาด"
+export function buildDailyFortunePayload(avoidDay: boolean | null = null): PushPayload {
+  if (avoidDay === true) {
+    return { title: AVOID_DAY_TITLE, body: "แตะเพื่อดูดวงวันนี้ของคุณ", url: DAILY_FORTUNE_URL }
+  }
   return {
     title: "🌞 ถึงเวลาดูดวงวันนี้",
     body: "เปิดดูดวงประจำวันของคุณก่อนเริ่มวัน",
-    url: "/v2",
+    url: DAILY_FORTUNE_URL,
   }
 }

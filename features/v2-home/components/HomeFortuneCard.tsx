@@ -15,6 +15,7 @@
 //     and the body slides left for a later day and right for an earlier one, with a fade, about 0.2 s.
 //     While the new day loads, the old body stays in place, dimmed, so the frame keeps its height.
 //     Reduced motion: the body only fades and the box moves without sliding.
+import Image from 'next/image'
 import Link from 'next/link'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { GRADE_STEP_COLOR, TIER_INK, gradeStep, gradeTier } from '@/lib/v2/grade-scale'
@@ -54,6 +55,8 @@ export type HomeFortuneCardProps = {
   shareBusy?: boolean
   /** the line under the buttons after a share (QI credited, link copied, failed) */
   shareNote?: string
+  /** slice 10 — FOMO 02, "วันนี้มี N คนเปิดดวงแล้ว" (features/v2-home/fomo-opens.ts); absent = no line */
+  opensLine?: string | null
 }
 
 // A grade the wire has not sent yet ('' — see pages/api/home-fortune.ts) must not fall to grade-scale's
@@ -179,6 +182,9 @@ function WeekStrip({ strip, reduce }: { strip: NonNullable<HomeFortuneCardProps[
   )
 }
 
+// FOMO 02's faces: element mascots stand in for people (the design note: mascots, not real faces, no consent needed)
+const OPENS_MASCOTS = ['/images/v2/mascot/01.webp', '/images/v2/mascot/02.webp', '/images/v2/mascot/03.webp']
+
 export function HomeFortuneCard(p: HomeFortuneCardProps) {
   const reduce = useReducedMotion() === true
   const pct = Math.max(0, Math.min(100, Math.round(p.percent)))
@@ -190,7 +196,7 @@ export function HomeFortuneCard(p: HomeFortuneCardProps) {
   const fullHref = p.date ? `/v2/calendar/${p.date}` : '/v2/calendar'
   const dayWord = p.dayWord || 'วันนี้'
   return (
-    <section data-testid="home-fortune-card" className="overflow-hidden rounded-[26px] bg-v3-sapphire font-ibm">
+    <section id="today-fortune" data-testid="home-fortune-card" className="overflow-hidden rounded-[26px] bg-v3-sapphire font-ibm">
       {/* header (55755:950): date line + เปิดปฏิทินของฉัน */}
       <div className="flex items-center justify-between gap-3 px-4 pt-4">
         <p data-testid="fortune-date" className="min-w-0 truncate text-[13px] font-medium text-[#FAF7F4]">
@@ -286,6 +292,19 @@ export function HomeFortuneCard(p: HomeFortuneCardProps) {
         </div>
         {p.shareNote && (
           <p role="status" data-testid="home-fortune-share-note" className="-mt-2 text-center text-[12px] font-medium text-[#FFE082]">{p.shareNote}</p>
+        )}
+        {/* FOMO 02 (Figma fomo-social-proof-row): three element mascots, 22 px, overlapping 7 px, and 13 px medium #E8F0FC */}
+        {p.opensLine && (
+          <div data-testid="home-fortune-opens" className="-mt-1 flex items-center justify-center gap-2">
+            <span aria-hidden className="flex">
+              {OPENS_MASCOTS.map((src, i) => (
+                <span key={src} className={`relative size-[22px] overflow-hidden rounded-full bg-white ring-1 ring-white/70 ${i < OPENS_MASCOTS.length - 1 ? '-mr-[7px]' : ''}`}>
+                  <Image src={src} alt="" fill sizes="22px" className="object-cover object-top" />
+                </span>
+              ))}
+            </span>
+            <span className="whitespace-nowrap text-[13px] font-medium text-[#E8F0FC]">{p.opensLine}</span>
+          </div>
         )}
       </motion.div>
       </AnimatePresence>
