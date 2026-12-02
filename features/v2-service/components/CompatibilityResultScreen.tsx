@@ -25,7 +25,7 @@ import { ChartTableCard } from './ChartTableCard'
 import { readChartTable } from '../chart-table'
 import { gradeTier, TIER_COLOR } from '../compat-result-parts'
 import { CompatPersonDetail } from './CompatPersonDetail'
-import { ResultActionBar } from './ResultActionBar'
+import { ResultActionBar, shareResult } from './ResultActionBar'
 import { captureShareImage } from '@/lib/v2/share-card'
 import { ShareCard, ShareStage } from '@/features/v2-share/components/ShareCard'
 import { AdvancedUpsellModal } from '@/features/v2-shell/components/AdvancedUpsellModal'
@@ -105,6 +105,12 @@ export function CompatibilityResultScreen({ matchingId }: { matchingId: string }
     })
     .filter((s): s is { label: string; percent: number; grade: string; color: string; top: boolean } => !!s)
 
+  const shareText = `ผลดวงสมพงศ์ของฉัน${overall?.ratingText?.trim() ? ` - ${overall.ratingText.replace(/\s+/g, " ").trim().slice(0, 120)}` : ""} จาก Mumate`
+  const shareOg = { title: shareTitle, subtitle: shareSubtitle, summary: shareSummary, tag: "ผลความสมพงศ์", image: shareImages.slice(0, 2).join(","), skills: shareSkills.length ? shareSkills : undefined, isPublic: allowPublic, fullText }
+  // FOMO 13 — ส่งเลย opens the same share as the แชร์ button below (owner 2026-12-01: the existing share link, not a push)
+  //   — with og the bar sends no image file (the link carries the card), so neither does this
+  const onSendToFriend = () => { void shareResult(shareText, null, undefined, shareOg) }
+
   // D47 — which sections have data → which tabs to show (never an empty tab)
   // Figma 636:18819 — แท็บ 3 อัน (ภาพรวม → hero · ความเข้ากัน · ทำนายพื้นฐาน) + toggle แอดวานซ์ (= ตารางดวงจีน)
   const hasDims = dims.length > 0
@@ -149,7 +155,7 @@ export function CompatibilityResultScreen({ matchingId }: { matchingId: string }
         </header>
 
         {/* hero — donut + headline + สรุป + สองคน (Figma 636:18819 §promo-personal-calendar) */}
-        <CompatResultHero overall={overall} persons={persons} mascotA={mascotA} mascotB={mascotB} />
+        <CompatResultHero overall={overall} persons={persons} mascotA={mascotA} mascotB={mascotB} sendTo={r.result.sendTo ?? null} onSend={onSendToFriend} />
 
         {/* Figma 636:18819: toggle แอดวานซ์ = pill #ECF0FD r50 p16 หดตามเนื้อหา (gap10) · Pill Tabs = pill #ECF0FD r50 p8 เต็มกว้าง
             สองก้อนวางตรงบนพื้น (ไม่มีการ์ดขาวครอบ) ห่างกัน 16 · sticky ให้กดได้ระหว่างเลื่อน */}
@@ -224,7 +230,7 @@ export function CompatibilityResultScreen({ matchingId }: { matchingId: string }
         ) : null}
       </div>
 
-      <ResultActionBar shareText={`ผลดวงสมพงศ์ของฉัน${overall?.ratingText?.trim() ? ` - ${overall.ratingText.replace(/\s+/g, " ").trim().slice(0, 120)}` : ""} จาก Mumate`} testIdPrefix="compat" og={{ title: shareTitle, subtitle: shareSubtitle, summary: shareSummary, tag: "ผลความสมพงศ์", image: shareImages.slice(0, 2).join(","), skills: shareSkills.length ? shareSkills : undefined, isPublic: allowPublic, fullText }} getShareFile={() => captureShareImage(shareCardRef.current)} />
+      <ResultActionBar shareText={shareText} testIdPrefix="compat" og={shareOg} getShareFile={() => captureShareImage(shareCardRef.current)} />
 
       {/* #6: การ์ดแชร์เฉพาะบุคคล (ซ่อนนอกจอ) */}
       <ShareStage>

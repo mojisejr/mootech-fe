@@ -15,6 +15,7 @@
 //     and the body slides left for a later day and right for an earlier one, with a fade, about 0.2 s.
 //     While the new day loads, the old body stays in place, dimmed, so the frame keeps its height.
 //     Reduced motion: the body only fades and the box moves without sliding.
+import React from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
@@ -57,6 +58,8 @@ export type HomeFortuneCardProps = {
   shareNote?: string
   /** slice 10 — FOMO 02, "วันนี้มี N คนเปิดดวงแล้ว" (features/v2-home/fomo-opens.ts); absent = no line */
   opensLine?: string | null
+  /** slice 11 — FOMO 03, friends who allow it and opened today; replaces 02's line in the same place */
+  friendsOpened?: { faces: Array<{ name: string; pictureUrl: string }>; name: string; before: string; count: number | null; after: string } | null
 }
 
 // A grade the wire has not sent yet ('' — see pages/api/home-fortune.ts) must not fall to grade-scale's
@@ -185,6 +188,24 @@ function WeekStrip({ strip, reduce }: { strip: NonNullable<HomeFortuneCardProps[
 // FOMO 02's faces: element mascots stand in for people (the design note: mascots, not real faces, no consent needed)
 const OPENS_MASCOTS = ['/images/v2/mascot/01.webp', '/images/v2/mascot/02.webp', '/images/v2/mascot/03.webp']
 
+/** FOMO 03's number counts up once (Figma note 03: "ตัวเลขวิ่งนับขึ้นครั้งเดียว"); reduced motion shows it at once. */
+function CountUp({ to, reduce }: { to: number; reduce: boolean }) {
+  const [n, setN] = React.useState(reduce ? to : 0)
+  React.useEffect(() => {
+    if (reduce || to <= 0) { setN(to); return }
+    let raf = 0
+    const t0 = performance.now()
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / 900)
+      setN(Math.round(to * (1 - Math.pow(1 - k, 3))))
+      if (k < 1) raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [to, reduce])
+  return <>{n.toLocaleString('th-TH')}</>
+}
+
 export function HomeFortuneCard(p: HomeFortuneCardProps) {
   const reduce = useReducedMotion() === true
   const pct = Math.max(0, Math.min(100, Math.round(p.percent)))
@@ -293,8 +314,27 @@ export function HomeFortuneCard(p: HomeFortuneCardProps) {
         {p.shareNote && (
           <p role="status" data-testid="home-fortune-share-note" className="-mt-2 text-center text-[12px] font-medium text-[#FFE082]">{p.shareNote}</p>
         )}
-        {/* FOMO 02 (Figma fomo-social-proof-row): three element mascots, 22 px, overlapping 7 px, and 13 px medium #E8F0FC */}
-        {p.opensLine && (
+        {/* FOMO 03 (Figma 55755:9944): the same row as 02 with up to three friends' photos, 22 px, overlapping 7 px;
+            the first friend's name 13 px bold white, the rest 13 px medium #E8F0FC. It replaces 02 in place. */}
+        {p.friendsOpened ? (
+          <div data-testid="home-fortune-friends-opened" className="-mt-1 flex items-center justify-center gap-2">
+            <span aria-hidden className="flex">
+              {p.friendsOpened.faces.slice(0, 3).map((f, i, all) => (
+                <span key={`${f.name}-${i}`} className={`relative grid size-[22px] place-items-center overflow-hidden rounded-full bg-[#2F6DBA] text-[10px] font-bold text-white ring-1 ring-white/70 ${i < all.length - 1 ? '-mr-[7px]' : ''}`}>
+                  {f.pictureUrl ? <Image src={f.pictureUrl} alt="" fill sizes="22px" className="object-cover" /> : f.name.trim().charAt(0)}
+                </span>
+              ))}
+            </span>
+            <span className="whitespace-nowrap text-[13px]">
+              <span data-testid="home-fortune-friends-opened-name" className="font-bold text-white">{p.friendsOpened.name}</span>
+              <span className="font-medium text-[#E8F0FC]">
+                {p.friendsOpened.before}
+                {p.friendsOpened.count !== null ? <CountUp to={p.friendsOpened.count} reduce={reduce} /> : null}
+                {p.friendsOpened.after}
+              </span>
+            </span>
+          </div>
+        ) : p.opensLine ? (
           <div data-testid="home-fortune-opens" className="-mt-1 flex items-center justify-center gap-2">
             <span aria-hidden className="flex">
               {OPENS_MASCOTS.map((src, i) => (
@@ -305,7 +345,7 @@ export function HomeFortuneCard(p: HomeFortuneCardProps) {
             </span>
             <span className="whitespace-nowrap text-[13px] font-medium text-[#E8F0FC]">{p.opensLine}</span>
           </div>
-        )}
+        ) : null}
       </motion.div>
       </AnimatePresence>
       </div>

@@ -21,7 +21,7 @@ import { TopBarBell } from '@/features/v2-shell/components/TopBarBell'
 import { HomeFortuneCard, gradeFill } from './HomeFortuneCard'
 import { opensTodayLine } from '../fomo-opens'
 import { FriendFomoRow } from '@/features/v2-friends/components/FriendFomoRow'
-import { lookBackHref, ranWithMeParts, type RanWithMeView } from '@/features/v2-friends/in-app'
+import { FRIENDS_OPENED_STYLE, friendsOpenedParts, lookBackHref, ranWithMeParts, type FriendsOpenedToday, type RanWithMeView } from '@/features/v2-friends/in-app'
 import { dayShare, shareNote } from '../fortune-share'
 import { shareAsInvite } from '@/lib/v2/share-invite'
 import { useDayColors } from '../hooks/useDayColors'
@@ -101,6 +101,8 @@ export type V2HomeScreenProps = {
   missionGoals?: Partial<MissionGoals> | null
   /** slice 10 — FOMO 02, today's count of members who opened their fortune; null/absent = no line */
   opensToday?: number | null
+  /** slice 11 — FOMO 03: friends who allow it and opened today, with today's count */
+  friendsOpened?: FriendsOpenedToday | null
   /** slice 11 · FOMO 04 — invite-code friends who ran ดูดวงคู่รัก on this member, not run back (null = no read) */
   ranWithMe?: RanWithMeView[] | null
   /** Per-zone data-loading flags — goo wires from useV2Home. `true` = that zone's data is not in yet →
@@ -142,7 +144,7 @@ const PROFILE_FALLBACK: Profile = { pictureUrl: null }
 
 const HERO_FALLBACK = '/images/v2/mascot/01.webp'
 
-export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoading, fortunePerson, element, profile, membership, loading, qi, qiFomo, freeToday, missionGoals, opensToday, ranWithMe }: V2HomeScreenProps) {
+export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoading, fortunePerson, element, profile, membership, loading, qi, qiFomo, freeToday, missionGoals, opensToday, ranWithMe, friendsOpened }: V2HomeScreenProps) {
   // FOMO: the strip under the greeting shows one message (orange time-limited before green streak), and the
   // favourites' ฟรีวันนี้ badges skip whatever the strip is already saying (Figma FOMO page notes 01 and 12)
   const goal = elementGoal(missionGoals, qiFomo?.elementBonusReceived)
@@ -175,7 +177,7 @@ export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoadin
             have stayed green while the source rule rotted. Verified as an arrangement, not assumed —
             removing this belt keeps the gate silent ✓, and removing goo's guard with the belt already
             gone turns it CLAIMED ✗. One owner for the rule, one tooth watching it. */}
-        <ScoreRingCard fortune={fortune} loading={fortuneLoading} person={fortunePerson ?? null} opensToday={opensToday ?? null} />
+        <ScoreRingCard fortune={fortune} loading={fortuneLoading} person={fortunePerson ?? null} opensToday={opensToday ?? null} friendsOpened={friendsOpened ?? null} />
         {/* ฟีเจอร์โปรดของฉัน (Home v3 · ข้อ 1): ใต้การ์ดดวงวันนี้ตามเฟรม · บล็อกเทาจนกว่าจะอ่าน storage ได้หลัง mount
             · การ์ดเส้นทางมือใหม่ตามมาข้างล่าง (เจ้าของ 2026-11-29: เก็บไว้ เลื่อนลงใต้กล่อง) */}
         <ShortcutBar freeKeys={freeBadgeKeys(freeToday, strip)} />
@@ -358,7 +360,7 @@ function ElementLine({ mascotCharacter, element, loading }: { mascotCharacter: s
 // LOADING = a centred spinner (ผู้ใช้ 2026-09-12: "เป็นหมุน ๆ" เหมือน /account) inside the card's own frame,
 // with a min-height so the manifest CTA + ดวงสมพงศ์ cards below don't jump when the fortune arrives. The old
 // row-for-row grey skeleton (FortuneSkeleton) was replaced — one loading language across home + /account.
-function ScoreRingCard({ fortune, loading, person, opensToday }: { fortune: DailyFortune | null; loading: boolean; person: FeCalcInput | null; opensToday?: number | null }) {
+function ScoreRingCard({ fortune, loading, person, opensToday, friendsOpened }: { fortune: DailyFortune | null; loading: boolean; person: FeCalcInput | null; opensToday?: number | null; friendsOpened?: FriendsOpenedToday | null }) {
   // Home v3 slice 2: the loading/empty frame wears the designed card's sapphire ground and r26, so the
   // reveal changes the content, not the colour of the biggest block on the screen.
   if (loading || !fortune) {
@@ -381,7 +383,7 @@ function ScoreRingCard({ fortune, loading, person, opensToday }: { fortune: Dail
       </section>
     )
   }
-  return <LoadedFortune fortune={fortune} person={person} opensToday={opensToday} />
+  return <LoadedFortune fortune={fortune} person={person} opensToday={opensToday} friendsOpened={friendsOpened} />
 }
 
 // Split out so the day-colour and strip reads start only once the fortune (and its date) is known.
@@ -390,7 +392,13 @@ function ScoreRingCard({ fortune, loading, person, opensToday }: { fortune: Dail
 // the day the body draws, and it follows `selected` only once that day's card is in, so the old body stays
 // put (dimmed) while the new one loads and the frame never changes height mid-load. Today is always
 // home-fortune's own answer; another day is the calendar's day route (useDayFortune).
-export function LoadedFortune({ fortune, person, opensToday }: { fortune: DailyFortune; person: FeCalcInput | null; opensToday?: number | null }) {
+/** FOMO 03 for the card: up to three friends' faces and the line's parts; null = no friend opened, 02 stays. */
+function friendsOpenedCard(v: FriendsOpenedToday | null | undefined) {
+  const parts = friendsOpenedParts(v, FRIENDS_OPENED_STYLE)
+  return parts && v ? { faces: v.friends.slice(0, 3), ...parts } : null
+}
+
+export function LoadedFortune({ fortune, person, opensToday, friendsOpened }: { fortune: DailyFortune; person: FeCalcInput | null; opensToday?: number | null; friendsOpened?: FriendsOpenedToday | null }) {
   const today = /^\d{4}-\d{2}-\d{2}/.test(fortune.date) ? fortune.date.slice(0, 10) : ''
   const week = useWeekStrip(person, today)
   const [selected, setSelected] = useState(today)
@@ -478,6 +486,7 @@ export function LoadedFortune({ fortune, person, opensToday }: { fortune: DailyF
         shareBusy={shareBusy}
         shareNote={note}
         opensLine={opensTodayLine(opensToday)}
+        friendsOpened={friendsOpenedCard(friendsOpened)}
       />
     </div>
   )

@@ -8,8 +8,10 @@ import { sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { resolveRouteMember } from "@/lib/v2/resolve-user"
 import { bkkDateStr } from "@/lib/usage-core"
+import { listFriendsOpenedToday } from "@/lib/v2/friend-link"
 
-export type FortuneOpensToday = { day: string; members: number }
+/** `friends` (slice 11, FOMO 03): invite-code friends who turned on friend_activity and opened today, at most 3. */
+export type FortuneOpensToday = { day: string; members: number; friends: Array<{ name: string; pictureUrl: string }> }
 
 const rowsOf = (r: unknown): Record<string, unknown>[] =>
   (Array.isArray(r) ? r : (r as { rows?: Record<string, unknown>[] })?.rows ?? []) as Record<string, unknown>[]
@@ -23,8 +25,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const row = rowsOf(await db.execute(sql`SELECT COUNT(*)::int AS n FROM "bazi_home_fortune_cache" WHERE cache_key LIKE ${"%|" + day}`))[0]
     const members = Number(row?.n)
     if (!Number.isFinite(members)) return res.status(503).json({ error: "unavailable" })
+    // A failed friends read leaves 02's count standing: no friend line, never a guessed one.
+    const friends = await listFriendsOpenedToday(who.userId, day).catch(() => [])
     res.setHeader("Cache-Control", "private, max-age=60")
-    return res.status(200).json({ day, members } satisfies FortuneOpensToday)
+    return res.status(200).json({ day, members, friends } satisfies FortuneOpensToday)
   } catch {
     return res.status(503).json({ error: "unavailable" })
   }

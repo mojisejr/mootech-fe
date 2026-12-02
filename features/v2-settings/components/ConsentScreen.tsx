@@ -9,6 +9,7 @@ import { SkyBackdrop, SkyHeader, Toggle } from '@/features/v2-profile/components
 import { ProfileGate } from '@/features/v2-account/components/ProfileGate'
 import { applyAnalyticsConsent } from '@/lib/analytics/consent'
 import { track } from '@/lib/analytics/track'
+import { FRIEND_ACTIVITY_KIND, FRIEND_ACTIVITY_SUB, FRIEND_ACTIVITY_TITLE } from '@/features/v2-friends/in-app'
 import { AI_TRAINING_KIND, AI_TRAINING_OFF_IMPACT, AI_TRAINING_SUB, AI_TRAINING_TITLE, AI_TRAINING_VERSION, aiTrainingOn } from '@/features/v2-privacy/aiTraining'
 
 type Consent = { kind: string; version: string; accepted: boolean; createdAt: string }
@@ -20,6 +21,8 @@ const PURPOSES: Array<{ kind: string; title: string; sub: string; locked?: boole
   { kind: 'history', title: 'เก็บประวัติการดูดวง', sub: 'ทำให้กลับมาดูผลเก่าและให้คำทำนายต่อเนื่องได้', def: true, impact: { tone: 'red', text: 'ปิดแล้ว: ประวัติที่บันทึกไว้จะถูกลบ และดูผลย้อนหลังไม่ได้' } },
   { kind: 'analytics', title: 'ใช้ข้อมูลเพื่อพัฒนาคำทำนาย', sub: 'วิเคราะห์แบบไม่ระบุตัวตนเพื่อปรับความแม่นยำ', def: true, impact: { tone: 'red', text: 'ปิดแล้ว: ใช้งานได้ตามปกติทุกอย่าง' } },
   { kind: AI_TRAINING_KIND, title: AI_TRAINING_TITLE, sub: AI_TRAINING_SUB, def: false, impact: { tone: 'red', text: AI_TRAINING_OFF_IMPACT } },
+  // slice 11 — FOMO 03: off until the member turns it on (owner, 2026-12-01). Read by lib/v2/friends-opened.
+  { kind: FRIEND_ACTIVITY_KIND, title: FRIEND_ACTIVITY_TITLE, sub: FRIEND_ACTIVITY_SUB, def: false },
   { kind: 'marketing', title: 'ส่งข่าวสารและโปรโมชัน', sub: 'อีเมลและ LINE เกี่ยวกับส่วนลดและฟีเจอร์ใหม่', def: false },
   { kind: 'ads', title: 'แชร์ข้อมูลกับพันธมิตรโฆษณา', sub: 'ใช้เพื่อแสดงโฆษณาที่ตรงกับคุณนอกแอป', def: false },
 ]

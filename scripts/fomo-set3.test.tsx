@@ -103,7 +103,8 @@ describe('02 · today\'s open count', () => {
   it('the route counts today\'s rows of the home fortune cache for a signed-in member', async () => {
     const res = await call(opensHandler as never, {})
     expect(res.statusCode).toBe(200)
-    expect(res.body).toEqual({ day: bkkDateStr(new Date()), members: 37 })
+    // slice 11 adds `friends` (FOMO 03); the mock's rows carry no name, so the list is empty
+    expect(res.body).toEqual({ day: bkkDateStr(new Date()), members: 37, friends: [] })
     const q = h.executes.find((e) => e.text.includes('bazi_home_fortune_cache'))!
     expect(q.text).toContain('cache_key LIKE')
     expect(q.values).toContain(`%|${bkkDateStr(new Date())}`)

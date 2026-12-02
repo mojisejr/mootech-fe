@@ -23,6 +23,7 @@ import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { mergeEngineBirth } from '@/lib/bazi-bridge/engine-birth'
 import { createFriend, type FriendRowJson } from '@/lib/v2/friend-store'
+import { FRIEND_ACTIVITY_KIND } from '@/features/v2-friends/in-app'
 
 const rowsOf = (r: unknown): Array<Record<string, unknown>> =>
   Array.isArray(r) ? (r as Array<Record<string, unknown>>) : ((r as { rows?: Array<Record<string, unknown>> })?.rows ?? [])
@@ -197,4 +198,48 @@ export async function memberFriendBirth(memberId: string): Promise<{ name: strin
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) return null
   const time = birth.is_remember_time === true && /^\d{2}:\d{2}/.test(str(birth.time)) ? str(birth.time).slice(0, 5) : ''
   return { name: str(u.name), gender: str(u.gender), dob, time }
+}
+
+/**
+ * FOMO 13: true when `matchingId` is the session user's own reading on a member row and that friend has run no
+ * reading of the same type on them since it. The friend's side of 04/06 ("ran with me, not looked back"), read
+ * from the reader's side. Anything else, a stranger's id included, is false.
+ */
+export async function friendHasNotLookedBack(userId: string, matchingId: string): Promise<boolean> {
+  if (!userId || !matchingId) return false
+  const [r] = rowsOf(await db.execute(sql`
+    SELECT 1 AS waiting
+      FROM user_matching um
+      JOIN member_with_friend f ON f.id = um.friend_id AND f.user_id = um.user_id AND f.is_member
+     WHERE um.id = ${matchingId} AND um.user_id = ${userId} AND f.member_id <> ''
+       AND NOT EXISTS (
+             SELECT 1 FROM user_matching um2
+               JOIN member_with_friend f2 ON f2.id = um2.friend_id AND f2.user_id = um2.user_id
+              WHERE um2.user_id = f.member_id AND f2.is_member AND f2.member_id = ${userId}
+                AND um2.matching_type = um.matching_type AND um2.create_at >= um.create_at)
+     LIMIT 1`))
+  return !!r
+}
+
+/**
+ * FOMO 03: my invite-code friends who opened today's fortune AND whose latest friend_activity consent is on.
+ * "Opened today" is the home fortune cache row (one per member) whose key ends with today's Bangkok date, the
+ * same signal 02 counts. The switch is off by default: no consent row, or a latest row that is off, hides the
+ * friend (owner, 2026-12-01). Newest open first, at most three; first name and photo only, never an id.
+ */
+export async function listFriendsOpenedToday(userId: string, day: string): Promise<Array<{ name: string; pictureUrl: string }>> {
+  if (!userId || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return []
+  const rows = rowsOf(await db.execute(sql`
+    SELECT u.name, u.picture_url
+      FROM (${partnersSql(userId)}) p
+      JOIN "user" u ON u.user_id = p.id
+      JOIN bazi_home_fortune_cache c ON c.user_id = p.id AND c.cache_key LIKE ${'%|' + day}
+     WHERE (SELECT bc.accepted FROM bazi_consent bc
+             WHERE bc.anon_id = p.id AND bc.kind = ${FRIEND_ACTIVITY_KIND}
+             ORDER BY bc.created_at DESC LIMIT 1) IS TRUE
+     ORDER BY c.updated_at DESC
+     LIMIT 3`))
+  return rows
+    .map((r) => ({ name: str(r.name).trim(), pictureUrl: str(r.picture_url) }))
+    .filter((f) => f.name)
 }
