@@ -1,14 +1,18 @@
-// scripts/friend-reading-route.test.ts — BFF ดูดวงเพื่อน /api/v2/friends/reading + กติกา (ประชุม 24 พ.ย. ข้อ 2)
+// scripts/friend-reading-route.test.ts — BFF ดูดวงเพื่อน /api/v2/friends/reading + กติกา (ประชุม 24 พ.ย. ข้อ 2 · slice 20)
 //
 // 🔴 MUTANT CONTRACT (each reddens `npm test`):
 //   FR1 เปิดหน้า (GET) ต้องไม่คำนวณและไม่หักชี — ถามราคาอย่างเดียว
 //   FR2 คำนวณก่อน หักทีหลัง: engine คำนวณล้ม → 502 และไม่ยิง /api/qi/spend เด็ดขาด
-//   FR3 หักไม่ได้ (409) → 402 พร้อมยอดจริง และ response ไม่มีดวงติดมา (ไม่มีทางได้ดวงฟรี)
-//   FR4 Pro: คนที่ 1–10 ฟรี (บันทึกสล็อต ไม่หักชี) · คนที่ 11 หัก 30 ชี · คนที่อยู่ในสล็อตแล้วดูซ้ำฟรี
-//   FR5 ตารางสล็อตยังไม่พร้อม → Pro ได้ 503 (ไม่หักชี) · Free/Plus ใช้ได้ปกติ (ไม่พึ่งตาราง)
+//   FR3 หักไม่ได้ (409) → 402 พร้อมยอดจริง ไม่มีดวงติดมา และปล่อยแถวที่จองไว้ (ครั้งหน้าจ่ายใหม่ได้)
+//   FR4 สิทธิ์ตามแพ็กเกจ: Free 0 · Plus 3 · Pro 10 คนฟรี · เกินสิทธิ์ 30 ชีครั้งเดียว · เปิดแล้วดูซ้ำฟรี
+//   FR5 ตารางยังไม่พร้อม → 503 ไม่หักชี
 //   FR6 อ่านได้เฉพาะเพื่อนในรายชื่อของตัวเอง: where ต้องมีทั้ง id และ user_id · ไม่มี session → 401 ไม่แตะอะไร
 //   FR7 วันเกิดใช้คำนวณไม่ได้ → 422 ก่อนเรียก engine
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+//   FR8 หักครั้งเดียวต่อเพื่อน: จองแถวไม่ได้ (เปิดไปแล้ว) → ไม่ยิง spend
+//   FR9 คู่ชวนกันเข้าแอป → ฟรี ไม่เขียนแถว ไม่นับสิทธิ์
+//   FR10 เพื่อนในแอป → ไม่มีผังดวง เสา ปีเกิด เวลาเกิดใน response
+//   FR11 สวิตช์ปิด (ค่าตั้งต้น) → GET ไม่มีราคา · POST 503 ไม่แตะ DB/engine
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const h = vi.hoisted(() => ({
   session: null as null | { userId: string },
@@ -17,7 +21,10 @@ const h = vi.hoisted(() => ({
   friendTable: null as unknown,
   wheres: [] as unknown[],
   membership: { isPaid: false, tier: null as string | null },
-  slots: { ids: [] as string[], down: false, insertOk: true, insertThrows: false, taken: [] as Array<{ userId: string; friendId: string }> },
+  slots: {
+    rows: [] as Array<{ friend_id: string; basis: string }>, down: false, includedOk: true, claimOk: true, writeThrows: false, pair: false,
+    taken: [] as string[], claimed: [] as string[], released: [] as string[], settled: [] as Array<[string, number]>,
+  },
   calcOk: true,
   essenceOk: true,
   spendStatus: 200,
@@ -84,22 +91,35 @@ vi.mock('@/lib/v2/friend-reading-slots', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/v2/friend-reading-slots')>()
   return {
     ...actual,
-    friendSlotState: vi.fn(async (_userId: string, friendId: string) => {
+    friendUnlockState: vi.fn(async (_userId: string, friendId: string) => {
       if (h.slots.down) throw new actual.FriendSlotStoreUnavailable()
-      return { already: h.slots.ids.includes(friendId), used: h.slots.ids.length }
+      return { unlocked: h.slots.rows.some((r) => r.friend_id === friendId), includedUsed: h.slots.rows.filter((r) => r.basis === 'included').length }
     }),
-    takeFriendSlot: vi.fn(async (userId: string, friendId: string) => {
-      if (h.slots.insertThrows) throw new actual.FriendSlotStoreUnavailable()
-      h.slots.taken.push({ userId, friendId })
-      if (!h.slots.insertOk) return false
-      h.slots.ids.push(friendId)
+    takeIncluded: vi.fn(async (_userId: string, friendId: string) => {
+      if (h.slots.writeThrows) throw new actual.FriendSlotStoreUnavailable()
+      h.slots.taken.push(friendId)
+      if (!h.slots.includedOk) return false
+      h.slots.rows.push({ friend_id: friendId, basis: 'included' })
       return true
     }),
+    claimPaid: vi.fn(async (_userId: string, friendId: string) => {
+      if (h.slots.writeThrows) throw new actual.FriendSlotStoreUnavailable()
+      h.slots.claimed.push(friendId)
+      if (!h.slots.claimOk) return false
+      h.slots.rows.push({ friend_id: friendId, basis: 'qi' })
+      return true
+    }),
+    settlePaid: vi.fn(async (_userId: string, friendId: string, qi: number) => { h.slots.settled.push([friendId, qi]) }),
+    releasePaid: vi.fn(async (_userId: string, friendId: string) => {
+      h.slots.released.push(friendId)
+      h.slots.rows = h.slots.rows.filter((r) => r.friend_id !== friendId)
+    }),
+    isInvitePair: vi.fn(async () => h.slots.pair),
   }
 })
 
 import handler from '@/pages/api/v2/friends/reading'
-import { friendReadingPlan, FRIEND_READING_CODE, FRIEND_READING_QI, PRO_FREE_FRIENDS } from '@/features/v2-friends/reading-policy'
+import { allowanceTier, friendReadingEnabled, friendReadingPlan, FRIEND_ALLOWANCE, FRIEND_READING_CODE, FRIEND_READING_QI } from '@/features/v2-friends/reading-policy'
 
 const ME = '11111111-1111-4111-8111-111111111111'
 const CALC = {
@@ -157,7 +177,8 @@ beforeEach(() => {
   h.userRow = undefined
   h.wheres.length = 0
   h.membership = { isPaid: false, tier: null }
-  h.slots = { ids: [], down: false, insertOk: true, insertThrows: false, taken: [] }
+  h.slots = { rows: [], down: false, includedOk: true, claimOk: true, writeThrows: false, pair: false, taken: [], claimed: [], released: [], settled: [] }
+  process.env.FRIEND_READING_ENABLED = 'on'
   h.calcOk = true
   h.essenceOk = true
   h.spendStatus = 200
@@ -165,35 +186,68 @@ beforeEach(() => {
   h.calls.length = 0
 })
 
-describe('กติกา friendReadingPlan (pure)', () => {
-  it('Pro: สล็อตที่เหลืออยู่ → ใช้สล็อตใหม่ฟรี · ครบ 10 แล้ว → 30 ชี · อยู่ในสล็อตแล้ว → ฟรี', () => {
+afterEach(() => {
+  delete process.env.FRIEND_READING_ENABLED
+})
+
+const PRO = { isPaid: true, tier: 'PRO' }
+const PLUS = { isPaid: true, tier: 'PLUS' }
+type Body = Record<string, unknown> & { plan?: { basis: string; priceQi: number }; charge?: unknown; allowance?: unknown }
+
+describe('กติกา (pure)', () => {
+  it('ราคาและสิทธิ์: 30 ชี · Free 0 / Plus 3 / Pro 10 · code friend_reading', () => {
     expect(FRIEND_READING_QI).toBe(30)
-    expect(PRO_FREE_FRIENDS).toBe(10)
+    expect(FRIEND_ALLOWANCE).toEqual({ FREE: 0, PLUS: 3, PRO: 10 })
     expect(FRIEND_READING_CODE).toBe('friend_reading')
-    expect(friendReadingPlan({ isPro: true, slotsUsed: 0, alreadySlotted: false })).toEqual({ basis: 'new_slot', priceQi: 0, freeUsedAfter: 1 })
-    expect(friendReadingPlan({ isPro: true, slotsUsed: 9, alreadySlotted: false })).toEqual({ basis: 'new_slot', priceQi: 0, freeUsedAfter: 10 })
-    expect(friendReadingPlan({ isPro: true, slotsUsed: 10, alreadySlotted: false })).toEqual({ basis: 'qi', priceQi: 30, freeUsedAfter: 10 })
-    expect(friendReadingPlan({ isPro: true, slotsUsed: 10, alreadySlotted: true })).toEqual({ basis: 'slot', priceQi: 0, freeUsedAfter: 10 })
   })
 
-  it('Plus/Free ไม่มีสล็อตฟรี แม้เคยมีแถวสล็อตตกค้าง → 30 ชีทุกครั้ง', () => {
-    expect(friendReadingPlan({ isPro: false, slotsUsed: 3, alreadySlotted: true })).toMatchObject({ basis: 'qi', priceQi: 30 })
-    expect(friendReadingPlan({ isPro: false, slotsUsed: 0, alreadySlotted: false })).toMatchObject({ basis: 'qi', priceQi: 30 })
+  it('🔴 FR4 friendReadingPlan: คู่ชวน > เปิดแล้ว > สิทธิ์ฟรี > 30 ชี', () => {
+    const plan = (tier: 'FREE' | 'PLUS' | 'PRO', includedUsed: number, unlocked = false, referral = false) => friendReadingPlan({ tier, includedUsed, unlocked, referral })
+    expect(plan('FREE', 0)).toEqual({ basis: 'qi', priceQi: 30, includedUsedAfter: 0 })
+    expect(plan('PLUS', 2)).toEqual({ basis: 'included', priceQi: 0, includedUsedAfter: 3 })
+    expect(plan('PLUS', 3)).toEqual({ basis: 'qi', priceQi: 30, includedUsedAfter: 3 })
+    expect(plan('PRO', 9)).toEqual({ basis: 'included', priceQi: 0, includedUsedAfter: 10 })
+    expect(plan('PRO', 10)).toMatchObject({ basis: 'qi', priceQi: 30 })
+    expect(plan('FREE', 0, true)).toEqual({ basis: 'unlocked', priceQi: 0, includedUsedAfter: 0 })
+    expect(plan('PRO', 10, true)).toMatchObject({ basis: 'unlocked', priceQi: 0 })
+    expect(plan('FREE', 0, false, true)).toEqual({ basis: 'referral', priceQi: 0, includedUsedAfter: 0 })
+  })
+
+  it('allowanceTier: ต้องจ่ายแล้วจริง (isPaid === true) · tier แปลก/อ่านไม่ได้ → FREE', () => {
+    expect(allowanceTier(PRO)).toBe('PRO')
+    expect(allowanceTier(PLUS)).toBe('PLUS')
+    expect(allowanceTier({ isPaid: false, tier: 'PRO' })).toBe('FREE')
+    expect(allowanceTier({ isPaid: null, tier: 'PRO' })).toBe('FREE')
+    expect(allowanceTier({ isPaid: true, tier: 'GOLD' })).toBe('FREE')
+    expect(allowanceTier(null)).toBe('FREE')
+  })
+
+  it('🔴 FR11 สวิตช์: ปิดเป็นค่าตั้งต้น · เปิดเฉพาะค่าที่ตั้งใจ', () => {
+    expect(friendReadingEnabled(undefined)).toBe(false)
+    expect(friendReadingEnabled('')).toBe(false)
+    expect(friendReadingEnabled('off')).toBe(false)
+    expect(friendReadingEnabled('onn')).toBe(false)
+    expect(friendReadingEnabled('on')).toBe(true)
+    expect(friendReadingEnabled(' TRUE ')).toBe(true)
+    expect(friendReadingEnabled('1')).toBe(true)
   })
 })
 
 describe('GET /api/v2/friends/reading — ใบเสนอราคา', () => {
-  it('🔴 FR1 ถามราคา: ไม่คำนวณ ไม่หักชี — ไม่มีคำขอไปหา engine เลย', async () => {
+  it('🔴 FR1 ถามราคา: ไม่คำนวณ ไม่หักชี ไม่เขียนแถว', async () => {
     const out = await call('GET', { id: 'f1' })
     expect(out.status).toBe(200)
-    const body = out.body as { friend: { name: string }; plan: { basis: string; priceQi: number }; balance: number; freeSlots: unknown; canCompute: boolean }
+    const body = out.body as Body & { friend: { name: string }; canCompute: boolean; available: boolean; inApp: boolean }
     expect(body.friend.name).toBe('สมศรี')
+    expect(body.available).toBe(true)
+    expect(body.inApp).toBe(false)
     expect(body.plan).toMatchObject({ basis: 'qi', priceQi: 30 })
-    expect(body.freeSlots).toBeNull()
+    expect(body.allowance).toEqual({ used: 0, max: 0, tier: 'FREE' })
     expect(body.canCompute).toBe(true)
     expect(engineCalls('/api/qi/spend')).toEqual([])
     expect(engineCalls('/api/reading/reading-essence')).toEqual([])
     expect(h.slots.taken).toEqual([])
+    expect(h.slots.claimed).toEqual([])
   })
 
   it('ยอดชีในใบเสนอราคามาจากกระเป๋าจริงของ engine', async () => {
@@ -225,26 +279,28 @@ describe('GET /api/v2/friends/reading — ใบเสนอราคา', () =>
     expect(h.wheres.length).toBe(0)
   })
 
-  it('FR4 Pro ใช้สล็อตไป 3 → basis new_slot + freeSlots {used:3,max:10}', async () => {
-    h.membership = { isPaid: true, tier: 'PRO' }
-    h.slots.ids = ['a', 'b', 'c']
+  it('FR4 Plus ใช้สิทธิ์ไป 2 คน → included + allowance {2/3 PLUS} · ไม่ถามยอดชี', async () => {
+    h.membership = PLUS
+    h.slots.rows = [{ friend_id: 'a', basis: 'included' }, { friend_id: 'b', basis: 'included' }, { friend_id: 'c', basis: 'qi' }]
     const out = await call('GET', { id: 'f1' })
-    expect((out.body as { plan: { basis: string } }).plan.basis).toBe('new_slot')
-    expect((out.body as { freeSlots: unknown }).freeSlots).toEqual({ used: 3, max: 10 })
+    const body = out.body as Body
+    expect(body.plan?.basis).toBe('included')
+    expect(body.allowance).toEqual({ used: 2, max: 3, tier: 'PLUS' })
+    expect(body.balance).toBeNull()
+    expect(engineCalls('/api/qi/wallet')).toEqual([])
   })
 
-  it('FR5 Pro + ตารางสล็อตยังไม่พร้อม → 503 · Free ไม่พึ่งตารางจึงได้ 200 ตามปกติ', async () => {
-    h.membership = { isPaid: true, tier: 'PRO' }
+  it('FR4 เปิดเพื่อนคนนี้แล้ว (แม้ตอนนี้เป็น Free) → unlocked ราคา 0', async () => {
+    h.slots.rows = [{ friend_id: 'f1', basis: 'qi' }]
+    const out = await call('GET', { id: 'f1' })
+    expect((out.body as Body).plan).toMatchObject({ basis: 'unlocked', priceQi: 0 })
+  })
+
+  it('🔴 FR5 ตารางยังไม่พร้อม → 503 (ทุกแพ็กเกจ)', async () => {
     h.slots.down = true
     expect((await call('GET', { id: 'f1' })).status).toBe(503)
-    h.membership = { isPaid: false, tier: 'FREE' }
-    expect((await call('GET', { id: 'f1' })).status).toBe(200)
-  })
-
-  it('Plus ไม่ได้สิทธิ์ Pro (เป็น paid แต่ tier PLUS) → จ่าย 30 ชี', async () => {
-    h.membership = { isPaid: true, tier: 'PLUS' }
-    const out = await call('GET', { id: 'f1' })
-    expect((out.body as { plan: { basis: string } }).plan.basis).toBe('qi')
+    h.membership = PRO
+    expect((await call('GET', { id: 'f1' })).status).toBe(503)
   })
 
   it('วันเกิดใช้คำนวณไม่ได้ → canCompute=false (ยังไม่คำนวณให้)', async () => {
@@ -252,45 +308,85 @@ describe('GET /api/v2/friends/reading — ใบเสนอราคา', () =>
     const out = await call('GET', { id: 'f1' })
     expect((out.body as { canCompute: boolean }).canCompute).toBe(false)
   })
+
+  it('🔴 FR9 คู่ชวนกันเข้าแอป → referral ราคา 0 ไม่อ่านตาราง (ตารางล่มก็ยังได้)', async () => {
+    h.friendRow = friend({ memberId: 'friend-account', dob: '', time: '' })
+    h.userRow = { name: 'มานพ', dob: '1988-02-29', time: '07:15', gender: 'MALE', placeName: '', isRememberTime: true, pictureUrl: null }
+    h.slots.pair = true
+    h.slots.down = true
+    const out = await call('GET', { id: 'f1' })
+    expect(out.status).toBe(200)
+    const body = out.body as Body & { inApp: boolean; hasBirthTime: unknown }
+    expect(body.plan).toMatchObject({ basis: 'referral', priceQi: 0 })
+    expect(body.inApp).toBe(true)
+    expect(body.hasBirthTime).toBeNull() // เพื่อนในแอปไม่บอกแม้แต่ว่ามีเวลาเกิด
+  })
+
+  it('🔴 FR11 สวิตช์ปิด → 200 available=false ไม่มีราคา ไม่อ่านตาราง ไม่ถามยอด', async () => {
+    delete process.env.FRIEND_READING_ENABLED
+    h.slots.down = true
+    const out = await call('GET', { id: 'f1' })
+    expect(out.status).toBe(200)
+    expect(out.body).toMatchObject({ available: false, plan: null, allowance: null, balance: null, friend: { name: 'สมศรี' } })
+    expect(h.calls).toEqual([])
+  })
 })
 
-describe('POST /api/v2/friends/reading — คำนวณแล้วค่อยคิดเงิน', () => {
-  it('Free/Plus: คำนวณสำเร็จ → หัก 30 ชีด้วยรหัส friend_reading + ref ของเพื่อน → ส่งดวงพร้อมยอดหลังหัก', async () => {
+describe('POST /api/v2/friends/reading — คำนวณแล้วค่อยเปิดเพื่อน', () => {
+  it('Free: คำนวณสำเร็จ → จองแถว → หัก 30 ชี (friend_reading + ref ของเพื่อน) → บันทึกยอดที่หัก → ส่งดวง', async () => {
     const out = await call('POST', { body: { id: 'f1' } })
     expect(out.status).toBe(200)
-    const body = out.body as { ok: boolean; charge: { basis: string; qi: number }; balance: number; reading: typeof ESSENCE; pillars: { day: { stem: string } }; freeSlots: unknown; friend: { name: string } }
+    const body = out.body as Body & { ok: boolean; balance: number; reading: typeof ESSENCE; pillars: { day: { stem: string } }; friend: { name: string } }
     expect(body.ok).toBe(true)
     expect(body.charge).toEqual({ basis: 'qi', qi: 30 })
     expect(body.balance).toBe(7)
     expect(body.reading).toEqual(ESSENCE)
     expect(body.pillars.day.stem).toBe('癸')
-    expect(body.freeSlots).toBeNull()
     expect(body.friend.name).toBe('สมศรี')
     const spend = engineCalls('/api/qi/spend')
     expect(spend.length).toBe(1)
     expect(spend[0].body).toEqual({ anonId: ME, code: 'friend_reading', ref: 'friend:f1' })
-    // ลำดับ: คำนวณ (public-calc ไม่ผ่าน baziFetch · essence ผ่าน) มาก่อน spend
+    expect(h.slots.claimed).toEqual(['f1'])
+    expect(h.slots.settled).toEqual([['f1', 30]])
     const order = h.calls.map((c) => c.url).join(' ')
     expect(order.indexOf('/api/reading/reading-essence')).toBeLessThan(order.indexOf('/api/qi/spend'))
   })
 
-  it('🔴 FR2 engine คำนวณล้ม (public-calc ล้ม) → 502 และไม่ยิง /api/qi/spend', async () => {
+  it('🔴 FR4 ดูซ้ำเพื่อนที่เปิดแล้ว → ฟรี ไม่จอง ไม่หัก', async () => {
+    h.slots.rows = [{ friend_id: 'f1', basis: 'qi' }]
+    const out = await call('POST', { body: { id: 'f1' } })
+    expect(out.status).toBe(200)
+    expect((out.body as Body).charge).toEqual({ basis: 'unlocked', qi: 0 })
+    expect(h.slots.claimed).toEqual([])
+    expect(engineCalls('/api/qi/spend')).toEqual([])
+  })
+
+  it('🔴 FR8 จองแถวไม่ได้ (อีกคำขอเปิดไปแล้ว) → ไม่ยิง spend ซ้ำ ดวงออกแบบดูซ้ำฟรี', async () => {
+    h.slots.claimOk = false
+    const out = await call('POST', { body: { id: 'f1' } })
+    expect(out.status).toBe(200)
+    expect((out.body as Body).charge).toEqual({ basis: 'unlocked', qi: 0 })
+    expect(engineCalls('/api/qi/spend')).toEqual([])
+  })
+
+  it('🔴 FR2 engine คำนวณล้ม (public-calc ล้ม) → 502 ไม่จอง ไม่หัก', async () => {
     h.calcOk = false
     const out = await call('POST', { body: { id: 'f1' } })
     expect(out.status).toBe(502)
     expect((out.body as { code?: string }).code).toBe('engine_unavailable')
     expect(engineCalls('/api/qi/spend')).toEqual([])
+    expect(h.slots.claimed).toEqual([])
     expect(out.body).not.toHaveProperty('reading')
   })
 
-  it('🔴 FR2 reading-essence ล้ม → 502 ไม่หักชีเช่นกัน (ไม่ขายชะตาอย่างเดียวในราคาเต็ม)', async () => {
+  it('🔴 FR2 reading-essence ล้ม → 502 ไม่หักชีเช่นกัน', async () => {
     h.essenceOk = false
     const out = await call('POST', { body: { id: 'f1' } })
     expect(out.status).toBe(502)
     expect(engineCalls('/api/qi/spend')).toEqual([])
   })
 
-  it('🔴 FR3 ชีไม่พอ (engine 409) → 402 พร้อมยอดจริง และไม่มีดวงติดมา', async () => {
+  it('🔴 FR3 ชีไม่พอ (engine 409) → 402 พร้อมยอดจริง ไม่มีดวง และปล่อยแถวที่จองไว้', async () => {
     h.spendStatus = 409
     h.walletQi = 12
     const out = await call('POST', { body: { id: 'f1' } })
@@ -298,69 +394,55 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
     expect(out.body).toMatchObject({ code: 'insufficient_qi', priceQi: 30, balance: 12 })
     expect(out.body).not.toHaveProperty('reading')
     expect(out.body).not.toHaveProperty('chart')
+    expect(h.slots.released).toEqual(['f1'])
+    expect(h.slots.rows).toEqual([])
+    expect(h.slots.settled).toEqual([])
   })
 
-  it('spend ล้มด้วยอย่างอื่น (500) → 502 ไม่ส่งดวง', async () => {
+  it('spend ล้มด้วยอย่างอื่น (500) → 502 ไม่ส่งดวง และปล่อยแถว', async () => {
     h.spendStatus = 500
     const out = await call('POST', { body: { id: 'f1' } })
     expect(out.status).toBe(502)
     expect(out.body).not.toHaveProperty('reading')
+    expect(h.slots.released).toEqual(['f1'])
   })
 
-  it('🔴 FR4 Pro คนที่ 4 (ยังมีสล็อต) → บันทึกสล็อต ไม่หักชี charge basis new_slot', async () => {
-    h.membership = { isPaid: true, tier: 'PRO' }
-    h.slots.ids = ['a', 'b', 'c']
+  it('🔴 FR4 Pro คนที่ 4 → เปิดด้วยสิทธิ์ฟรี ไม่หักชี allowance 4/10', async () => {
+    h.membership = PRO
+    h.slots.rows = ['a', 'b', 'c'].map((friend_id) => ({ friend_id, basis: 'included' }))
     const out = await call('POST', { body: { id: 'f1' } })
     expect(out.status).toBe(200)
-    expect((out.body as { charge: unknown }).charge).toEqual({ basis: 'new_slot', qi: 0 })
-    expect((out.body as { freeSlots: unknown }).freeSlots).toEqual({ used: 4, max: 10 })
-    expect(h.slots.taken).toEqual([{ userId: ME, friendId: 'f1' }])
+    expect((out.body as Body).charge).toEqual({ basis: 'included', qi: 0 })
+    expect((out.body as Body).allowance).toEqual({ used: 4, max: 10, tier: 'PRO' })
+    expect(h.slots.taken).toEqual(['f1'])
     expect(engineCalls('/api/qi/spend')).toEqual([])
   })
 
-  it('🔴 FR4 Pro คนที่ 11 → หัก 30 ชี ไม่บันทึกสล็อต', async () => {
-    h.membership = { isPaid: true, tier: 'PRO' }
-    h.slots.ids = Array.from({ length: 10 }, (_, i) => `s${i}`)
+  it('🔴 FR4 Plus คนที่ 4 (สิทธิ์ 3 หมด) → 30 ชี · แถวที่จ่าย QI ไม่นับเป็นสิทธิ์', async () => {
+    h.membership = PLUS
+    h.slots.rows = [...['a', 'b', 'c'].map((friend_id) => ({ friend_id, basis: 'included' })), { friend_id: 'd', basis: 'qi' }]
     const out = await call('POST', { body: { id: 'f1' } })
-    expect(out.status).toBe(200)
-    expect((out.body as { charge: unknown }).charge).toEqual({ basis: 'qi', qi: 30 })
+    expect((out.body as Body).charge).toEqual({ basis: 'qi', qi: 30 })
     expect(h.slots.taken).toEqual([])
     expect(engineCalls('/api/qi/spend').length).toBe(1)
   })
 
-  it('🔴 FR4 Pro ดูซ้ำคนที่อยู่ในสล็อตแล้ว → ฟรี ไม่เพิ่มสล็อต ไม่หักชี', async () => {
-    h.membership = { isPaid: true, tier: 'PRO' }
-    h.slots.ids = ['f1', 'a']
+  it('🔴 สิทธิ์ฟรีหมดระหว่างทาง → 409 plan_changed ไม่หักชีโดยไม่ได้ยืนยัน และไม่ส่งดวง', async () => {
+    h.membership = PRO
+    h.slots.includedOk = false
     const out = await call('POST', { body: { id: 'f1' } })
-    expect((out.body as { charge: unknown }).charge).toEqual({ basis: 'slot', qi: 0 })
-    expect(h.slots.taken).toEqual([])
+    expect(out.status).toBe(409)
+    expect(out.body).toMatchObject({ code: 'plan_changed' })
+    expect(out.body).not.toHaveProperty('reading')
     expect(engineCalls('/api/qi/spend')).toEqual([])
   })
 
-  it('สล็อตเต็มระหว่างทาง (insert ไม่ได้) → ไปหัก 30 ชีแทน ไม่แถมฟรี', async () => {
-    h.membership = { isPaid: true, tier: 'PRO' }
-    h.slots.ids = ['a', 'b']
-    h.slots.insertOk = false
-    const out = await call('POST', { body: { id: 'f1' } })
-    expect(out.status).toBe(200)
-    expect((out.body as { charge: unknown }).charge).toEqual({ basis: 'qi', qi: 30 })
-    expect(engineCalls('/api/qi/spend').length).toBe(1)
-  })
-
-  it('🔴 FR5 Pro + ตารางสล็อตล้นตอนบันทึก → 503 และไม่หักชี (ไม่เดวแอบหักสมาชิก Pro)', async () => {
-    h.membership = { isPaid: true, tier: 'PRO' }
-    h.slots.insertThrows = true
+  it('🔴 FR5 ตารางล้มตอนเขียน → 503 และไม่หักชี', async () => {
+    h.slots.writeThrows = true
     const out = await call('POST', { body: { id: 'f1' } })
     expect(out.status).toBe(503)
     expect(engineCalls('/api/qi/spend')).toEqual([])
     expect(out.body).not.toHaveProperty('reading')
-  })
-
-  it('FR5 Free/Plus ไม่พึ่งตารางสล็อต: ตารางล้มก็ยังดูได้ (หักชีปกติ)', async () => {
-    h.slots.down = true
-    const out = await call('POST', { body: { id: 'f1' } })
-    expect(out.status).toBe(200)
-    expect(engineCalls('/api/qi/spend').length).toBe(1)
   })
 
   it('🔴 FR7 วันเกิดใช้คำนวณไม่ได้ → 422 ก่อนเรียก engine ใด ๆ', async () => {
@@ -371,15 +453,46 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
     expect(engineCalls('/api/qi/spend')).toEqual([])
   })
 
-  it('เพื่อนที่เป็นสมาชิก → อ่านวันเกิดจากตาราง user ของเพื่อน (ไม่ใช่ช่องว่างในแถวรายชื่อ)', async () => {
+  it('🔴 FR9 + FR10 เพื่อนในแอปที่ชวนกัน → ฟรีไม่เขียนแถว · response ไม่มีผังดวง เสา ปีเกิด เวลาเกิด', async () => {
     h.friendRow = friend({ memberId: 'friend-account', dob: '', time: '', gender: null })
-    h.userRow = { name: 'มานพ', dob: '1988-02-29', time: '', gender: 'MALE', placeName: '', isRememberTime: false, pictureUrl: 'https://x/m.png' }
+    h.userRow = { name: 'มานพ', dob: '1988-02-29', time: '07:15', gender: 'MALE', placeName: '', isRememberTime: true, pictureUrl: 'https://x/m.png' }
+    h.slots.pair = true
     const out = await call('POST', { body: { id: 'f1' } })
     expect(out.status).toBe(200)
-    const essence = engineCalls('/api/reading/reading-essence')[0]
-    // is_remember_time=false → toBaziInput ใช้ 12:00 (ไม่แต่งเสาชั่วโมง) และเพศมาจากตาราง user
-    expect(essence.body).toMatchObject({ birthDate: '1988-02-29', gender: 'male' })
-    expect((out.body as { birth: { hasBirthTime: boolean } }).birth.hasBirthTime).toBe(false)
+    const body = out.body as Body
+    expect(body.charge).toEqual({ basis: 'referral', qi: 0 })
+    expect(body.inApp).toBe(true)
+    expect(body.birth).toEqual({ dayMonth: '29 ก.พ.' })
+    expect(body.element).toBe('น้ำ')
+    expect(body.reading).toEqual(ESSENCE)
+    expect(body).not.toHaveProperty('pillars')
+    expect(body).not.toHaveProperty('chart')
+    const raw = JSON.stringify(body)
+    expect(raw).not.toContain('1988')
+    expect(raw).not.toContain('07:15')
+    expect(raw).not.toContain('癸丑')
+    expect(h.slots.claimed).toEqual([])
+    expect(h.slots.taken).toEqual([])
+    expect(engineCalls('/api/qi/spend')).toEqual([])
+    // ดวงยังคำนวณจากวันเกิดจริงของเพื่อน (ตาราง user) ไม่ใช่ช่องว่างในแถวรายชื่อ
+    expect(engineCalls('/api/reading/reading-essence')[0].body).toMatchObject({ birthDate: '1988-02-29', gender: 'male' })
+  })
+
+  it('FR10 เพื่อนในแอปที่ไม่ใช่คู่ชวน → คิดราคาตามกติกาปกติ แต่ยังไม่เห็นผังดวง', async () => {
+    h.friendRow = friend({ memberId: 'friend-account', dob: '', time: '' })
+    h.userRow = { name: 'มานพ', dob: '1988-02-29', time: '', gender: 'MALE', placeName: '', isRememberTime: false, pictureUrl: null }
+    const out = await call('POST', { body: { id: 'f1' } })
+    expect((out.body as Body).charge).toEqual({ basis: 'qi', qi: 30 })
+    expect(out.body).not.toHaveProperty('pillars')
+  })
+
+  it('🔴 FR11 สวิตช์ปิด → 503 feature_off ไม่แตะ DB หรือ engine', async () => {
+    delete process.env.FRIEND_READING_ENABLED
+    const out = await call('POST', { body: { id: 'f1' } })
+    expect(out.status).toBe(503)
+    expect(out.body).toMatchObject({ code: 'feature_off' })
+    expect(h.wheres).toEqual([])
+    expect(h.calls).toEqual([])
   })
 
   it('FR6 ไม่พบเพื่อน → 404 ไม่คำนวณ', async () => {
