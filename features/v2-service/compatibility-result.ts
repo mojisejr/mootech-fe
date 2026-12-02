@@ -108,6 +108,8 @@ export type CompatibilityResult = {
   /** #571 — which form screen this calculation was made on, so the back button can return there.
    *  `undefined` when the stored matching_type maps to no current screen; the caller then uses the hub. */
   kind?: CompatibilityKind
+  /** FOMO 13 (slice 11): the in-app friend who has not seen this result; absent = no row */
+  sendTo?: { name: string; pictureUrl: string }
 }
 
 // The BE (Slice 2B) stores `{ me, you, result, pairMatch }` as a JSON STRING in
@@ -262,6 +264,15 @@ export function applyMatchingKind(
   const kind = compatibilityKindOfMatchingType(resp?.type)
   if (!kind) return result
   return { ...result, kind }
+}
+
+/** FOMO 13 — copy the route's `sendToFriend` onto the result; anything malformed is no row. PURE. */
+export function applySendToFriend(result: CompatibilityResult | null, getDetailResponse: unknown): CompatibilityResult | null {
+  if (!result) return result
+  const s = (getDetailResponse as { sendToFriend?: { name?: unknown; pictureUrl?: unknown } | null } | null)?.sendToFriend
+  const name = typeof s?.name === 'string' ? s.name.trim() : ''
+  if (!name) return result
+  return { ...result, sendTo: { name, pictureUrl: typeof s?.pictureUrl === 'string' ? s.pictureUrl : '' } }
 }
 
 /** The hub — where the back button goes when we cannot say which screen this result came from. */

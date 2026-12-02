@@ -18,6 +18,7 @@ import {
   applyAccountSelf,
   mascotGanzhiPair,
   applyMatchingKind,
+  applySendToFriend,
   type CarriedPersons,
   type CompatibilityResult,
   type CompatMascot,
@@ -117,7 +118,7 @@ export function useCompatibilityResult(matchingId: string): UseCompatibilityResu
         // back button has a destination. Last in the chain because it reads the response, not the result, so
         // its position relative to the other two does not matter — kept last to leave them untouched.
         // #7 — applyAccountSelf LAST: SELF (person A) ยึดค่าปัจจุบันจากโปรไฟล์ (วันเกิด/เวลา/รูป) ทับ carry/บัญชี
-        const parsed = applyMatchingKind(
+        const parsed = applySendToFriend(applyMatchingKind(
           applyAccountSelf(
             applyAccountPhotos(
               applyCarriedBirth(parseCompatibilityResult(resp), recallCompatPersons(matchingId)),
@@ -126,7 +127,7 @@ export function useCompatibilityResult(matchingId: string): UseCompatibilityResu
             resp,
           ),
           resp,
-        )
+        ), resp)
         setResult(parsed)
         setError(parsed === null) // couldn't parse / no pairMatch → error state, screen shows fallback
       } catch {

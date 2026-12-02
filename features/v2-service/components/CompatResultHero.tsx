@@ -13,7 +13,8 @@ import { ScoreRing } from '@/features/v2-calendar/components/day-detail/ScoreRin
 import type { CompatOverall, CompatResultPerson, CompatMascot } from '../compatibility-result'
 import { readChartTable, CHART_ELEMENT_SOFT, CHART_PILL_INK } from '../chart-table'
 import { formatCompatBirth } from './compat-format'
-import { IN_APP_LABEL } from '@/features/v2-friends/in-app'
+import { IN_APP_LABEL, sendToFriendLine } from '@/features/v2-friends/in-app'
+import { motion, useReducedMotion } from 'framer-motion'
 
 /** element-pill (Figma 636:18819 §PillWrapper): px8 py2 r100 · 12 bold · สีจาก variables "สีธาตุ/<ธาตุ>" — ไม่มีธาตุ = ไม่วาด */
 export function ElementPill({ elementTh, testId }: { elementTh?: string | null; testId?: string }) {
@@ -93,8 +94,41 @@ function HeartConnector() {
   )
 }
 
-export function CompatResultHero({ overall, persons, mascotA, mascotB }: {
+/** FOMO 13 (Figma 55755:10386): under the verdict, "แพรวายังไม่เห็นผลนี้ ส่งให้ดูไหม" and a lime ส่งเลย pill.
+ *  Row: white/14 ground, radius 14, px 12 py 10, gap 8; the friend's 22 px photo; 13 px medium white; the pill
+ *  px 8 py 3, 11 px bold #16202D. It slides down once the result has loaded (note 13: ดันเนื้อหาข้างล่างลงเบา ๆ). */
+export function FriendSendRow({ friend, onSend }: { friend: { name: string; pictureUrl: string }; onSend: () => void }) {
+  const reduce = useReducedMotion() === true
+  const line = sendToFriendLine(friend.name)
+  if (!line) return null
+  return (
+    <motion.div
+      data-testid="compat-send-friend"
+      initial={reduce ? false : { height: 0, opacity: 0 }}
+      animate={{ height: 'auto', opacity: 1 }}
+      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1], delay: 0.25 }}
+      className="w-full overflow-hidden"
+    >
+      <button
+        type="button"
+        onClick={onSend}
+        className="flex w-full items-center gap-2 rounded-[14px] bg-white/[0.14] px-3 py-2.5 text-left"
+      >
+        <span className="relative grid size-[22px] shrink-0 place-items-center overflow-hidden rounded-full bg-[#2F6DBA] text-[10px] font-bold text-white">
+          {friend.pictureUrl ? <Image src={friend.pictureUrl} alt="" fill sizes="22px" style={{ objectFit: 'cover' }} /> : friend.name.trim().charAt(0)}
+        </span>
+        <span className="min-w-0 flex-1 text-[13px] font-medium leading-normal text-white">{line}</span>
+        <span className="shrink-0 rounded-full bg-[#E1FF00] px-2 py-[3px] text-[11px] font-bold leading-normal text-[#16202D]">ส่งเลย</span>
+      </button>
+    </motion.div>
+  )
+}
+
+export function CompatResultHero({ overall, persons, mascotA, mascotB, sendTo, onSend }: {
   overall?: CompatOverall
+  /** FOMO 13: the in-app friend who has not seen this result yet (grade B or above); absent = no row */
+  sendTo?: { name: string; pictureUrl: string } | null
+  onSend?: () => void
   persons: { a?: CompatResultPerson; b?: CompatResultPerson }
   mascotA?: CompatMascot | null
   mascotB?: CompatMascot | null
@@ -121,6 +155,7 @@ export function CompatResultHero({ overall, persons, mascotA, mascotB }: {
         <div className="flex w-full flex-col items-center gap-3">
           {hasScore ? <ScoreRing grade={overall!.grade!} percent={overall!.percent!} onDark size={90} /> : null}
           {headline ? <p data-testid="compat-hero-tagline" className="text-[20px] font-bold leading-7 text-white">{headline}</p> : null}
+          {sendTo && onSend ? <FriendSendRow friend={sendTo} onSend={onSend} /> : null}
           {summary ? <p data-testid="compat-hero-summary" className="whitespace-pre-line text-[14px] leading-[22px] text-white">{summary}</p> : null}
         </div>
         <div className="flex w-full flex-col items-start">

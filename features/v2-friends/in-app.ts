@@ -72,3 +72,58 @@ export function parseInAppFriends(raw: unknown): InAppFriends | null {
     : []
   return { friends, ranWithMe }
 }
+
+// ── FOMO set 4 part 2 (slice 11): 13 on the love result, 03 under home's main button ──
+
+/** 13 shows only for a grade of B or above: A+ A A- B+ B B- (gradeTier best or good). Below B, nothing. */
+export function sendToFriendGrade(grade: string | null | undefined): boolean {
+  const g = (grade ?? '').trim().toUpperCase()
+  return g.charAt(0) === 'A' || g.charAt(0) === 'B'
+}
+
+/** 13 — Figma 55755:10389 "แพรวายังไม่เห็นผลนี้ ส่งให้ดูไหม". */
+export function sendToFriendLine(name: string | null | undefined): string | null {
+  const who = firstName(name ?? '')
+  return who ? `${who}ยังไม่เห็นผลนี้ ส่งให้ดูไหม` : null
+}
+
+/** 03's count: 'everyone' is Figma's words (today's count less the friend and the reader); 'friends' counts
+ *  only the other friends who opened. */
+export const FRIENDS_OPENED_STYLE: 'everyone' | 'friends' = 'everyone'
+
+export type FriendsOpenedView = { name: string; pictureUrl: string }
+/** What 03 needs from the server: friends who allow it and opened today (newest first, at most 3), and today's
+ *  member count (the same number as 02), which includes the reader and those friends. */
+export type FriendsOpenedToday = { friends: FriendsOpenedView[]; members: number | null }
+
+/**
+ * 03 — Figma 55755:9949 "แพรวาและอีก 12,449 คนเปิดดวงแล้ว": the first friend's first name in bold, then everyone
+ * else who opened today. "Everyone else" is today's count less that friend and the reader. With nobody else
+ * it reads "แพรวาเปิดดวงแล้ว". `style: 'friends'` counts only the other friends shown ("และเพื่อนอีก 2 คน").
+ */
+export function friendsOpenedParts(
+  v: FriendsOpenedToday | null | undefined,
+  style: 'everyone' | 'friends' = 'everyone',
+): { name: string; before: string; count: number | null; after: string } | null {
+  const first = v?.friends?.[0]
+  const who = firstName(first?.name ?? '')
+  if (!who) return null
+  const others = style === 'friends'
+    ? Math.max(0, v!.friends.length - 1)
+    : typeof v!.members === 'number' && Number.isFinite(v!.members) ? Math.max(0, Math.floor(v!.members) - 2) : 0
+  if (others === 0) return { name: who, before: '', count: null, after: 'เปิดดวงแล้ว' }
+  return { name: who, before: style === 'friends' ? 'และเพื่อนอีก ' : 'และอีก ', count: others, after: ' คนเปิดดวงแล้ว' }
+}
+
+/** The same line as plain text (tests, aria-label). */
+export function friendsOpenedLine(v: FriendsOpenedToday | null | undefined, style: 'everyone' | 'friends' = 'everyone'): string | null {
+  const p = friendsOpenedParts(v, style)
+  if (!p) return null
+  return `${p.name}${p.before}${p.count === null ? '' : p.count.toLocaleString('th-TH')}${p.after}`
+}
+
+/** 03's switch: a consent kind in the engine's insert-only bazi_consent (the same store as the other switches on
+ *  /v2/privacy/consent). Off by default; only a friend whose latest row for this kind is accepted shows. */
+export const FRIEND_ACTIVITY_KIND = 'friend_activity'
+export const FRIEND_ACTIVITY_TITLE = 'ให้เพื่อนเห็นว่าฉันเปิดดวงวันนี้'
+export const FRIEND_ACTIVITY_SUB = 'เพื่อนที่ชวนกันเข้าแอปจะเห็นชื่อและรูปของคุณใต้ดวงวันนี้ ไม่เห็นคำทำนาย'

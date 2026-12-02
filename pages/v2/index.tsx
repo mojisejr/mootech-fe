@@ -145,7 +145,7 @@ function V2HomeRoute({ status, returning: fromServer }: { status: AuthStatus; re
   // slice 7: the missions board's five-element goal, for the strip's green goal message
   const missionGoals = useHomeElementGoal(!!user && !loading.profile)
   // slice 10: FOMO 02 — today's count of members who opened their fortune, read once the member's own card is in
-  const opensToday = useHomeOpens(!!user && !loading.profile && !fortuneLoading && !!fortune)
+  const opens = useHomeOpens(!!user && !loading.profile && !fortuneLoading && !!fortune)
   // slice 11 · FOMO 04 — read once the member is known; a failed read shows no line
   const inAppFriends = useInAppFriends(!!user && !loading.profile)
 
@@ -192,7 +192,8 @@ function V2HomeRoute({ status, returning: fromServer }: { status: AuthStatus; re
       qiFomo={qiFomo}
       freeToday={freeToday}
       missionGoals={missionGoals}
-      opensToday={opensToday}
+      opensToday={opens?.members ?? null}
+      friendsOpened={opens}
       ranWithMe={inAppFriends?.ranWithMe ?? null}
       // ธาตุ line: element ← the compute/mascot source FIRST (so text ธาตุ matches the character),
       // then FALL BACK to bazi's persona.elementTh — defense-in-depth after the compute path proved

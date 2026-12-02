@@ -12,6 +12,8 @@ import { db } from '@/lib/db'
 import { resolveSessionUserId } from '@/lib/v2/resolve-user'
 import { mergeEngineBirth } from '@/lib/bazi-bridge/engine-birth'
 import { hideMemberPartnerJson } from '@/lib/matching/hide-member-birth'
+import { friendHasNotLookedBack, overallOf } from '@/lib/v2/friend-link'
+import { sendToFriendGrade } from '@/features/v2-friends/in-app'
 
 type Row = {
   result: string | null
@@ -93,6 +95,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         ? mergedSelf.time.slice(0, 5)
         : null
     const inApp = row.friend_is_member === true
+    // FOMO 13 (slice 11): a love reading with an in-app friend, grade B or above, that the friend has not
+    // answered with a reading of their own since. The row offers to send it through the existing share.
+    const sendToFriend =
+      inApp && row.type === 'LOVE' && sendToFriendGrade(overallOf(row.result).grade) && (await friendHasNotLookedBack(who.userId, matchingId))
+        ? { name: row.friend_name ?? '', pictureUrl: row.friend_picture_url ?? '' }
+        : null
     return res.status(200).json({
       user: {
         name: row.user_name,
@@ -106,6 +114,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       friend: { name: row.friend_name, user_surname: row.friend_surname, picture: row.friend_picture_url, ...(inApp ? { inApp: true } : null) },
       result: inApp ? hideMemberPartnerJson(row.result) : row.result,
       type: row.type,
+      sendToFriend,
     })
   } catch (e) {
     console.error('[v2][matching] detail failed:', e)
