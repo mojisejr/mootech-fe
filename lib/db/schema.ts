@@ -1,4 +1,4 @@
-import { pgTable, bigserial, text, varchar, bigint, doublePrecision, json, index, uniqueIndex, boolean, primaryKey, uuid, timestamp, integer, date, check } from "drizzle-orm/pg-core"
+import { pgTable, bigserial, text, jsonb, varchar, bigint, doublePrecision, json, index, uniqueIndex, boolean, primaryKey, uuid, timestamp, integer, date, check } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 
 // ───────────────────────────────────────────────────────────────────────────────────
@@ -1236,6 +1236,13 @@ export const courseProgress = pgTable("course_progress", {
 }, (table) => [
 	primaryKey({ columns: [table.userId, table.course, table.ep] }),
 ]);
+
+// 0044 — ฟีเจอร์โปรดของฉันบนหน้าแรก จำไว้กับบัญชี (slice 14). 1 แถวต่อสมาชิก; keys = ลำดับช่อง ตรวจกับ FAVOURITE_CATALOG
+export const homeFavourite = pgTable("home_favourite", {
+	userId: varchar("user_id", { length: 36 }).primaryKey().notNull(),
+	keys: jsonb("keys").default([]).notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
 
 // book_order (#3 ซินแสนุ้ย 2026-09-15) — ออเดอร์หนังสือ "Your Life Code" (ฟอร์มในแอป + จ่าย PromptPay).
 // ฟิลด์ตามฟอร์มจริง forms.gle/Lf5f7HUdoj3TvKVk9. รูปแบบ PDF/PHYSICAL (เล่มโชว์ที่อยู่จัดส่ง). status:

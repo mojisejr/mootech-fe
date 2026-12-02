@@ -11,6 +11,7 @@ import Link from 'next/link'
 import { Reorder, useDragControls } from 'framer-motion'
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 
+import { loadAccountFavourites, pickFavourites, saveAccountFavourites } from '../favourites-sync'
 import { track } from '@/lib/analytics/track'
 import { OverlayPortal } from '@/features/v2-profile/components/kit'
 import {
@@ -32,13 +33,19 @@ export const LONG_PRESS_MS = 450
 const PRESS_SLOP = 8
 const TOAST_MS = 2500
 
-function save(keys: readonly string[]) {
+function saveLocal(keys: readonly string[]) {
   try {
     window.localStorage.setItem(FAVOURITE_KEY, JSON.stringify(keys))
   } catch {
     /* storage เสีย/โหมดส่วนตัว → ใช้ได้เฉพาะรอบนี้ */
   }
   window.dispatchEvent(new Event(FAVOURITE_EVENT))
+}
+
+/** slice 14: every change goes to the device and to the account (best effort) */
+function save(keys: readonly string[]) {
+  saveLocal(keys)
+  void saveAccountFavourites(keys)
 }
 
 function Icon({ fav, box }: { fav: Favourite; box: 'tile' | 'row' }) {
@@ -152,6 +159,7 @@ export function ShortcutBar({ freeKeys }: { freeKeys?: readonly string[] } = {})
   const [toast, setToast] = useState<string | null>(null)
   const before = useRef<string[]>([])
   const liftedRef = useRef<string | null>(null)
+  const touched = useRef(false) // slice 14: a change made here before the account answered keeps it
 
   useEffect(() => {
     let raw: string | null = null
@@ -160,7 +168,20 @@ export function ShortcutBar({ freeKeys }: { freeKeys?: readonly string[] } = {})
     } catch {
       raw = null
     }
-    setKeys(parseFavourites(raw))
+    const local = parseFavourites(raw)
+    setKeys(local)
+    // slice 14: then the account. It wins once it answers, unless the member already changed something here.
+    let alive = true
+    void loadAccountFavourites().then((server) => {
+      if (!alive || touched.current) return
+      const pick = pickFavourites(local, server)
+      if (pick.moveUp) void saveAccountFavourites(local)
+      if (!sameFavourites(pick.keys, local)) {
+        setKeys(pick.keys)
+        saveLocal(pick.keys)
+      }
+    })
+    return () => { alive = false }
   }, [])
 
   useEffect(() => {
@@ -182,6 +203,7 @@ export function ShortcutBar({ freeKeys }: { freeKeys?: readonly string[] } = {})
   })
 
   const lift = (key: string) => {
+    touched.current = true
     before.current = keys ?? []
     liftedRef.current = key
     setLifted(key)
@@ -199,6 +221,7 @@ export function ShortcutBar({ freeKeys }: { freeKeys?: readonly string[] } = {})
   }
 
   const done = (next: string[]) => {
+    touched.current = true
     const prev = keys ?? []
     setKeys(next)
     save(next)
