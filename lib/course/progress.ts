@@ -53,7 +53,7 @@ export async function rewardAmount(slug: CourseSlug): Promise<number | null> {
 
 /** Pay the completion reward. The engine's `once` limit makes a repeat harmless (capped), so a failed call is
  *  simply tried again the next time the finished course records an episode. */
-export async function payCourseReward(userId: string, slug: CourseSlug): Promise<{ awarded: boolean } | null> {
+export async function payCourseReward(userId: string, slug: CourseSlug): Promise<{ awarded: boolean; capped: boolean } | null> {
   try {
     const res = await baziFetch(`${base()}/api/qi/earn`, {
       method: 'POST',
@@ -61,9 +61,14 @@ export async function payCourseReward(userId: string, slug: CourseSlug): Promise
       body: JSON.stringify({ anonId: userId, code: rewardCode(slug), ref: slug }),
     })
     if (!res.ok) return null
-    const body = (await res.json().catch(() => null)) as { awarded?: unknown } | null
-    return { awarded: body?.awarded === true }
+    const body = (await res.json().catch(() => null)) as { awarded?: unknown; capped?: unknown } | null
+    return { awarded: body?.awarded === true, capped: body?.capped === true }
   } catch {
     return null
   }
+}
+
+/** Paid means the engine says so now: awarded on this call, or capped because it was paid before (limit once). */
+export function rewardPaid(r: { awarded: boolean; capped: boolean } | null): boolean {
+  return !!r && (r.awarded || r.capped)
 }
