@@ -55,6 +55,8 @@ const LOCAL_DEFAULTS: LocalPrefs = {
 type Item =
   | { title: string; sub?: string; src: 'server'; key: keyof Prefs; testId: string }
   | { title: string; sub?: string; src: 'local'; key: keyof Omit<LocalPrefs, 'master'>; testId: string }
+  // slice 17 — Figma noti-06 "ปฏิทินดวง": saved per member (calendar_push, /api/v2/calendar-push-prefs)
+  | { title: string; sub?: string; src: 'calendar'; key: 'goodDay' | 'cautionDay'; testId: string }
 type Group = { title: string; testId: string; items: Item[] }
 
 const GROUPS: Group[] = [
@@ -73,6 +75,14 @@ const GROUPS: Group[] = [
     items: [
       { title: 'เพื่อนสมัครสำเร็จ', sub: 'เมื่อเพื่อนที่คุณชวนเริ่มใช้งาน', src: 'local', key: 'friendJoined', testId: 'notif-friend' },
       { title: 'QI ใกล้หมด', sub: 'เตือนเมื่อเหลือน้อยกว่า 30 QI', src: 'local', key: 'qiLow', testId: 'notif-qilow' },
+    ],
+  },
+  {
+    title: 'ปฏิทินดวง',
+    testId: 'notif-group-calendar',
+    items: [
+      { title: 'วันดีของคุณ', sub: 'เตือนล่วงหน้า 1 วัน ตอน 20:00 น.', src: 'calendar', key: 'goodDay', testId: 'notif-goodday' },
+      { title: 'วันที่ควรระวัง', sub: 'เตือนเช้าวันนั้น ตอน 07:00 น.', src: 'calendar', key: 'cautionDay', testId: 'notif-cautionday' },
     ],
   },
   {
@@ -122,6 +132,30 @@ export function NotificationsScreen() {
   // ประชุม 24 พ.ย. ข้อ 6: เวลาส่ง + สิทธิ์ของ "ดวงประจำวัน" (Plus/Pro ทุกวัน · ฟรี 7 วันจากวันสมัคร) — null = ยังไม่โหลด/โหลดไม่ได้
   const [fortune, setFortune] = useState<{ hour: number; minute: number; access: DailyReminderAccess } | null>(null)
   const [savingTime, setSavingTime] = useState(false)
+  // slice 17: the two calendar switches; null until read (rows show off and cannot be toggled until then)
+  const [cal, setCal] = useState<{ goodDay: boolean; cautionDay: boolean } | null>(null)
+  useEffect(() => {
+    let alive = true
+    void fetch('/api/v2/calendar-push-prefs').then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (alive && j && typeof j.goodDay === 'boolean' && typeof j.cautionDay === 'boolean') setCal({ goodDay: j.goodDay, cautionDay: j.cautionDay })
+    }).catch(() => undefined)
+    return () => { alive = false }
+  }, [])
+  const toggleCalendar = async (key: 'goodDay' | 'cautionDay') => {
+    if (!cal) return
+    setSavingKey(key)
+    try {
+      const res = await fetch('/api/v2/calendar-push-prefs', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [key]: !cal[key] }),
+      })
+      const j = res.ok ? await res.json().catch(() => null) : null
+      if (j && typeof j.goodDay === 'boolean' && typeof j.cautionDay === 'boolean') setCal({ goodDay: j.goodDay, cautionDay: j.cautionDay })
+    } finally {
+      setSavingKey(null)
+    }
+  }
 
   const master = local.master
 
@@ -227,10 +261,11 @@ export function NotificationsScreen() {
   }
 
   const isOn = (it: Item): boolean =>
-    Boolean(master && (it.src === 'server' ? prefs?.[it.key] : local[it.key]))
+    Boolean(master && (it.src === 'server' ? prefs?.[it.key] : it.src === 'calendar' ? cal?.[it.key] : local[it.key]))
 
   const onToggle = (it: Item) => {
     if (it.src === 'server') void toggleServer(it.key)
+    else if (it.src === 'calendar') void toggleCalendar(it.key)
     else saveLocal({ ...local, [it.key]: !local[it.key] })
   }
 
