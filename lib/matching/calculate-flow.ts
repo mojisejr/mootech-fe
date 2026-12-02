@@ -142,7 +142,7 @@ export async function runCalculateMatching(params: {
   //    legacy tables here, FE has none, so say so rather than return a zero score.
   // slice 11 (FOMO set 4): a friend in the app is read from their OWN current profile, never the row's copy
   // — they may have corrected their birth since being picked, and the row's copy is never shown to anyone.
-  const memberBirth = friend.isMember && friend.memberId ? await memberFriendBirth(friend.memberId) : null
+  const memberBirth = friend.isMember && friend.memberId ? await memberFriendBirth(friend.memberId, params.userId) : null
   if (friend.isMember && friend.memberId && !memberBirth) {
     return { ok: false, kind: 'unusable-birth' }
   }

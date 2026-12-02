@@ -17,7 +17,7 @@ export const ELEMENT_STYLE: Record<ElementTh, { bg: string; ink: string }> = {
   น้ำ: { bg: '#E4F1F7', ink: '#1B7FA8' },
 }
 
-export type FriendMatchView = { percent: number | null; grade: string | null; elementTh: ElementTh | null }
+export type FriendMatchView = { percent: number | null; grade: string | null; elementTh: ElementTh | null; private?: boolean; iHid?: boolean }
 
 const isElement = (v: unknown): v is ElementTh => typeof v === 'string' && (ELEMENT_ORDER as readonly string[]).includes(v)
 
@@ -32,8 +32,10 @@ export function parseMatches(raw: unknown): Map<string, FriendMatchView> {
     const percent = typeof x.percent === 'number' && Number.isFinite(x.percent) ? Math.round(x.percent) : null
     const grade = typeof x.grade === 'string' && x.grade ? x.grade : null
     const elementTh = isElement(x.elementTh) ? x.elementTh : null
-    if (percent === null && elementTh === null) continue
-    out.set(x.friendId, { percent, grade, elementTh })
+    const priv = (x as { private?: unknown }).private === true
+    const iHid = (x as { iHid?: unknown }).iHid === true
+    if (percent === null && elementTh === null && !priv && !iHid) continue
+    out.set(x.friendId, { percent, grade, elementTh, ...(priv ? { private: true } : null), ...(iHid ? { iHid: true } : null) })
   }
   return out
 }
@@ -67,4 +69,29 @@ export function elementCounts(ids: readonly string[], matches: Map<string, Frien
 
 export function byElement<T extends { id: string }>(rows: readonly T[], matches: Map<string, FriendMatchView>, el: ElementTh | null): T[] {
   return el ? rows.filter((r) => matches.get(r.id)?.elementTh === el) : [...rows]
+}
+
+const TH_MONTH_ABBR = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']
+/** slice 19 — an in-app friend's birth as day and month only ('26 ส.ค.'), never the year or time. PURE */
+export function birthDayMonth(dob: unknown): string {
+  const s = dob instanceof Date ? dob.toISOString().slice(0, 10) : typeof dob === 'string' ? dob.slice(0, 10) : ''
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
+  if (!m) return ''
+  const mo = Number(m[2]) - 1
+  const d = Number(m[3])
+  return mo >= 0 && mo < 12 && d >= 1 && d <= 31 ? `${d} ${TH_MONTH_ABBR[mo]}` : ''
+}
+
+/** slice 19 — ส่วนตัว: the friend hid their reading from me (from the list row or the match route). PURE */
+export function isPrivate(f: { id: string; private?: boolean }, matches: Map<string, FriendMatchView>): boolean {
+  return f.private === true || matches.get(f.id)?.private === true
+}
+
+export type FriendSort = 'recent' | 'match' | 'name'
+/** slice 19 — Figma's "ล่าสุด ⌄": newest added first (the list arrives oldest first), best match, or name. PURE */
+export function sortFriends<T extends { id: string; name?: string | null }>(rows: readonly T[], matches: Map<string, FriendMatchView>, sort: FriendSort): T[] {
+  if (sort === 'recent') return [...rows].reverse()
+  if (sort === 'name') return [...rows].sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'th'))
+  const p = (r: T) => matches.get(r.id)?.percent ?? -1
+  return [...rows].sort((a, b) => p(b) - p(a))
 }

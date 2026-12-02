@@ -81,7 +81,7 @@ describe('every route that answers with a reading applies it', () => {
 
   it('colleague: a member friend is read from their own profile, and both routes mark them in-app', () => {
     const flow = src('lib/matching/work-compare-flow.ts')
-    expect(flow).toContain('await memberFriendBirth(f.memberId)')
+    expect(flow).toContain('await memberFriendBirth(f.memberId, params.userId)') // slice 19: the viewer is checked for hide/block
     expect(flow).toContain('inApp: f?.isMember === true')
     expect(src('pages/api/v2/matching/work/[id].ts')).toContain('inApp: p.isMember === true,')
   })

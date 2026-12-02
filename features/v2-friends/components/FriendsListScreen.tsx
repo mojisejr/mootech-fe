@@ -24,7 +24,7 @@ import type { MissionBoard, Referral } from "@/features/v2-qi/qi-model"
 import { ElementGoalCard } from "./ElementGoalCard"
 import { Portal } from "./Portal"
 import { filterFriends, friendBirthText, friendInitial, friendName, parseFriendRows, type FriendRow } from "../friends-model"
-import { ELEMENT_STYLE, byElement, elementCounts, matchPill, parseMatches, type ElementTh, type FriendMatchView } from "../friend-match"
+import { ELEMENT_STYLE, byElement, elementCounts, isPrivate, matchPill, parseMatches, sortFriends, type ElementTh, type FriendMatchView, type FriendSort } from "../friend-match"
 
 export const FRIENDS_REFERRAL_HREF = "/v2/qi/referral"
 /** ทางเข้าเพิ่มเพื่อนของรอบแรก: หน้าดูดวงเพื่อนร่วมงาน (ชีตเพิ่มเพื่อนอยู่ที่นั่น) */
@@ -68,6 +68,10 @@ export function FriendsListScreen() {
   // slice 16: each friend row's newest love reading (match % and element) and the element chip in use
   const [matches, setMatches] = useState<Map<string, FriendMatchView>>(new Map())
   const [element, setElement] = useState<ElementTh | null>(null)
+  // slice 19 — Figma "ล่าสุด ⌄" sort, and the manage sheet's hide / block / report
+  const [sort, setSort] = useState<FriendSort>('recent')
+  const [pending, setPending] = useState<'block' | 'report' | null>(null)
+  const [acting, setActing] = useState(false)
 
   // Idempotent effect (alive guard, no latch): รายชื่อวาดทันทีที่มา ไม่รอกระเป๋า/เป้า (engine ช้ากว่า) —
   // เป้ากับจำนวนชวนมาเป็นของประดับ โหลดพลาดก็แค่ไม่โชว์ ไม่ทำให้รายชื่อหาย
@@ -142,14 +146,36 @@ export function FriendsListScreen() {
     setToast("ลบเพื่อนแล้ว")
   }
 
-  const shown = rows ? byElement(filterFriends(rows, query), matches, element) : []
+  // slice 19 — POST /api/v2/friends/manage for a friend in the app
+  const act = async (action: 'hide' | 'unhide' | 'block' | 'report') => {
+    if (!manage || acting) return
+    const target = manage
+    setActing(true)
+    let ok = false
+    try {
+      const res = await fetch("/api/v2/friends/manage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ friendId: target.id, action }) })
+      ok = res.ok
+    } catch {
+      ok = false
+    }
+    setActing(false)
+    setPending(null)
+    if (!ok) { setToast("ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง"); return }
+    if (action === 'block') setRows((prev) => (prev ? prev.filter((f) => f.id !== target.id) : prev))
+    if (action === 'hide' || action === 'unhide') setRows((prev) => (prev ? prev.map((f) => (f.id === target.id ? { ...f, i_hid: action === 'hide' } : f)) : prev))
+    closeManage()
+    setToast(action === 'hide' ? `ซ่อนดวงของคุณจาก${friendName(target)}แล้ว` : action === 'unhide' ? `${friendName(target)}เห็นดวงของคุณแล้ว` : action === 'block' ? `บล็อก${friendName(target)}แล้ว` : 'ส่งรายงานแล้ว ขอบคุณที่แจ้งทีมงาน')
+  }
+
+  const shown = rows ? sortFriends(byElement(filterFriends(rows, query), matches, element), matches, sort) : []
   const chips = rows ? elementCounts(rows.map((r) => r.id), matches) : []
   const searching = query.trim().length > 0
 
   return (
     <SkyScreen menubar={<Menubar />}>
       <Head><title>เพื่อนของฉัน · MuMate</title></Head>
-      <SkyHeader title="เพื่อนของฉัน" testId="friends" />
+      <SkyHeader title="เพื่อนของฉัน" testId="friends"
+        right={<Link href="/v2/privacy/consent" data-testid="friends-privacy-link" className="text-[12px] text-[#5A6673]">ความเป็นส่วนตัว</Link>} />
 
       {/* เป้า 5 ธาตุ (เพื่อนที่ชวนมา) + ทางไปชวนเพื่อน — โชว์เมื่อรู้เป้าเท่านั้น ไม่วาดการ์ดว่าง ๆ แล้วให้เดา */}
       {collectedKeys && (
@@ -208,9 +234,20 @@ export function FriendsListScreen() {
       )}
 
       <div className="mt-4 flex items-center justify-between">
-        <h2 className="text-[16px] font-bold text-v3-navy">{searching ? "ผลการค้นหา" : "รายชื่อเพื่อน"}</h2>
-        {rows && !searching && (
-          <span data-testid="friends-count" className="text-[12px] font-semibold text-v3-text-body">{rows.length.toLocaleString("th-TH")} คน</span>
+        {/* slice 19 — Figma "เพื่อนของคุณ N คน" (16 bold #1455A4) and "ล่าสุด ⌄" (12 #5A6673) */}
+        <h2 className="text-[16px] font-bold text-[#1455A4]" data-testid="friends-heading">
+          {searching ? "ผลการค้นหา" : rows ? <>เพื่อนของคุณ <span data-testid="friends-count">{rows.length.toLocaleString("th-TH")} คน</span></> : "เพื่อนของคุณ"}
+        </h2>
+        {rows && rows.length > 1 && (
+          <label className="relative flex items-center text-[12px] text-[#5A6673]">
+            <select value={sort} onChange={(e) => setSort(e.target.value as FriendSort)} data-testid="friends-sort" aria-label="เรียงรายชื่อ"
+              className="appearance-none bg-transparent pr-4 text-[12px] text-[#5A6673] outline-none">
+              <option value="recent">ล่าสุด</option>
+              <option value="match">เข้ากันมากสุด</option>
+              <option value="name">ชื่อ</option>
+            </select>
+            <span aria-hidden className="pointer-events-none absolute right-0">⌄</span>
+          </label>
         )}
       </div>
 
@@ -269,7 +306,7 @@ export function FriendsListScreen() {
                     <span className="block truncate text-[15px] font-bold leading-5 text-v3-navy">{friendName(f)}</span>
                     <span className="flex min-w-0 items-center gap-1.5">
                       {/* slice 16 — element pill (px8 py3 · 11 bold · the element's colours) from the recorded reading */}
-                      {matches.get(f.id)?.elementTh ? (
+                      {!isPrivate(f, matches) && matches.get(f.id)?.elementTh ? (
                         <span data-testid={`friends-element-${f.id}`} className="flex-none rounded-full px-2 py-[3px] text-[11px] font-bold leading-none"
                           style={{ backgroundColor: ELEMENT_STYLE[matches.get(f.id)!.elementTh!].bg, color: ELEMENT_STYLE[matches.get(f.id)!.elementTh!].ink }}>
                           ธาตุ{matches.get(f.id)!.elementTh}
@@ -279,6 +316,10 @@ export function FriendsListScreen() {
                     </span>
                   </span>
                   {(() => {
+                    // slice 19 — a friend who hid their reading from me: Figma's ส่วนตัว (#F0F2F4, #8C97A3) in its place
+                    if (isPrivate(f, matches)) return (
+                      <span data-testid={`friends-private-${f.id}`} className="flex-none rounded-full bg-[#F0F2F4] px-2.5 py-[5px] text-[11px] font-bold leading-none text-[#8C97A3]">ส่วนตัว</span>
+                    )
                     // slice 16 — "เข้ากัน NN%" · 11 bold · px10 py5 · the grade colour on 14% of itself
                     const pill = matchPill(matches.get(f.id))
                     return pill ? (
@@ -300,6 +341,20 @@ export function FriendsListScreen() {
         </ul>
       )}
 
+      {/* slice 19 — Figma footnote and invite card (#EAF3FF r18 p16 · 14 bold #1455A4 · 12 #5A6673 · button #1455A4/#E1FF00) */}
+      {rows && rows.some((f) => isPrivate(f, matches)) && (
+        <p className="mt-2 text-center text-[11px] text-[#8C97A3]" data-testid="friends-private-note">เพื่อนที่ตั้งค่าเป็นส่วนตัว จะไม่แสดงธาตุและดวงให้คุณเห็น</p>
+      )}
+      {collectedKeys && collectedKeys.size < 5 && (
+        <div className="mt-4 flex items-center gap-3 rounded-[18px] bg-[#EAF3FF] p-4" data-testid="friends-invite-card">
+          <div className="min-w-0 flex-1">
+            <p className="text-[14px] font-bold text-[#1455A4]">ชวนเพื่อนเพิ่มอีก {5 - collectedKeys.size} ธาตุ</p>
+            <p className="text-[12px] text-[#5A6673]">ครบ 5 ธาตุรับ 1,000 QI</p>
+          </div>
+          <Link href={FRIENDS_REFERRAL_HREF} data-testid="friends-invite-card-go" className="flex-none rounded-full bg-[#1455A4] px-4 py-2.5 text-[13px] font-bold text-[#E1FF00]">ชวนเพื่อน</Link>
+        </div>
+      )}
+
       {/* ชีตจัดการ — รอบแรกมี "ลบเพื่อน" อย่างเดียว (ซ่อน/บล็อก/รายงาน รอบสอง) · portal ไป body (ดู Portal) */}
       {manage && (
         <Portal>
@@ -312,11 +367,45 @@ export function FriendsListScreen() {
             </div>
           </div>
 
-          {!confirming ? (
-            <button type="button" onClick={() => setConfirming(true)} data-testid="friends-manage-delete"
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-v3-border-dropdown bg-white text-[15px] font-bold text-v3-error">
-              ลบเพื่อน
-            </button>
+          {!confirming && pending ? (
+            /* slice 19 — block / report need a second tap */
+            <div className="flex flex-col gap-3" data-testid={`friends-manage-confirm-${pending}`}>
+              <p className="text-center text-[15px] font-bold leading-5 text-v3-navy">{pending === 'block' ? `บล็อก${friendName(manage)}?` : 'รายงานพฤติกรรม?'}</p>
+              <p className="text-center text-[13px] leading-5 text-v3-text-body">{pending === 'block' ? 'เขาจะหาคุณไม่เจอ และดูดวงคู่กับคุณไม่ได้อีก' : 'ส่งให้ทีมงานมูเมทตรวจสอบ โดยไม่บอกอีกฝ่าย'}</p>
+              <div className="flex gap-3">
+                <button type="button" onClick={() => setPending(null)} disabled={acting} className="flex-1 rounded-full border border-v3-border-dropdown py-3 text-[15px] font-bold text-v3-navy disabled:opacity-50">ยกเลิก</button>
+                <button type="button" onClick={() => void act(pending)} disabled={acting} data-testid={`friends-manage-do-${pending}`}
+                  className="flex-1 rounded-full bg-v3-error py-3 text-[15px] font-bold text-white disabled:opacity-60">{pending === 'block' ? 'บล็อก' : 'รายงาน'}</button>
+              </div>
+            </div>
+          ) : !confirming ? (
+            /* Figma friends-03-manage-sheet (55726:2269): rows on #F9F4F0 r16, title 15 #22303F (red for block/report), sub 12 #8C97A3 */
+            <div className="overflow-hidden rounded-[16px] bg-[#F9F4F0]" data-testid="friends-manage-rows">
+              {manage.is_member && (
+                <button type="button" onClick={() => void act(manage.i_hid ? 'unhide' : 'hide')} disabled={acting} data-testid="friends-manage-hide"
+                  className="block w-full px-4 py-3.5 text-left">
+                  <span className="block text-[15px] font-medium text-[#22303F]">{manage.i_hid ? 'เลิกซ่อนดวงของฉัน' : 'ซ่อนดวงของฉันจากเพื่อนคนนี้'}</span>
+                  <span className="block text-[12px] text-[#8C97A3]">{manage.i_hid ? 'เขาจะเห็นธาตุและดวงของคุณอีกครั้ง' : 'ยังเป็นเพื่อนกันอยู่ แต่เขาจะไม่เห็นธาตุและดวงของคุณ'}</span>
+                </button>
+              )}
+              <button type="button" onClick={() => setConfirming(true)} data-testid="friends-manage-delete"
+                className={`block w-full px-4 py-3.5 text-left ${manage.is_member ? 'border-t border-[#E6E1DD]' : ''}`}>
+                <span className="block text-[15px] font-medium text-[#22303F]">ลบออกจากรายชื่อเพื่อน</span>
+                <span className="block text-[12px] text-[#8C97A3]">หายไปจากรายชื่อเพื่อนของคุณ</span>
+              </button>
+              {manage.is_member && (
+                <>
+                  <button type="button" onClick={() => setPending('block')} data-testid="friends-manage-block" className="block w-full border-t border-[#E6E1DD] px-4 py-3.5 text-left">
+                    <span className="block text-[15px] font-medium text-v3-error">บล็อก{friendName(manage)}</span>
+                    <span className="block text-[12px] text-[#8C97A3]">เขาจะหาคุณไม่เจอ และดูดวงคู่กับคุณไม่ได้อีก</span>
+                  </button>
+                  <button type="button" onClick={() => setPending('report')} data-testid="friends-manage-report" className="block w-full border-t border-[#E6E1DD] px-4 py-3.5 text-left">
+                    <span className="block text-[15px] font-medium text-v3-error">รายงานพฤติกรรม</span>
+                    <span className="block text-[12px] text-[#8C97A3]">ส่งให้ทีมงานมูเมทตรวจสอบ โดยไม่บอกอีกฝ่าย</span>
+                  </button>
+                </>
+              )}
+            </div>
           ) : (
             <div className="flex flex-col gap-3" data-testid="friends-manage-confirm">
               <p className="text-center text-[15px] font-bold leading-5 text-v3-navy">ลบเพื่อนคนนี้?</p>

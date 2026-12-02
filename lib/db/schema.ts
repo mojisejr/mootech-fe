@@ -1270,6 +1270,25 @@ export const notificationRead = pgTable("notification_read", {
 	readAt: timestamp("read_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
+// 0046 — the friends manage sheet (slice 19): hide my reading from one friend, block, report.
+export const friendPrivacy = pgTable("friend_privacy", {
+	userId: varchar("user_id", { length: 36 }).notNull(),
+	memberId: varchar("member_id", { length: 36 }).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [primaryKey({ columns: [table.userId, table.memberId] })]);
+export const friendBlock = pgTable("friend_block", {
+	userId: varchar("user_id", { length: 36 }).notNull(),
+	memberId: varchar("member_id", { length: 36 }).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [primaryKey({ columns: [table.userId, table.memberId] })]);
+export const friendReport = pgTable("friend_report", {
+	id: uuid("id").defaultRandom().primaryKey().notNull(),
+	reporterId: varchar("reporter_id", { length: 36 }).notNull(),
+	reportedMemberId: varchar("reported_member_id", { length: 36 }).notNull(),
+	reason: text("reason").default('').notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [index("idx_friend_report_time").on(table.createdAt.desc())]);
+
 // book_order (#3 ซินแสนุ้ย 2026-09-15) — ออเดอร์หนังสือ "Your Life Code" (ฟอร์มในแอป + จ่าย PromptPay).
 // ฟิลด์ตามฟอร์มจริง forms.gle/Lf5f7HUdoj3TvKVk9. รูปแบบ PDF/PHYSICAL (เล่มโชว์ที่อยู่จัดส่ง). status:
 // NEW=สร้างตอนกรอก, PAID=ผูก charge หลังจ่ายสำเร็จ (v2_payment tier_code='BOOK'). ดู migration 0029.

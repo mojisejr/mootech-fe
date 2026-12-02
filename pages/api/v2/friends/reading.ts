@@ -16,6 +16,7 @@ import { and, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { memberWithFriend, user } from '@/lib/db/schema'
 import { baziFetch } from '@/lib/bazi/fetch'
+import { mayReadMember } from '@/lib/v2/friend-privacy'
 import { mergeEngineBirth } from '@/lib/bazi-bridge/engine-birth'
 import { toBaziInput, userRowToFeCalcInput, type FeCalcInput, type UserBirthRow } from '@/lib/bazi-bridge/input'
 import { resolveRouteMember } from '@/lib/v2/resolve-user'
@@ -32,7 +33,7 @@ type FriendView = { id: string; name: string; pictureUrl: string | null; fe: FeC
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 
-async function loadFriend(userId: string, id: string): Promise<FriendView | null> {
+async function loadFriend(userId: string, id: string): Promise<FriendView | 'private' | null> {
   const [row] = await db
     .select()
     .from(memberWithFriend)
@@ -44,6 +45,8 @@ async function loadFriend(userId: string, id: string): Promise<FriendView | null
   // เพื่อนที่เป็นสมาชิก (member_id ชี้บัญชี user) → วันเกิดจริงอยู่ที่ตาราง user (GET /api/member-with-friend ก็อ่านทางนี้)
   // และใช้ของโปรไฟล์ engine ทับเหมือนหน้าดวงของเจ้าตัว (mergeEngineBirth) — ชะตาตรงกับที่เพื่อนเห็นของตัวเอง
   if (row.memberId !== '') {
+    // slice 19: a friend who hid their reading from this member, or a block either way → ส่วนตัว, nothing read
+    if (!(await mayReadMember(userId, row.memberId))) return 'private'
     const [u] = await db
       .select({ name: user.name, dob: user.dob, time: user.time, gender: user.gender, placeName: user.placeName, isRememberTime: user.isRememberTime, pictureUrl: user.pictureUrl })
       .from(user)
@@ -104,6 +107,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (req.method === 'GET') {
     try {
       const friend = await loadFriend(memberId, id)
+      if (friend === 'private') {
+        res.status(403).json({ error: 'private', reason: 'private' })
+        return
+      }
       if (!friend) {
         res.status(404).json({ error: 'friend not found' })
         return
@@ -141,6 +148,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   try {
     const friend = await loadFriend(memberId, id)
+    if (friend === 'private') {
+      res.status(403).json({ error: 'private', reason: 'private' })
+      return
+    }
     if (!friend) {
       res.status(404).json({ error: 'friend not found' })
       return

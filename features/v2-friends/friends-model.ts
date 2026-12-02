@@ -20,6 +20,12 @@ export type FriendRow = {
   is_member?: boolean
   /** เกินเพดานฟรี — server ติดธงไว้ รายชื่อยังโชว์ แต่ตัวเลือกดูดวงคู่จะไม่ให้เลือก */
   is_disable?: boolean
+  /** slice 19 — an in-app friend who hid their reading from me (ส่วนตัว) */
+  private?: boolean
+  /** slice 19 — I hid my reading from this in-app friend */
+  i_hid?: boolean
+  /** slice 19 — an in-app friend's birth as day and month only ('26 ส.ค.'), '' when hidden */
+  birth_dm?: string
 }
 
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null)
@@ -44,6 +50,9 @@ export function parseFriendRows(json: unknown): FriendRow[] | null {
       is_remember_time: typeof r.is_remember_time === 'boolean' ? r.is_remember_time : null,
       is_member: r.is_member === true,
       is_disable: r.is_disable === true,
+      private: r.private === true,
+      i_hid: r.i_hid === true,
+      birth_dm: str(r.birth_dm) ?? '',
     })
   }
   return out
@@ -61,6 +70,8 @@ export function friendInitial(f: FriendRow): string {
 
 /** '14 ก.ค. 2538' · ไม่ทราบเวลาเกิด → ต่อท้ายบรรทัดเดียว · วันเกิด parse ไม่ได้/ไม่มี → '' (ไม่เดา) */
 export function friendBirthText(f: FriendRow): string {
+  // slice 19: an in-app friend shows the day and month only (owner 2026-12-02), nothing when they hid it
+  if (f.is_member) return f.birth_dm ? `เกิด ${f.birth_dm}` : ''
   const date = f.dob ? formatThaiDateAbbr(f.dob.slice(0, 10)) : ''
   if (!date) return ''
   return f.is_remember_time === false ? `${date} · ไม่ทราบเวลาเกิด` : date

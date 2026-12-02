@@ -206,7 +206,7 @@ export async function runWorkCompare(params: {
   const mapped = await Promise.all(
     ordered.map(async (f) => {
       if (!f.isMember) return toRawInput({ gender: f.gender, dob: f.dob, time: f.time })
-      const b = f.memberId ? await memberFriendBirth(f.memberId) : null
+      const b = f.memberId ? await memberFriendBirth(f.memberId, params.userId) : null
       return b ? toRawInput({ gender: b.gender, dob: b.dob, time: b.time }) : null
     }),
   )

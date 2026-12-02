@@ -30,7 +30,7 @@ const row = (over: Partial<FriendRow> & { id: string }): Record<string, unknown>
 
 const LIST = [
   row({ id: 'f1', name: 'สมศรี', surname: 'ใจดี', dob: '1995-06-15', time: '09:30', is_remember_time: true }),
-  row({ id: 'f2', name: 'มานพ', surname: '', dob: '1988-02-29', time: '', is_remember_time: false, is_member: true }),
+  row({ id: 'f2', name: 'มานพ', surname: '', dob: '', time: '', is_remember_time: false, is_member: true, birth_dm: '29 ก.พ.' } as Partial<FriendRow> & { id: string }),
   row({ id: 'f3', name: 'วิไล', surname: '', dob: 'not-a-date', time: '' }),
 ]
 
@@ -72,7 +72,9 @@ describe('รายชื่อเพื่อน — แหล่งข้อ�
     expect(first.textContent).toContain('15 มิ.ย. 2538')
     expect(first.textContent).not.toContain('ไม่ทราบเวลาเกิด')
     const second = screen.getByTestId('friends-row-f2')
-    expect(second.textContent).toContain('29 ก.พ. 2531 · ไม่ทราบเวลาเกิด')
+    // slice 19: an in-app friend shows the birth day and month only (owner 2026-12-02)
+    expect(second.textContent).toContain('เกิด 29 ก.พ.')
+    expect(second.textContent).not.toContain('2531')
     expect(fetch).toHaveBeenCalledWith('/api/member-with-friend')
   })
 

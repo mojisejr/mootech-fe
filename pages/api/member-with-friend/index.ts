@@ -11,6 +11,8 @@ import { memberWithFriend, user } from '@/lib/db/schema'
 import { checkMemberWithFriendUsage, AI_CODE, FREE_FRIEND_LIMIT } from '@/lib/usage'
 import { resolveSessionUserId, memberCookieMismatch, resolveRouteMember, namesAnotherMember, IDENTITY_MISMATCH_BODY } from '@/lib/v2/resolve-user'
 import { createFriend, parseFriendFields, MEMBER_FRIEND_MARKER } from '@/lib/v2/friend-store'
+import { privacyOfMyRows } from '@/lib/v2/friend-privacy'
+import { birthDayMonth } from '@/features/v2-friends/friend-match'
 
 const FREE_LIMIT = FREE_FRIEND_LIMIT // free friend ceiling (#262: 1 → 20); single source in usage-core
 
@@ -89,9 +91,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const isRunAi = usage.code === AI_CODE.SUCCESS
 
     const lists: any[] = []
+    // slice 19: hide / block between friends in the app (lib/v2/friend-privacy)
+    const privacy = await privacyOfMyRows(userId).catch(() => new Map<string, { theyHid: boolean; iHid: boolean; blocked: boolean }>())
     for (let i = 0; i < rows.length; i++) {
       const raw = rows[i]
       const isDisable = isRunAi ? false : i > FREE_LIMIT
+      const pv = privacy.get(raw.id)
+      if (raw.memberId !== '' && pv?.blocked) continue // a block hides the friend both ways
       if (raw.memberId !== '') {
         const [friend] = await db
           .select()
@@ -115,6 +121,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             gender: friend.gender,
             place_name: friend.placeName,
             is_member: true,
+            // slice 19 (owner 2026-12-02): in-app friends see the birth day and month (never the year or time),
+            // unless the friend hid their reading from this member — then ส่วนตัว and nothing of it
+            private: pv?.theyHid === true,
+            i_hid: pv?.iHid === true,
+            birth_dm: pv?.theyHid ? '' : birthDayMonth(friend.dob),
             // not the friend's user_id (hardening slice 1): clients only test it against '' (v1 friend page)
             member_id: MEMBER_FRIEND_MARKER,
             is_disable: isDisable,

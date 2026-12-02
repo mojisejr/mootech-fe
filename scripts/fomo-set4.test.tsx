@@ -142,7 +142,7 @@ describe('what the code holds to', () => {
       expect(s).not.toContain('time: friend.time')
     }
     const flow = src('lib/matching/calculate-flow.ts')
-    expect(flow).toContain('await memberFriendBirth(friend.memberId)')
+    expect(flow).toContain('await memberFriendBirth(friend.memberId, params.userId)') // slice 19: the viewer is checked for hide/block
     expect(flow).toContain('yourDob: friendBirth.dob,')
   })
 

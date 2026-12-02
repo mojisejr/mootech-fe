@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from "react"
 
 import { Menubar } from "@/features/v2-shell/components/Menubar"
 import { KitButton, SectionCard, SheetShell, SkyHeader, SkyScreen } from "@/features/v2-profile/components/kit"
+import { matchPill, parseMatches, type FriendMatchView } from "../friend-match"
 import { InsufficientQiSheet } from "@/features/v2-qi/components/QiSpendSheets"
 import type { QiSpendLine } from "@/features/v2-qi/qi-model"
 import type { ChartPayload } from "@/lib/chart/engine-chart"
@@ -183,12 +184,12 @@ export function FriendFortuneScreen({ friendId }: { friendId: string }) {
       {quoteStatus !== null && !result && (
         <div className="v3-shadow-card mt-3 rounded-[24px] bg-white p-6 text-center" data-testid="friend-fortune-quote-error" data-status={quoteStatus}>
           <p className="text-[15px] font-bold text-v3-navy">
-            {quoteStatus === 404 ? "ไม่พบเพื่อนคนนี้ในรายชื่อของคุณ" : quoteStatus === 503 ? "ฟีเจอร์นี้ยังเปิดให้ใช้ไม่ได้ในตอนนี้" : "โหลดข้อมูลไม่สำเร็จ"}
+            {quoteStatus === 403 ? "เพื่อนคนนี้ตั้งค่าเป็นส่วนตัว" : quoteStatus === 404 ? "ไม่พบเพื่อนคนนี้ในรายชื่อของคุณ" : quoteStatus === 503 ? "ฟีเจอร์นี้ยังเปิดให้ใช้ไม่ได้ในตอนนี้" : "โหลดข้อมูลไม่สำเร็จ"}
           </p>
           <p className="mt-1 text-[12px] leading-[18px] text-v3-text-body">
-            {quoteStatus === 404 ? "เพื่อนอาจถูกลบไปแล้ว หรือไม่ใช่เพื่อนในรายชื่อของคุณ" : "ยังไม่มีการหักชี ลองใหม่ได้"}
+            {quoteStatus === 403 ? "เพื่อนที่ตั้งค่าเป็นส่วนตัว จะไม่แสดงธาตุและดวงให้คุณเห็น" : quoteStatus === 404 ? "เพื่อนอาจถูกลบไปแล้ว หรือไม่ใช่เพื่อนในรายชื่อของคุณ" : "ยังไม่มีการหักชี ลองใหม่ได้"}
           </p>
-          {quoteStatus === 404 ? (
+          {quoteStatus === 404 || quoteStatus === 403 ? (
             <Link href={FRIENDS_LIST_HREF} data-testid="friend-fortune-back-list"
               className="mt-4 grid h-11 place-items-center rounded-full bg-v3-sapphire text-sm font-bold text-v3-lime">กลับไปรายชื่อเพื่อน</Link>
           ) : (
@@ -292,6 +293,8 @@ export function FriendFortuneScreen({ friendId }: { friendId: string }) {
           )}
         </Portal>
       )}
+      {/* slice 19 — Figma friends-02-detail: the match card, the pair readings and the invite card */}
+      {quote && <FriendPairSection friendId={friendId} name={quote.friend.name} />}
     </SkyScreen>
   )
 }
@@ -399,3 +402,51 @@ function ResultHero({ result }: { result: FriendReadingResult }) {
 }
 
 export default FriendFortuneScreen
+
+// slice 19 — Figma friends-02-detail (55726:2066): "ความเข้ากันกับคุณ N%" from the newest love reading already run on
+// this friend (GET /api/v2/friends/match), then "ดูดวงคู่กับคุณ<name>" with the love and colleague readings (the
+// existing quota and prices — owner 2026-12-02, no new 10 QI price; the pair screen opens with the friend filled in),
+// then the invite card. A friend with no reading yet shows no percent, never a guessed one.
+function FriendPairSection({ friendId, name }: { friendId: string; name: string }) {
+  const [match, setMatch] = useState<FriendMatchView | null>(null)
+  useEffect(() => {
+    let alive = true
+    void fetch("/api/v2/friends/match").then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (alive) setMatch(parseMatches(j).get(friendId) ?? null)
+    }).catch(() => undefined)
+    return () => { alive = false }
+  }, [friendId])
+  const pill = matchPill(match)
+  const first = name.trim().split(/\s+/)[0] || name
+  const q = `?friend=${encodeURIComponent(friendId)}`
+  return (
+    <div className="mt-3 flex flex-col gap-3" data-testid="friend-pair-section">
+      {pill && (
+        <div className="v3-shadow-card rounded-[24px] bg-white p-4" data-testid="friend-pair-match">
+          <div className="flex items-center justify-between">
+            <p className="text-[15px] font-bold text-v3-navy">ความเข้ากันกับคุณ</p>
+            <span className="rounded-full px-2.5 py-[5px] text-[13px] font-bold" style={{ color: pill.ink, backgroundColor: `${pill.ink}24` }}>{match?.percent}%</span>
+          </div>
+        </div>
+      )}
+      <div className="v3-shadow-card rounded-[24px] bg-white p-4" data-testid="friend-pair-actions">
+        <p className="mb-2 text-[15px] font-bold text-v3-navy">ดูดวงคู่กับคุณ{first}</p>
+        <Link href={`/v2/service/compatibility/love${q}`} data-testid="friend-pair-love" className="flex items-center justify-between border-b border-[#EEF0F2] py-3">
+          <span><span className="block text-[14px] font-medium text-[#22303F]">ดวงคู่ความรัก</span><span className="block text-[12px] text-[#8C97A3]">ชอบกันได้ไหม ต้องระวังอะไร</span></span>
+          <span aria-hidden className="text-[16px] font-bold text-v3-text-note">›</span>
+        </Link>
+        <Link href={`/v2/service/compatibility/colleague${q}`} data-testid="friend-pair-work" className="flex items-center justify-between py-3">
+          <span><span className="block text-[14px] font-medium text-[#22303F]">ดวงคู่การงาน</span><span className="block text-[12px] text-[#8C97A3]">ร่วมงานกันแล้วรุ่งหรือชนกัน</span></span>
+          <span aria-hidden className="text-[16px] font-bold text-v3-text-note">›</span>
+        </Link>
+      </div>
+      <Link href="/v2/qi/referral" data-testid="friend-pair-invite" className="flex items-center gap-3 rounded-[18px] bg-[#EAF3FF] p-4">
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-bold text-[#1455A4]">ชวนเพื่อนมาดูดวง รับคนละ 50 QI</span>
+          <span className="block text-[12px] text-[#5A6673]">เพื่อนที่สมัครใหม่รับ 30 QI ใช้ดูดวงได้ทันที</span>
+        </span>
+        <span aria-hidden className="text-[16px] font-bold text-[#1455A4]">›</span>
+      </Link>
+    </div>
+  )
+}
