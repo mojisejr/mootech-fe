@@ -1244,6 +1244,32 @@ export const homeFavourite = pgTable("home_favourite", {
 	updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
+// 0045 — calendar pushes (slice 17) and the notification centre (slice 18). No calendar_push row = Figma's
+// defaults (good day on, caution off). member_notification = what the app sent; notification_read = อ่านทั้งหมด.
+export const calendarPush = pgTable("calendar_push", {
+	userId: varchar("user_id", { length: 36 }).primaryKey().notNull(),
+	goodDay: boolean("good_day").default(true).notNull(),
+	cautionDay: boolean("caution_day").default(false).notNull(),
+	goodSentDate: varchar("good_sent_date", { length: 10 }),
+	cautionSentDate: varchar("caution_sent_date", { length: 10 }),
+	updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+export const memberNotification = pgTable("member_notification", {
+	id: uuid("id").defaultRandom().primaryKey().notNull(),
+	userId: varchar("user_id", { length: 36 }).notNull(),
+	kind: varchar("kind", { length: 24 }).notNull(),
+	title: text("title").notNull(),
+	body: text("body").default('').notNull(),
+	url: text("url").default('').notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+	index("idx_member_notification_user_time").on(table.userId, table.createdAt.desc()),
+]);
+export const notificationRead = pgTable("notification_read", {
+	userId: varchar("user_id", { length: 36 }).primaryKey().notNull(),
+	readAt: timestamp("read_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 // book_order (#3 ซินแสนุ้ย 2026-09-15) — ออเดอร์หนังสือ "Your Life Code" (ฟอร์มในแอป + จ่าย PromptPay).
 // ฟิลด์ตามฟอร์มจริง forms.gle/Lf5f7HUdoj3TvKVk9. รูปแบบ PDF/PHYSICAL (เล่มโชว์ที่อยู่จัดส่ง). status:
 // NEW=สร้างตอนกรอก, PAID=ผูก charge หลังจ่ายสำเร็จ (v2_payment tier_code='BOOK'). ดู migration 0029.

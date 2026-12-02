@@ -164,7 +164,7 @@ function BackLink({ href }: { href: string }) {
 // THE right cluster, exported on its own — because it is the actual shared thing (see the note at the top).
 // home needs it INSIDE its first row while its name and element line keep the full column width, so it
 // composes this directly instead of the <AppHeader/> row; every other screen gets it via <AppHeader/>.
-export function HeaderTools({ membership, upgradeCta = true, tierLink = true, onAvatar, avatarName, avatarPictureUrl = null, bellHref = '/v2/calendar/notifications', bell = true }:
+export function HeaderTools({ membership, upgradeCta = true, tierLink = true, onAvatar, avatarName, avatarPictureUrl = null, bellHref = '/v2/notifications', bell = true }:
   Pick<AppHeaderProps, 'membership' | 'upgradeCta' | 'tierLink' | 'onAvatar' | 'avatarName' | 'avatarPictureUrl' | 'bellHref' | 'bell'>) {
   const badge = headerBadge(membership, { upgradeCta })
   return (
@@ -192,7 +192,7 @@ export function AppHeader({
   onAvatar,
   avatarName,
   avatarPictureUrl = null,
-  bellHref = '/v2/calendar/notifications',
+  bellHref = '/v2/notifications',
   bell = true,
   className = 'items-start px-4 pb-6 pt-4',
   testId = 'app-header',

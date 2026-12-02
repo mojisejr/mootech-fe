@@ -284,7 +284,7 @@ function HeaderToolsSkeleton() {
   return (
     <div data-testid="header-tools-skeleton" className="flex shrink-0 items-center gap-2">
       <Skeleton className="h-8 w-[84px] rounded-lg" />
-      <TopBarBell variant="solid" href="/v2/calendar/notifications" />
+      <TopBarBell variant="solid" href="/v2/notifications" />
       <Skeleton className="size-10 rounded-full" />
     </div>
   )

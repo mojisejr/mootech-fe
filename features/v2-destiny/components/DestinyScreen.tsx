@@ -1086,7 +1086,7 @@ export function DestinyScreen({ previewData }: { previewData?: DestinyData } = {
         </Link>
         <h1 className="flex-1 text-lg font-black leading-6 text-v3-navy">ดวงของฉัน</h1>
         {/* กระดิ่ง + รูปโปรไฟล์ (cluster เดียวกับ /v2 home) */}
-        <TopBarBell variant="solid" href="/v2/calendar/notifications" />
+        <TopBarBell variant="solid" href="/v2/notifications" />
         <TopBarAvatar variant="sapphire" href="/v2/account" pictureUrl={data?.avatarUrl ?? null} />
       </header>
 
