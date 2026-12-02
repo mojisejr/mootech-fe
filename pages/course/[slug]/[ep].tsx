@@ -8,6 +8,7 @@ import { SkyBackdrop, SkyHeader } from '@/features/v2-profile/components/kit'
 import { useCourse } from '@/features/course/useCourse'
 import { CoursePlayer } from '@/features/course/CoursePlayer'
 import { recordLearnedEp } from '@/features/course/useCourseProgress'
+import { isFinished } from '@/features/course/course-done'
 import { CARD } from '@/features/course/EpisodeList'
 import { COURSES, episodeCover, isCourseSlug } from '@/lib/course/content'
 
@@ -64,7 +65,7 @@ export default function CourseEpisodePage() {
                   </button>
                 ) : (
                   // กันกดออกไป YouTube (เอ็ม 2026-10-21 — เผื่อเอาลิงก์ไปส่งต่อ)
-                  <CoursePlayer videoId={ep.videoId} title={meta.title} autoplay={Boolean(cover)} onLearned={slug && s.status === 'ok' && s.loggedIn ? () => void recordLearnedEp(slug, meta.ep) : undefined} />
+                  <CoursePlayer videoId={ep.videoId} title={meta.title} autoplay={Boolean(cover)} onLearned={slug && s.status === 'ok' && s.loggedIn ? () => void recordLearnedEp(slug, meta.ep).then((p) => { if (isFinished(p)) void router.push(`/course/${slug}/done`) }) : undefined} />
                 )
               ) : ep && (ep.free || (s.status === 'ok' && s.access)) ? (
                 <div className={(cover ? 'absolute inset-x-0 bottom-0 bg-black/60 ' : 'absolute inset-0 ') + 'grid place-items-center p-6 text-center text-sm text-white/90'}>คลิปบทนี้กำลังจะมา เร็ว ๆ นี้</div>

@@ -111,7 +111,7 @@ describe('16 · what counts as learned', () => {
     const player = src('features/course/CoursePlayer.tsx')
     expect(player).toContain('p.total += playedStep(p.last, info.currentTime)')
     expect(player).toContain('if (!p.done && reachedLearned(p.total, p.duration)) { p.done = true; learnedCb.current?.() }')
-    expect(src('pages/course/[slug]/[ep].tsx')).toContain("onLearned={slug && s.status === 'ok' && s.loggedIn ? () => void recordLearnedEp(slug, meta.ep) : undefined}")
+    expect(src('pages/course/[slug]/[ep].tsx')).toContain("onLearned={slug && s.status === 'ok' && s.loggedIn ? () => void recordLearnedEp(slug, meta.ep)")
   })
 })
 
@@ -137,7 +137,8 @@ describe('16 · the progress route', () => {
     h.learned = Array.from({ length: 12 }, (_, i) => i + 1)
     const res = await call('POST', { slug: 'calendar' }, { ep: 13 })
     expect(res.statusCode).toBe(200)
-    expect((res.body as { awarded?: boolean }).awarded).toBe(true)
+    expect((res.body as { awarded?: boolean; paid?: boolean }).awarded).toBe(true)
+    expect((res.body as { paid?: boolean }).paid).toBe(true)
     const earn = h.fetches.find((f) => f.url.endsWith('/api/qi/earn'))!
     expect(earn.body).toEqual({ anonId: 'me', code: 'course_done_calendar', ref: 'calendar' })
     expect(rewardCode('life-matrix')).toBe('course_done_life_matrix')
@@ -185,6 +186,7 @@ describe('16 · the card', () => {
 
   it('reads the route\'s answer defensively', () => {
     expect(parseCourseProgress({ learned: [1, 'x', 2], total: 13, reward: 30 })).toEqual({ learned: [1, 2], total: 13, reward: 30, rewarded: false })
+    expect(parseCourseProgress({ learned: [1], total: 1, reward: 30, paid: true })?.paid).toBe(true)
     expect(parseCourseProgress({ total: 0 })).toBeNull()
     expect(parseCourseProgress(null)).toBeNull()
   })
