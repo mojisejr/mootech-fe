@@ -355,6 +355,7 @@ export default defineConfig({
       'scripts/fomo-set2.test.tsx', // FOMO ชุด 2 (ชิ้นที่ 9): ใบเซียมซีหายาก + วันทองในปฏิทิน (2026-12-01)
       'scripts/fomo-set3.test.tsx', // FOMO ชุด 3 (ชิ้นที่ 10): จำนวนคนเปิดดวงวันนี้ + แจ้งเตือนเช้าวันที่ควรเลี่ยง (2026-12-01)
       'scripts/fomo-set4b.test.tsx', // FOMO ชุด 4 ส่วนสอง (ชิ้นที่ 11): 13 ส่งผลให้เพื่อน + 03 เพื่อนที่เปิดดวงวันนี้ (2026-12-02)
+      'scripts/friends-list-match.test.tsx', // รายชื่อเพื่อน: กรองตามธาตุ + % เข้ากัน (ชิ้นที่ 16, 2026-12-02)
       'scripts/fomo-set5.test.tsx', // FOMO ชุด 5 (ชิ้นที่ 12): การ์ดความคืบหน้าคอร์ส + รางวัลเรียนจบ (2026-12-02)
       'scripts/home-favourites-account.test.ts', // ฟีเจอร์โปรดจำกับบัญชี (ชิ้นที่ 14, 2026-12-02)
       'scripts/course-done.test.tsx', // หน้าจบคอร์ส (ชิ้นที่ 15, 2026-12-02)

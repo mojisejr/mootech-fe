@@ -24,6 +24,7 @@ import type { MissionBoard, Referral } from "@/features/v2-qi/qi-model"
 import { ElementGoalCard } from "./ElementGoalCard"
 import { Portal } from "./Portal"
 import { filterFriends, friendBirthText, friendInitial, friendName, parseFriendRows, type FriendRow } from "../friends-model"
+import { ELEMENT_STYLE, byElement, elementCounts, matchPill, parseMatches, type ElementTh, type FriendMatchView } from "../friend-match"
 
 export const FRIENDS_REFERRAL_HREF = "/v2/qi/referral"
 /** ทางเข้าเพิ่มเพื่อนของรอบแรก: หน้าดูดวงเพื่อนร่วมงาน (ชีตเพิ่มเพื่อนอยู่ที่นั่น) */
@@ -64,6 +65,9 @@ export function FriendsListScreen() {
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
+  // slice 16: each friend row's newest love reading (match % and element) and the element chip in use
+  const [matches, setMatches] = useState<Map<string, FriendMatchView>>(new Map())
+  const [element, setElement] = useState<ElementTh | null>(null)
 
   // Idempotent effect (alive guard, no latch): รายชื่อวาดทันทีที่มา ไม่รอกระเป๋า/เป้า (engine ช้ากว่า) —
   // เป้ากับจำนวนชวนมาเป็นของประดับ โหลดพลาดก็แค่ไม่โชว์ ไม่ทำให้รายชื่อหาย
@@ -73,13 +77,15 @@ export function FriendsListScreen() {
     const listReq = fetch("/api/member-with-friend").then(read).then(parseFriendRows).catch(() => null)
     const boardReq = fetch("/api/missions").then(read).catch(() => null) as Promise<MissionBoard | null>
     const referralReq = fetch("/api/referral").then(read).catch(() => null) as Promise<Referral | null>
+    const matchReq = fetch("/api/v2/friends/match").then(read).then(parseMatches).catch(() => new Map<string, FriendMatchView>())
     void (async () => {
       const list = await listReq
       if (!alive) return
       if (list === null) setFailed(true)
       else setRows(list)
-      const [board, referral] = await Promise.all([boardReq, referralReq])
+      const [board, referral, matchMap] = await Promise.all([boardReq, referralReq, matchReq])
       if (!alive) return
+      setMatches(matchMap)
       const elements = board?.goals?.element.elements
       if (Array.isArray(elements)) setCollectedKeys(new Set(elements.filter((e) => e?.collected).map((e) => e.key)))
       const n = board?.goals?.referral.invited ?? referral?.invitedCount
@@ -136,7 +142,8 @@ export function FriendsListScreen() {
     setToast("ลบเพื่อนแล้ว")
   }
 
-  const shown = rows ? filterFriends(rows, query) : []
+  const shown = rows ? byElement(filterFriends(rows, query), matches, element) : []
+  const chips = rows ? elementCounts(rows.map((r) => r.id), matches) : []
   const searching = query.trim().length > 0
 
   return (
@@ -179,6 +186,24 @@ export function FriendsListScreen() {
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden><path d="M18 6 6 18M6 6l12 12" /></svg>
             </button>
           )}
+        </div>
+      )}
+
+      {/* slice 16 — Figma 55726:1555 element chips: pill · px12 py7 · 12px · selected #1455A4 bold white, others in the
+          element's colours, with counts. Only elements a reading recorded; drawn when at least one is known. */}
+      {rows && chips.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2" data-testid="friends-element-chips">
+          <button type="button" onClick={() => setElement(null)} data-testid="friends-chip-all"
+            className={`rounded-full px-3 py-[7px] text-[12px] ${element === null ? 'bg-[#1455A4] font-bold text-white' : 'bg-white font-medium text-v3-navy'}`}>
+            ทั้งหมด {rows.length.toLocaleString("th-TH")}
+          </button>
+          {chips.map(({ el, n }) => (
+            <button key={el} type="button" onClick={() => setElement(element === el ? null : el)} data-testid={`friends-chip-${el}`}
+              className={`rounded-full px-3 py-[7px] text-[12px] ${element === el ? 'bg-[#1455A4] font-bold text-white' : 'font-medium'}`}
+              style={element === el ? undefined : { backgroundColor: ELEMENT_STYLE[el].bg, color: ELEMENT_STYLE[el].ink }}>
+              {el} {n.toLocaleString("th-TH")}
+            </button>
+          ))}
         </div>
       )}
 
@@ -242,8 +267,25 @@ export function FriendsListScreen() {
                   <FriendAvatar f={f} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px] font-bold leading-5 text-v3-navy">{friendName(f)}</span>
-                    {birth && <span className="block truncate text-[12px] leading-[18px] text-v3-text-body">{birth}</span>}
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      {/* slice 16 — element pill (px8 py3 · 11 bold · the element's colours) from the recorded reading */}
+                      {matches.get(f.id)?.elementTh ? (
+                        <span data-testid={`friends-element-${f.id}`} className="flex-none rounded-full px-2 py-[3px] text-[11px] font-bold leading-none"
+                          style={{ backgroundColor: ELEMENT_STYLE[matches.get(f.id)!.elementTh!].bg, color: ELEMENT_STYLE[matches.get(f.id)!.elementTh!].ink }}>
+                          ธาตุ{matches.get(f.id)!.elementTh}
+                        </span>
+                      ) : null}
+                      {birth && <span className="truncate text-[12px] leading-[18px] text-v3-text-body">{birth}</span>}
+                    </span>
                   </span>
+                  {(() => {
+                    // slice 16 — "เข้ากัน NN%" · 11 bold · px10 py5 · the grade colour on 14% of itself
+                    const pill = matchPill(matches.get(f.id))
+                    return pill ? (
+                      <span data-testid={`friends-match-${f.id}`} className="flex-none rounded-full px-2.5 py-[5px] text-[11px] font-bold leading-none"
+                        style={{ color: pill.ink, backgroundColor: `${pill.ink}24` }}>{pill.text}</span>
+                    ) : null
+                  })()}
                   {f.is_disable && <span className="flex-none text-[12px] font-medium text-v3-text-muted">เลือกไม่ได้</span>}
                   <span aria-hidden className="flex-none text-[16px] font-bold leading-6 text-v3-text-note">›</span>
                 </Link>
