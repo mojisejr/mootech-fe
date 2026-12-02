@@ -1226,6 +1226,17 @@ export const dailyFortuneReminder = pgTable("daily_fortune_reminder", {
 	updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
+// 0043 — บทที่สมาชิกเรียนแล้ว (FOMO ข้อ 16, slice 12). 1 แถวต่อ (สมาชิก, คอร์ส, บท); เขียนครั้งเดียว.
+// รางวัลเรียนครบอยู่ที่ engine (earn line course_done_<slug>, limit once) — lib/course/progress.ts
+export const courseProgress = pgTable("course_progress", {
+	userId: varchar("user_id", { length: 36 }).notNull(),
+	course: varchar("course", { length: 32 }).notNull(),
+	ep: integer("ep").notNull(),
+	learnedAt: timestamp("learned_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+	primaryKey({ columns: [table.userId, table.course, table.ep] }),
+]);
+
 // book_order (#3 ซินแสนุ้ย 2026-09-15) — ออเดอร์หนังสือ "Your Life Code" (ฟอร์มในแอป + จ่าย PromptPay).
 // ฟิลด์ตามฟอร์มจริง forms.gle/Lf5f7HUdoj3TvKVk9. รูปแบบ PDF/PHYSICAL (เล่มโชว์ที่อยู่จัดส่ง). status:
 // NEW=สร้างตอนกรอก, PAID=ผูก charge หลังจ่ายสำเร็จ (v2_payment tier_code='BOOK'). ดู migration 0029.

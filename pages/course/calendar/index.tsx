@@ -10,6 +10,8 @@ import { SkyBackdrop, SkyHeader } from '@/features/v2-profile/components/kit'
 import { useCourse, type CourseState } from '@/features/course/useCourse'
 import { EpisodeList, CARD } from '@/features/course/EpisodeList'
 import { COURSES } from '@/lib/course/content'
+import { CourseProgressCard } from '@/features/course/CourseProgressCard'
+import { useCourseProgress } from '@/features/course/useCourseProgress'
 
 const COURSE = COURSES.calendar
 const BUY_HREF = '/course/offer'
@@ -54,6 +56,8 @@ function Cta({ s, label, testId, gold }: { s: CourseState; label: string; testId
 
 export default function CalendarCoursePage() {
   const s = useCourse('calendar')
+  // FOMO 16 (slice 12): this member's progress, read once the course itself has answered
+  const progress = useCourseProgress('calendar', s.status === 'ok' && s.loggedIn)
   const [faqOpen, setFaqOpen] = useState<number | null>(0)
 
   return (
@@ -66,6 +70,8 @@ export default function CalendarCoursePage() {
       <SkyHeader title="Win the Day" backHref="/v2" testId="course" />
 
       <main className="relative z-10 mx-auto flex w-full max-w-md flex-col gap-6 px-4 pb-16 pt-3">
+        {/* FOMO 16 — Figma 55755:10889 puts the progress card first, under the nav bar */}
+        <CourseProgressCard slug={COURSE.slug} progress={progress} />
         {/* Section 1 — Hero */}
         <section className="flex flex-col gap-4" data-testid="sale-hero">
           {/* ส่วนหัว = การ์ดรูปเดิม (แบนเนอร์หน้าแรก) แต่ตัดข้อความที่ฝังในรูป "คอร์สปฏิทิน" ออก (แถว 0-963 ของรูป 1000x1300

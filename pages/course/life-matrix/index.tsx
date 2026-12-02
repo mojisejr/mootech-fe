@@ -5,12 +5,15 @@ import Link from 'next/link'
 import { SkyBackdrop, SkyHeader } from '@/features/v2-profile/components/kit'
 import { useCourse } from '@/features/course/useCourse'
 import { EpisodeList, CARD } from '@/features/course/EpisodeList'
+import { CourseProgressCard } from '@/features/course/CourseProgressCard'
+import { useCourseProgress } from '@/features/course/useCourseProgress'
 import { COURSES } from '@/lib/course/content'
 
 const COURSE = COURSES['life-matrix']
 
 export default function LifeMatrixPage() {
   const s = useCourse('life-matrix')
+  const progress = useCourseProgress('life-matrix', s.status === 'ok' && s.loggedIn) // FOMO 16 (slice 12)
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden bg-white font-ibm">
       <Head>
@@ -19,6 +22,7 @@ export default function LifeMatrixPage() {
       <SkyBackdrop />
       <SkyHeader title="Bazi Life Matrix" backHref="/course/calendar" testId="matrix" />
       <main className="relative z-10 mx-auto flex w-full max-w-md flex-col gap-5 px-4 pb-16 pt-3">
+        <CourseProgressCard slug={COURSE.slug} progress={progress} />
         <section className={CARD}>
           <p className="text-xs font-bold text-v3-cyan">คอร์สออนไลน์ · 15 บทเรียน</p>
           <h1 className="mt-1 text-2xl font-black leading-8 text-v3-navy">{COURSE.name}</h1>
