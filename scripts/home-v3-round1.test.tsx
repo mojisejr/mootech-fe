@@ -381,14 +381,21 @@ describe('H3 ป๊อปอัปโปรบนหน้าแรก', () => {
     expect(tracks).toContainEqual(['promo_offer_click', { offer: 'V2_PRO_MONTHLY', action: 'later' }])
   })
 
-  it('หมดเวลาแล้ว (cache เก่า) → ปุ่มซื้อใช้ไม่ได้ ไปร้านแทน', async () => {
+  it('หมดเวลาแล้ว (cache เก่า) → การ์ดหมดเวลาตาม Figma 55755:3908 (slice 14): ปุ่มเทากดไม่ได้ ไม่มีนาฬิกา ไม่มี "ไว้ก่อน"', async () => {
     offer = { ...OFFER, endsAt: new Date(AFTER_NOTICE.getTime() - 1000).toISOString() }
     render(<PromoPopup />)
     await settle()
-    expect(screen.getByTestId('promo-offer-countdown').textContent).toBe('โปรนี้หมดเวลาแล้ว')
+    expect(screen.getByTestId('promo-offer-card').getAttribute('data-state')).toBe('expired')
+    expect(screen.getByTestId('promo-offer-ribbon').textContent).toBe('หมดเวลา')
+    expect(screen.getByTestId('promo-offer-title').textContent).toBe('ข้อเสนอหมดเวลา')
+    expect(screen.getByTestId('promo-offer-price').textContent).toBe(`฿${OFFER.listBaht.toLocaleString('th-TH')}`)
+    expect(screen.queryByTestId('promo-offer-countdown')).toBeNull()
     expect(screen.queryByTestId('promo-offer-buy')).toBeNull()
-    fireEvent.click(screen.getByTestId('promo-offer-shop'))
-    expect(nav.push).toHaveBeenCalledWith('/v2/shop')
+    expect(screen.queryByTestId('promo-offer-later')).toBeNull()
+    const btn = screen.getByTestId('promo-offer-expired-buy') as HTMLButtonElement
+    expect(btn.disabled).toBe(true)
+    fireEvent.click(btn)
+    expect(nav.push).not.toHaveBeenCalled()
   })
 
   it('🔴 ไม่มีโปร (BFF ตอบ null / อ่านไม่ได้ / ร่างเพี้ยน) → ป๊อปอัปเช็กอินแบบเดิม ไม่ปั้นราคา', async () => {

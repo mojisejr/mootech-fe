@@ -177,6 +177,27 @@ export function PromoPopup() {
         {...(notice || limited ? { role: 'dialog', 'aria-modal': true, 'aria-label': notice ? NOTICE.alt : 'โปรช่วงเวลา' } : {})}>
         {limited ? (
           /* การ์ดโปรช่วงเวลา — ราคาทุกบาทมาจากเซิร์ฟเวอร์ · นาฬิกา = เวลาจริงถึงวันหมดโค้ด (รอ artwork จากน้องเซิน) */
+          expired ? (
+          /* หมดเวลา — Figma 55755:3908 (slice 14): ป้ายมะนาว "หมดเวลา" · หัว "ข้อเสนอหมดเวลา" (ขีดเส้นมะนาวใต้ "หมดเวลา")
+             · ไม่มีนาฬิกา · ราคาเต็มในแคปซูลฟ้าอ่อน ไม่ขีดฆ่า · ปุ่มเทา "ซื้อเลย" กดไม่ได้ · ไม่มี "ไว้ก่อน" (ปิดด้วย ✕)
+             ภาพมาสคอตกับนาฬิกาปลุกรอ artwork ชุดเดียวกับโปร */
+          <div data-testid="promo-offer-card" data-state="expired" className="overflow-hidden rounded-[26px] bg-white p-6 text-center shadow-[0_12px_40px_rgba(0,0,0,0.35)]">
+            <span data-testid="promo-offer-ribbon" className="inline-block rounded-full bg-v3-lime px-3 py-1 text-[12px] font-black text-v3-navy">หมดเวลา</span>
+            <h2 className="mt-2 text-[22px] font-black leading-8 text-v3-navy" data-testid="promo-offer-title">
+              ข้อเสนอ<span className="underline decoration-v3-lime decoration-4 underline-offset-4">หมดเวลา</span>
+            </h2>
+            <p className="mt-1 text-[13px] leading-5 text-v3-text-body">ข้อเสนอพิเศษเฉพาะช่วงเวลานี้เท่านั้น</p>
+            <p className="mx-auto mt-3 inline-block rounded-full bg-[#EAF3FF] px-5 py-1.5 text-[28px] font-black leading-9 text-v3-sapphire" data-testid="promo-offer-price">
+              ฿{limited.listBaht.toLocaleString('th-TH')}
+            </p>
+            <div className="mt-4">
+              <button type="button" disabled aria-disabled="true" data-testid="promo-offer-expired-buy"
+                className="grid h-12 w-full cursor-not-allowed place-items-center rounded-full bg-[#D9D9D9] text-[15px] font-bold text-[#8C8C8C]">
+                ซื้อเลย
+              </button>
+            </div>
+          </div>
+          ) : (
           <div data-testid="promo-offer-card" className="overflow-hidden rounded-[28px] bg-white p-6 text-center shadow-[0_12px_40px_rgba(0,0,0,0.35)]">
             <p className="text-[12px] font-black uppercase tracking-wider text-v3-cyan">Limited time</p>
             <h2 className="mt-1 text-[20px] font-black leading-7 text-v3-navy" data-testid="promo-offer-title">
@@ -188,27 +209,21 @@ export function PromoPopup() {
             <p className="text-[40px] font-black leading-[48px] text-v3-pumpkin" data-testid="promo-offer-price">฿{limited.priceBaht.toLocaleString('th-TH')}</p>
             {limited.endsAt && (
               <p className="mt-1 text-[13px] font-bold text-v3-text-body" data-testid="promo-offer-countdown">
-                {expired ? 'โปรนี้หมดเวลาแล้ว' : `เหลือเวลาอีก ${countdown} น.`}
+                {`เหลือเวลาอีก ${countdown} น.`}
               </p>
             )}
             <div className="mt-4 flex flex-col gap-2">
-              {expired ? (
-                <button type="button" onClick={() => { setOpen(null); void router.push('/v2/shop') }} data-testid="promo-offer-shop"
-                  className="grid h-12 w-full place-items-center rounded-full bg-v3-sapphire text-[15px] font-bold text-v3-lime">
-                  ดูแพ็กเกจทั้งหมด
-                </button>
-              ) : (
-                <button type="button" onClick={buyOffer} data-testid="promo-offer-buy"
-                  className="grid h-12 w-full place-items-center rounded-full bg-v3-sapphire text-[15px] font-bold text-v3-lime">
-                  ซื้อเลย
-                </button>
-              )}
+              <button type="button" onClick={buyOffer} data-testid="promo-offer-buy"
+                className="grid h-12 w-full place-items-center rounded-full bg-v3-sapphire text-[15px] font-bold text-v3-lime">
+                ซื้อเลย
+              </button>
               <button type="button" onClick={laterOffer} data-testid="promo-offer-later"
                 className="grid h-11 w-full place-items-center rounded-full border border-v3-border-card bg-white text-[14px] font-bold text-v3-navy">
                 ไว้ก่อน
               </button>
             </div>
           </div>
+          )
         ) : (
         <button type="button" onClick={notice ? close : go} data-testid={`${tid}-image`} aria-label={notice ? NOTICE.alt : CHECKIN.alt}
           className={notice ? 'block w-full drop-shadow-[0_8px_20px_rgba(0,0,0,0.25)]' : 'block w-full overflow-hidden rounded-[24px] shadow-[0_12px_40px_rgba(0,0,0,0.35)]'}>
