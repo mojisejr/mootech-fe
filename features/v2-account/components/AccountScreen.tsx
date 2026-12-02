@@ -27,6 +27,7 @@ import { RedeemCouponCard } from "@/features/v2-qi/components/RedeemCouponCard"
 import { MyCoursesCard, type MyCourse } from "./MyCoursesCard"
 import { COURSES } from "@/lib/course/content"
 import { accountFriendsCard, parseFriendRows, type FriendRow } from "@/features/v2-friends/friends-model"
+import { parseMatches, sortFriends } from "@/features/v2-friends/friend-match"
 
 type Profile = { firstName?: string | null; displayName?: string | null; birthDate?: string | null; birthTime?: string | null; hasAvatar?: boolean | null; avatarUpdatedAt?: string | null }
 // สรุปสิทธิ์จาก /api/qi-entitlements — ใช้คิด "ยังถาม/เปิดไพ่ได้อีกกี่ครั้ง" ให้ตรง (ฟรี + credit + QI)
@@ -155,6 +156,11 @@ export function AccountScreen({ preview }: { preview?: AccountPreview } = {}) {
       setReferral(r)
       // array เปล่า ๆ จาก /api/member-with-friend · อย่างอื่น (ล้ม/{error}) → null = ไม่รู้จำนวน
       setSavedFriends(parseFriendRows(fl))
+      // slice 19 — Figma friends-00-entry: the faces in the friends row go best match first (recorded readings only)
+      void fetch("/api/v2/friends/match").then((r) => (r.ok ? r.json() : null)).then((j) => {
+        const m = parseMatches(j)
+        if (m.size) setSavedFriends((prev) => (prev ? sortFriends(prev, m, "match") : prev))
+      }).catch(() => undefined)
       setDeletePending(del?.deletion?.purgeAt ?? null)
       const a = pack?.amount
       const amount = typeof a === "number" ? a : typeof a === "string" ? Number(a) : NaN

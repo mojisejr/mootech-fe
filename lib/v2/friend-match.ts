@@ -6,11 +6,12 @@
 // leave the server; no birth.
 import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
+import { privacyOfMyRows } from '@/lib/v2/friend-privacy'
 
 const rowsOf = (r: unknown): Array<Record<string, unknown>> =>
   Array.isArray(r) ? (r as Array<Record<string, unknown>>) : ((r as { rows?: Array<Record<string, unknown>> })?.rows ?? [])
 
-export type FriendMatch = { friendId: string; percent: number | null; grade: string | null; elementTh: string | null }
+export type FriendMatch = { friendId: string; percent: number | null; grade: string | null; elementTh: string | null; private?: boolean; iHid?: boolean }
 
 /** Read percent, grade and the friend's element from one stored result. PURE */
 export function matchOf(raw: unknown): { percent: number | null; grade: string | null; elementTh: string | null } {
@@ -36,7 +37,19 @@ export async function listFriendMatches(userId: string): Promise<FriendMatch[]> 
       JOIN log_matching lm ON lm.matching_id = um.id AND lm.user_id = um.user_id
      WHERE um.user_id = ${userId} AND um.matching_type = 'LOVE'
      ORDER BY um.friend_id, um.create_at DESC`))
-  return rows
+  const found = rows
     .map((r) => ({ friendId: String(r.friend_id ?? ''), ...matchOf(r.result) }))
     .filter((m) => m.friendId && (m.percent !== null || m.elementTh !== null))
+  // slice 19: a member friend who hid their reading from me → ส่วนตัว (no percent, no element); my own choice rides along
+  const privacy = await privacyOfMyRows(userId).catch(() => new Map<string, { theyHid: boolean; iHid: boolean; blocked: boolean }>())
+  const out: FriendMatch[] = found.map((m) => {
+    const pv = privacy.get(m.friendId)
+    if (!pv) return m
+    if (pv.theyHid) return { friendId: m.friendId, percent: null, grade: null, elementTh: null, private: true, iHid: pv.iHid }
+    return { ...m, iHid: pv.iHid }
+  })
+  for (const [id, pv] of Array.from(privacy.entries())) {
+    if (!out.some((m) => m.friendId === id) && (pv.theyHid || pv.iHid)) out.push({ friendId: id, percent: null, grade: null, elementTh: null, private: pv.theyHid, iHid: pv.iHid })
+  }
+  return out.filter((m) => !privacy.get(m.friendId)?.blocked)
 }

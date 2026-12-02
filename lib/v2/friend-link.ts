@@ -24,6 +24,7 @@ import { db } from '@/lib/db'
 import { mergeEngineBirth } from '@/lib/bazi-bridge/engine-birth'
 import { createFriend, type FriendRowJson } from '@/lib/v2/friend-store'
 import { FRIEND_ACTIVITY_KIND } from '@/features/v2-friends/in-app'
+import { blockedSql, hidSql, mayReadMember } from '@/lib/v2/friend-privacy'
 
 const rowsOf = (r: unknown): Array<Record<string, unknown>> =>
   Array.isArray(r) ? (r as Array<Record<string, unknown>>) : ((r as { rows?: Array<Record<string, unknown>> })?.rows ?? [])
@@ -45,6 +46,7 @@ function partnersSql(userId: string) {
     ) p
     JOIN "user" u ON u.user_id = p.id
     WHERE p.id <> ${userId}
+      AND NOT ${blockedSql(userId, sql`p.id`)} -- slice 19: a block hides the pair both ways
     ORDER BY p.id, p.created_at`
 }
 
@@ -67,6 +69,7 @@ export async function listInAppFriends(userId: string): Promise<InAppFriend[]> {
              ORDER BY f.create_at LIMIT 1) AS friend_row_id
       FROM (${partnersSql(userId)}) p
       JOIN "user" u ON u.user_id = p.id
+     WHERE NOT ${hidSql(sql`u.user_id`, userId)} -- slice 19: a friend who hid their reading from me cannot be picked
      ORDER BY u.name NULLS LAST`))
   return rows.map((r) => ({
     memberId: str(r.user_id),
@@ -185,8 +188,10 @@ export async function linkInAppFriend(userId: string, pairId: string, now?: Date
  * The birth the engine uses for a member friend: their own current profile, never the row's copy.
  * null when the row is not a member row or the member has no usable birth date.
  */
-export async function memberFriendBirth(memberId: string): Promise<{ name: string; gender: string; dob: string; time: string } | null> {
+export async function memberFriendBirth(memberId: string, viewerId?: string): Promise<{ name: string; gender: string; dob: string; time: string } | null> {
   if (!memberId) return null
+  // slice 19: a friend who hid their reading from the viewer, or a block either way, gives no birth to read
+  if (viewerId && !(await mayReadMember(viewerId, memberId))) return null
   const [u] = rowsOf(await db.execute(sql`
     SELECT name, dob, "time", is_remember_time, gender, place_name FROM "user" WHERE user_id = ${memberId} LIMIT 1`))
   if (!u) return null

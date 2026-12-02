@@ -340,6 +340,26 @@ export function CompatibilityScreen({ config }: { config: CompatibilityConfig })
     void pickInApp(withPair, c.selectFriend)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [withPair, authStatus, config.kind])
+  // slice 19 — the friend page's pair buttons land here with ?friend=<my friend row id>: fill that friend in once,
+  // read from my own list (a row that is not mine is simply not found). Love fills the pair; colleague the first slot.
+  const withFriend = typeof router.query.friend === 'string' ? router.query.friend : ''
+  const friendDone = useRef('')
+  useEffect(() => {
+    if (!withFriend || friendDone.current === withFriend || authStatus !== 'authed') return
+    friendDone.current = withFriend
+    void (async () => {
+      try {
+        const r = await fetch('/api/member-with-friend')
+        const list = r.ok ? ((await r.json()) as Array<{ id?: string; name?: string; surname?: string | null; picture_url?: string | null; private?: boolean }>) : []
+        const row = Array.isArray(list) ? list.find((f) => f?.id === withFriend && !f.private) : undefined
+        if (!row?.id) return
+        const input = { id: row.id, name: row.name ?? '', surname: row.surname ?? '', picture_url: row.picture_url ?? undefined }
+        if (config.maxCandidates > 1) candidates.pickAt(0, input)
+        else c.selectFriend(input)
+      } catch { /* the member picks by hand */ }
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [withFriend, authStatus, config.kind])
   // #264 — identity straight from the cookie rather than waiting on person1's fetch: the two requests are
   // independent, and the indicator has no reason to arrive later than it has to.
   const [cookies] = useCookies([CookieKey.MEMBER_ID])

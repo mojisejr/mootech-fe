@@ -64,6 +64,7 @@ vi.mock('@/lib/chart/engine-chart', async (importOriginal) => {
   return { ...actual, fetchPublicCalc: vi.fn(async () => { if (!h.calcOk) throw new actual.EngineChartError('public-calc unreachable'); return CALC }) }
 })
 
+vi.mock('@/lib/v2/friend-privacy', () => ({ mayReadMember: async () => true })) // slice 19: hide/block is tested in friends-page-figma
 vi.mock('@/lib/v2/resolve-user', () => ({
   resolveRouteMember: vi.fn(async (req: { cookies?: Record<string, string> }) =>
     h.session
