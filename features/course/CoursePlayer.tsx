@@ -4,15 +4,20 @@
 //   ปุ่มเล่น-หยุด + แถบเลื่อนเวลา + เต็มจอ เป็นของเราเอง คุม player ผ่าน postMessage (enablejsapi) ไม่ต้องโหลดสคริปต์ภายนอก
 // ⚠️ กันได้ระดับ "กดออกไม่ได้" — คนที่เปิดดูซอร์สหน้าเว็บยังเห็นรหัสคลิปได้ (ข้อจำกัดของ YouTube embed ทุกแบบ)
 import { useCallback, useEffect, useRef, useState } from "react"
+import { playedStep, reachedLearned } from "./course-progress"
 
-type Props = { videoId: string; title: string; autoplay?: boolean }
+type Props = { videoId: string; title: string; autoplay?: boolean; /** FOMO 16: called once when 90% of the video has been played */ onLearned?: () => void }
 
 const fmt = (s: number) => {
   const t = Math.max(0, Math.floor(s))
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`
 }
 
-export function CoursePlayer({ videoId, title, autoplay = false }: Props) {
+export function CoursePlayer({ videoId, title, autoplay = false, onLearned }: Props) {
+  // FOMO 16 (slice 12): seconds actually played — a jump of more than 2 s between reports is a seek, not watching
+  const played = useRef({ last: 0, total: 0, duration: 0, done: false })
+  const learnedCb = useRef(onLearned)
+  learnedCb.current = onLearned
   const frame = useRef<HTMLIFrameElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const [playing, setPlaying] = useState(autoplay)
@@ -32,8 +37,17 @@ export function CoursePlayer({ videoId, title, autoplay = false }: Props) {
       try { d = typeof e.data === "string" ? JSON.parse(e.data) : e.data } catch { return }
       const info = d?.info
       if (!info) return
-      if (typeof info.currentTime === "number") setTime(info.currentTime)
-      if (typeof info.duration === "number" && info.duration > 0) setDuration(info.duration)
+      const p = played.current
+      if (typeof info.duration === "number" && info.duration > 0) {
+        setDuration(info.duration)
+        p.duration = info.duration
+      }
+      if (typeof info.currentTime === "number") {
+        setTime(info.currentTime)
+        p.total += playedStep(p.last, info.currentTime)
+        p.last = info.currentTime
+      }
+      if (!p.done && reachedLearned(p.total, p.duration)) { p.done = true; learnedCb.current?.() }
       if (typeof info.playerState === "number") {
         setPlaying(info.playerState === 1 || info.playerState === 3)
         setEnded(info.playerState === 0)
