@@ -1,16 +1,20 @@
-// BFF — ดูดวงเพื่อน (ประชุม 24 พ.ย. ข้อ 2). เรียกได้เฉพาะเจ้าของรายชื่อ (session) และเฉพาะแถวเพื่อนของตัวเอง.
+// BFF — ดูดวงเพื่อน (ประชุม 24 พ.ย. ข้อ 2 · home v3 slice 20). เรียกได้เฉพาะเจ้าของรายชื่อ (session) และเฉพาะแถวเพื่อนของตัวเอง.
 //
 //   GET  /api/v2/friends/reading?id=<member_with_friend.id>  → ใบเสนอราคา: ไม่คำนวณ ไม่หักชี
-//        { friend, hasBirthTime, canCompute, plan: { basis, priceQi, freeUsedAfter }, balance, freeSlots: { used, max } | null }
-//   POST /api/v2/friends/reading { id }                       → คำนวณดวง → บันทึกสล็อต/หัก 30 ชี → ดวง
+//        { friend, inApp, available, hasBirthTime, canCompute, plan, balance, allowance: { used, max, tier } }
+//        available=false (สวิตช์ปิด) → plan/allowance = null: จอโชว์ตัวเพื่อน แต่ไม่มีปุ่มดูดวง
+//   POST /api/v2/friends/reading { id }                       → คำนวณดวง → เปิดเพื่อนคนนี้ (สิทธิ์ฟรี/หัก 30 ชีครั้งเดียว) → ดวง
 //
-//   401/409 ตัวตน · 404 ไม่ใช่เพื่อนของเรา · 422 วันเกิดใช้คำนวณไม่ได้ · 402 ชีไม่พอ · 502 engine ล้ม
-//   503 ตารางสล็อตยังไม่พร้อม (เฉพาะ Pro — ไม่หักชี ไม่เดาว่าไม่มีสล็อต)
+//   401/409 ตัวตน · 403 เพื่อนตั้งเป็นส่วนตัว · 404 ไม่ใช่เพื่อนของเรา · 422 วันเกิดใช้คำนวณไม่ได้ · 402 ชีไม่พอ
+//   409 plan_changed (สิทธิ์ฟรีหมดระหว่างทาง — จอถามราคาใหม่ ไม่หักโดยไม่ได้ยืนยัน) · 502 engine ล้ม
+//   503 สวิตช์ปิด (feature_off) หรือตารางยังไม่พร้อม (slots_unavailable) — ไม่หักชี
 //
 // 🔴 ลำดับ "คำนวณก่อน แล้วค่อยหัก": ไม่มีทางเสียชีแล้วดวงไม่ออก (engine ล้ม = ไม่หัก) และไม่มีทางได้ดวง
-//    โดยไม่จ่าย (ดวงถูกส่งออกหลังบันทึกสล็อต/หักชีสำเร็จเท่านั้น — 402 ไม่มีเนื้อหาติดมาด้วย)
-// กติกา (Pro 10 คนแรกฟรี · นอกนั้น 30 ชีทุกครั้ง) อยู่ที่ features/v2-friends/reading-policy.ts ที่เดียว
-// เนื้อหาดวงมาจาก engine ทั้งหมด (lib/v2/friend-reading-engine.ts) — ไม่มีข้อความปั้น
+//    โดยไม่จ่าย (ดวงถูกส่งออกหลังเปิดเพื่อนสำเร็จเท่านั้น — 402 ไม่มีเนื้อหาติดมาด้วย)
+// 🔴 หักครั้งเดียวต่อเพื่อน: จองแถว friend_reading_slot (pk ร่วม) ก่อนเรียก engine หัก — คำขอที่จองไม่ได้ไม่หัก
+// 🔴 เพื่อนในแอป (บัญชีสมาชิก) ไม่เห็นผังดวง ปีเกิด และเวลาเกิดของกัน (เจ้าของ 2026-12-02) — server ไม่ส่งออกไปเลย
+//    ส่งแค่ธาตุ วันและเดือนเกิด และใจความดวง
+// กติกาอยู่ที่ features/v2-friends/reading-policy.ts ที่เดียว · เนื้อหาดวงมาจาก engine ทั้งหมด — ไม่มีข้อความปั้น
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { and, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
@@ -22,14 +26,19 @@ import { toBaziInput, userRowToFeCalcInput, type FeCalcInput, type UserBirthRow 
 import { resolveRouteMember } from '@/lib/v2/resolve-user'
 import { resolveSubscription } from '@/lib/v2/subscription'
 import { computeFriendChart, postFriendEssence } from '@/lib/v2/friend-reading-engine'
-import { FriendSlotStoreUnavailable, friendSlotState, takeFriendSlot } from '@/lib/v2/friend-reading-slots'
-import { FRIEND_READING_CODE, FRIEND_READING_QI, PRO_FREE_FRIENDS, friendReadingPlan, type ReadingBasis, type ReadingPlan } from '@/features/v2-friends/reading-policy'
+import { FriendSlotStoreUnavailable, claimPaid, friendUnlockState, isInvitePair, releasePaid, settlePaid, takeIncluded } from '@/lib/v2/friend-reading-slots'
+import { birthDayMonth } from '@/features/v2-friends/friend-match'
+import {
+  FRIEND_ALLOWANCE, FRIEND_READING_CODE, FRIEND_READING_QI, allowanceTier, friendReadingEnabled, friendReadingPlan,
+  type AllowanceTier, type ReadingBasis, type ReadingPlan,
+} from '@/features/v2-friends/reading-policy'
 
 const BASE = process.env.BAZI_BASE_URL || 'http://localhost:3000'
 const ID_RE = /^[A-Za-z0-9-]{1,64}$/
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
-type FriendView = { id: string; name: string; pictureUrl: string | null; fe: FeCalcInput }
+/** memberId !== '' = เพื่อนในแอป (บัญชีสมาชิก) · '' = เพื่อนที่ผู้ใช้กรอกวันเกิดเอง */
+type FriendView = { id: string; name: string; pictureUrl: string | null; memberId: string; fe: FeCalcInput }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 
@@ -58,15 +67,14 @@ async function loadFriend(userId: string, id: string): Promise<FriendView | 'pri
     }
   }
   const name = `${str(row.name)}${str(row.surname) ? ` ${str(row.surname)}` : ''}`.trim() || 'เพื่อน'
-  return { id: row.id, name, pictureUrl, fe: userRowToFeCalcInput(birth) }
+  return { id: row.id, name, pictureUrl, memberId: row.memberId, fe: userRowToFeCalcInput(birth) }
 }
 
-async function isProMember(userId: string): Promise<boolean> {
+async function tierOf(userId: string): Promise<AllowanceTier> {
   try {
-    const m = await resolveSubscription(userId)
-    return m.isPaid === true && m.tier === 'PRO'
+    return allowanceTier(await resolveSubscription(userId))
   } catch {
-    return false // อ่านสิทธิ์ไม่ได้ → ไม่ให้ฟรี (เสียเปรียบเอง ไม่เสียรายได้)
+    return 'FREE' // อ่านสิทธิ์ไม่ได้ → ไม่ให้ฟรี แต่ผู้ใช้เห็นราคาและยืนยันก่อนเสมอ
   }
 }
 
@@ -82,13 +90,23 @@ async function walletQi(memberId: string): Promise<number | null> {
   }
 }
 
-async function planFor(memberId: string, isPro: boolean, friendId: string): Promise<{ plan: ReadingPlan; used: number }> {
-  if (!isPro) return { plan: friendReadingPlan({ isPro: false, slotsUsed: 0, alreadySlotted: false }), used: 0 }
-  const s = await friendSlotState(memberId, friendId)
-  return { plan: friendReadingPlan({ isPro: true, slotsUsed: s.used, alreadySlotted: s.already }), used: s.used }
+type Planned = { plan: ReadingPlan; tier: AllowanceTier; used: number }
+
+/** คู่ชวนกันเข้าแอปตัดสินก่อน (ไม่พึ่งตาราง) · นอกนั้นอ่านตาราง — ล้ม = FriendSlotStoreUnavailable */
+async function planFor(userId: string, friend: FriendView): Promise<Planned> {
+  const tier = await tierOf(userId)
+  if (friend.memberId !== '' && (await isInvitePair(userId, friend.memberId))) {
+    return { plan: friendReadingPlan({ tier, includedUsed: 0, unlocked: false, referral: true }), tier, used: 0 }
+  }
+  const s = await friendUnlockState(userId, friend.id)
+  return { plan: friendReadingPlan({ tier, includedUsed: s.includedUsed, unlocked: s.unlocked, referral: false }), tier, used: s.includedUsed }
 }
 
+const allowanceOf = (tier: AllowanceTier, used: number) => ({ used, max: FRIEND_ALLOWANCE[tier], tier })
 const publicFriend = (f: FriendView) => ({ id: f.id, name: f.name, pictureUrl: f.pictureUrl })
+const inAppOf = (f: FriendView) => f.memberId !== ''
+
+const slotsDown = (res: NextApiResponse) => res.status(503).json({ error: 'friend reading slots are not ready', code: 'slots_unavailable' })
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const who = await resolveRouteMember(req, res)
@@ -103,6 +121,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     res.status(400).json({ error: 'id is required' })
     return
   }
+  const enabled = friendReadingEnabled(process.env.FRIEND_READING_ENABLED)
 
   if (req.method === 'GET') {
     try {
@@ -115,25 +134,31 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         res.status(404).json({ error: 'friend not found' })
         return
       }
-      const isPro = await isProMember(memberId)
-      let used = 0
-      let plan: ReadingPlan
+      const inApp = inAppOf(friend)
+      const base = {
+        friend: publicFriend(friend),
+        inApp,
+        // เพื่อนในแอป: ไม่บอกแม้แต่ว่ามีเวลาเกิดหรือไม่ (เวลาเกิดไม่ใช่ของที่เพื่อนเห็น)
+        hasBirthTime: inApp ? null : toBaziInput(friend.fe).hasBirthTime,
+        canCompute: ISO_DATE_RE.test(str(friend.fe.dob).trim().slice(0, 10)),
+      }
+      if (!enabled) {
+        res.status(200).json({ ...base, available: false, plan: null, balance: null, allowance: null })
+        return
+      }
+      let p: Planned
       try {
-        ;({ plan, used } = await planFor(memberId, isPro, id))
+        p = await planFor(memberId, friend)
       } catch (e) {
-        if (e instanceof FriendSlotStoreUnavailable) {
-          res.status(503).json({ error: 'friend reading slots are not ready', code: 'slots_unavailable' })
-          return
-        }
+        if (e instanceof FriendSlotStoreUnavailable) return void slotsDown(res)
         throw e
       }
       res.status(200).json({
-        friend: publicFriend(friend),
-        hasBirthTime: toBaziInput(friend.fe).hasBirthTime,
-        canCompute: ISO_DATE_RE.test(str(friend.fe.dob).trim().slice(0, 10)),
-        plan,
-        balance: plan.priceQi > 0 ? await walletQi(memberId) : null,
-        freeSlots: isPro ? { used, max: PRO_FREE_FRIENDS } : null,
+        ...base,
+        available: true,
+        plan: p.plan,
+        balance: p.plan.priceQi > 0 ? await walletQi(memberId) : null,
+        allowance: allowanceOf(p.tier, p.used),
       })
     } catch {
       res.status(500).json({ error: 'friend reading quote failed' })
@@ -143,6 +168,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' })
+    return
+  }
+  if (!enabled) {
+    res.status(503).json({ error: 'friend reading is off', code: 'feature_off' })
     return
   }
 
@@ -162,72 +191,96 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return
     }
     const { rawInput, hasBirthTime } = toBaziInput(friend.fe)
-    const isPro = await isProMember(memberId)
-    let plan: ReadingPlan
-    let used = 0
+    let p: Planned
     try {
-      ;({ plan, used } = await planFor(memberId, isPro, id))
+      p = await planFor(memberId, friend)
     } catch (e) {
-      if (e instanceof FriendSlotStoreUnavailable) {
-        res.status(503).json({ error: 'friend reading slots are not ready', code: 'slots_unavailable' })
-        return
-      }
+      if (e instanceof FriendSlotStoreUnavailable) return void slotsDown(res)
       throw e
     }
 
-    // 1) คำนวณก่อน — ชะตาเป็นส่วนหลัก ถ้าส่วนใดล้ม = ไม่หักชี ไม่ส่งดวง
+    // 1) คำนวณก่อน — ถ้าส่วนใดล้ม = ไม่หักชี ไม่ส่งดวง
     const [chartR, essenceR] = await Promise.allSettled([computeFriendChart({ ...friend.fe, dob }, BASE), postFriendEssence(rawInput, BASE)])
     if (chartR.status === 'rejected' || essenceR.status === 'rejected') {
       res.status(502).json({ error: 'engine unavailable', code: 'engine_unavailable' })
       return
     }
 
-    // 2) แล้วค่อยคิดเงิน
-    let basis: ReadingBasis = plan.basis
+    // 2) แล้วค่อยเปิดเพื่อนคนนี้
+    let basis: ReadingBasis = p.plan.basis
+    let used = p.used
     let chargedQi = 0
     let balance: number | null = null
-    if (basis === 'new_slot') {
-      let took: boolean
-      try {
-        took = await takeFriendSlot(memberId, id, PRO_FREE_FRIENDS)
-      } catch (e) {
-        if (e instanceof FriendSlotStoreUnavailable) {
-          res.status(503).json({ error: 'friend reading slots are not ready', code: 'slots_unavailable' })
+    try {
+      if (basis === 'included') {
+        if (await takeIncluded(memberId, id, FRIEND_ALLOWANCE[p.tier])) used += 1
+        else if ((await friendUnlockState(memberId, id)).unlocked) basis = 'unlocked' // อีกคำขอเปิดให้แล้ว
+        else {
+          // สิทธิ์ฟรีหมดระหว่างทาง — ไม่หักชีโดยที่ผู้ใช้ไม่ได้ยืนยันราคา ให้จอถามราคาใหม่
+          res.status(409).json({ error: 'plan changed', code: 'plan_changed' })
           return
         }
-        throw e
+      } else if (basis === 'qi') {
+        if (!(await claimPaid(memberId, id))) basis = 'unlocked' // เปิดไปแล้วระหว่างทาง → ไม่หักซ้ำ
       }
-      if (!took) basis = 'qi' // สล็อตเต็มระหว่างทาง (ขอซ้ำพร้อมกัน) → ไปหักชีแทน ไม่แถมฟรี
+    } catch (e) {
+      if (e instanceof FriendSlotStoreUnavailable) return void slotsDown(res)
+      throw e
     }
     if (basis === 'qi') {
-      const spend = await baziFetch(`${BASE}/api/qi/spend`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ anonId: memberId, code: FRIEND_READING_CODE, ref: `friend:${id}` }),
-      })
-      if (spend.status === 409) {
-        // ส่งยอดจริงติดไปด้วย ให้ชีต "ชีไม่พอ" บอกยอดจากกระเป๋า ไม่ใช่สมมติว่ามี 0
-        res.status(402).json({ error: 'insufficient_qi', code: 'insufficient_qi', priceQi: FRIEND_READING_QI, balance: await walletQi(memberId) })
-        return
+      let spend: Response | null = null
+      try {
+        spend = (await baziFetch(`${BASE}/api/qi/spend`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ anonId: memberId, code: FRIEND_READING_CODE, ref: `friend:${id}` }),
+        })) as unknown as Response
+      } catch {
+        spend = null
       }
-      if (!spend.ok) {
+      if (!spend || !spend.ok) {
+        await releasePaid(memberId, id).catch(() => undefined) // หักไม่สำเร็จ → ปล่อยแถวที่จองไว้
+        if (spend?.status === 409) {
+          // ส่งยอดจริงติดไปด้วย ให้ชีต "ชีไม่พอ" บอกยอดจากกระเป๋า ไม่ใช่สมมติว่ามี 0
+          res.status(402).json({ error: 'insufficient_qi', code: 'insufficient_qi', priceQi: FRIEND_READING_QI, balance: await walletQi(memberId) })
+          return
+        }
         res.status(502).json({ error: 'qi spend failed', code: 'spend_failed' })
         return
       }
       const payload = (await spend.json().catch(() => null)) as { qi?: unknown; spentQi?: unknown } | null
       balance = typeof payload?.qi === 'number' && Number.isFinite(payload.qi) ? payload.qi : null
       chargedQi = typeof payload?.spentQi === 'number' && Number.isFinite(payload.spentQi) ? payload.spentQi : FRIEND_READING_QI
+      await settlePaid(memberId, id, chargedQi).catch(() => undefined) // หักแล้ว — แถวที่จองไว้คือหลักฐานว่าเปิดแล้ว
     }
 
+    const charge = { basis, qi: chargedQi }
+    const allowance = allowanceOf(p.tier, used)
+    if (inAppOf(friend)) {
+      // เพื่อนในแอป: ไม่ส่งผังดวง (เสา 4 ต้น/chart) ปีเกิด หรือเวลาเกิด — ส่งแค่ธาตุ วันเดือนเกิด และใจความดวง
+      res.status(200).json({
+        ok: true,
+        inApp: true,
+        friend: publicFriend(friend),
+        birth: { dayMonth: birthDayMonth(dob) },
+        element: chartR.value.pillars.day?.stemElement ?? null,
+        reading: essenceR.value,
+        charge,
+        balance,
+        allowance,
+      })
+      return
+    }
     res.status(200).json({
       ok: true,
+      inApp: false,
       friend: publicFriend(friend),
       birth: { date: dob, hasBirthTime },
       ...chartR.value,
       reading: essenceR.value,
-      charge: { basis, qi: chargedQi },
+      charge,
       balance,
-      freeSlots: isPro ? { used: basis === 'new_slot' ? used + 1 : used, max: PRO_FREE_FRIENDS } : null,
+      allowance,
     })
   } catch {
     res.status(500).json({ error: 'friend reading failed' })

@@ -9,6 +9,9 @@
 //   FF6 ไม่พบเพื่อน (404) → บอกผู้ใช้ + ทางกลับรายชื่อ
 //   FF7 ไม่ทราบเวลาเกิด → ไม่แสดงเสาชั่วโมง (ไม่ปั้น)
 //   FF8 ชีต (ยืนยัน/ชีไม่พอ) ต้องอยู่นอกคอลัมน์เนื้อหา ไม่ให้แถบเมนูล่างทับ
+//   FF9 (slice 20) เพื่อนในแอป: ไม่มีเสา 4 ต้น ปีนักษัตร ปีเกิด — แสดงวันเดือนเกิดกับธาตุ
+//   FF10 (slice 20) สวิตช์ปิด: ไม่มีปุ่ม/ราคา แต่ยังเห็นตัวเพื่อนและดวงคู่
+//   FF11 (slice 20) 409 plan_changed → ถามราคาใหม่ ไม่โชว์ดวง
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
@@ -22,12 +25,12 @@ vi.mock('next/router', () => ({
 import { FriendFortuneScreen } from '@/features/v2-friends/components/FriendFortuneScreen'
 
 const QUOTE_FREE = {
-  friend: { id: 'f1', name: 'สมศรี', pictureUrl: null }, hasBirthTime: true, canCompute: true,
-  plan: { basis: 'new_slot', priceQi: 0, freeUsedAfter: 4 }, balance: null, freeSlots: { used: 3, max: 10 },
+  friend: { id: 'f1', name: 'สมศรี', pictureUrl: null }, inApp: false, available: true, hasBirthTime: true, canCompute: true,
+  plan: { basis: 'included', priceQi: 0, includedUsedAfter: 4 }, balance: null, allowance: { used: 3, max: 10, tier: 'PRO' as const },
 }
 const QUOTE_PAID = {
-  friend: { id: 'f1', name: 'สมศรี', pictureUrl: null }, hasBirthTime: true, canCompute: true,
-  plan: { basis: 'qi', priceQi: 30, freeUsedAfter: null }, balance: 120, freeSlots: null,
+  friend: { id: 'f1', name: 'สมศรี', pictureUrl: null }, inApp: false, available: true, hasBirthTime: true, canCompute: true,
+  plan: { basis: 'qi', priceQi: 30, includedUsedAfter: 0 }, balance: 120, allowance: { used: 0, max: 0, tier: 'FREE' as const },
 }
 const RESULT = {
   ok: true,
@@ -43,11 +46,11 @@ const RESULT = {
   reading: { prediction: { personality: 'ใจความบุคลิก', habit: 'ใจความนิสัย', love: 'ใจความความรัก' }, cautions: ['ข้อควรระวัง 1', 'ข้อควรระวัง 2'], deity: 'เทพประจำตัว', luck: { year: { label: 'Y', text: 'จังหวะปี' }, month: { label: 'M', text: 'จังหวะเดือน' } } },
   charge: { basis: 'qi', qi: 30 },
   balance: 90,
-  freeSlots: null,
+  allowance: { used: 0, max: 0, tier: 'FREE' },
 }
 
-type Opt = { quote?: unknown; quoteStatus?: number; postStatus?: number; result?: unknown; postBalance?: number }
-function stub({ quote = QUOTE_FREE, quoteStatus = 200, postStatus = 200, result = RESULT, postBalance = 12 }: Opt = {}) {
+type Opt = { quote?: unknown; quoteStatus?: number; postStatus?: number; result?: unknown; postBalance?: number; postBody?: unknown }
+function stub({ quote = QUOTE_FREE, quoteStatus = 200, postStatus = 200, result = RESULT, postBalance = 12, postBody }: Opt = {}) {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
     const u = String(url)
     const method = init?.method ?? 'GET'
@@ -55,7 +58,7 @@ function stub({ quote = QUOTE_FREE, quoteStatus = 200, postStatus = 200, result 
     if (u.includes('/api/v2/friends/reading') && method === 'GET') return { ok: quoteStatus < 400, status: quoteStatus, json: json(quote) }
     if (u.includes('/api/v2/friends/reading') && method === 'POST') {
       if (postStatus === 200) return { ok: true, status: 200, json: json(result) }
-      return { ok: false, status: postStatus, json: json(postStatus === 402 ? { code: 'insufficient_qi', priceQi: 30, balance: postBalance } : { error: 'x' }) }
+      return { ok: false, status: postStatus, json: json(postBody ?? (postStatus === 402 ? { code: 'insufficient_qi', priceQi: 30, balance: postBalance } : { error: 'x' })) }
     }
     return { ok: false, status: 404, json: json({}) }
   }))
@@ -68,16 +71,20 @@ const gateReady = () => waitFor(() => screen.getByTestId('friend-fortune-gate'))
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('priceText / chargeText (pure)', () => {
-  it('ป้ายราคาบอกตามฐานสิทธิ์', () => {
-    expect(priceText(QUOTE_PAID)).toBe('ดู 1 ครั้งใช้ 30 QI · คงเหลือ 120 QI')
-    expect(priceText({ ...QUOTE_PAID, balance: null })).toBe('ดู 1 ครั้งใช้ 30 QI')
-    expect(priceText(QUOTE_FREE)).toBe('สิทธิ์สมาชิก Pro — ฟรี 10 คนแรก (ใช้ไป 3/10 คน)')
-    expect(priceText({ ...QUOTE_FREE, plan: { basis: 'slot', priceQi: 0, freeUsedAfter: 3 } })).toContain('อยู่ในสล็อตฟรีของคุณแล้ว')
+  it('ป้ายราคาบอกตามฐานสิทธิ์ (slice 20: จ่ายครั้งเดียว ดูซ้ำฟรี)', () => {
+    expect(priceText(QUOTE_PAID)).toBe('จ่าย 30 QI ครั้งเดียว แล้วดูเพื่อนคนนี้ซ้ำได้ฟรี · คงเหลือ 120 QI')
+    expect(priceText({ ...QUOTE_PAID, balance: null })).toBe('จ่าย 30 QI ครั้งเดียว แล้วดูเพื่อนคนนี้ซ้ำได้ฟรี')
+    expect(priceText(QUOTE_FREE)).toBe('สิทธิ์สมาชิก Pro ดูดวงเพื่อนฟรี 10 คน (ใช้ไป 3/10 คน)')
+    expect(priceText({ ...QUOTE_FREE, allowance: { used: 1, max: 3, tier: 'PLUS' } })).toBe('สิทธิ์สมาชิก Plus ดูดวงเพื่อนฟรี 3 คน (ใช้ไป 1/3 คน)')
+    expect(priceText({ ...QUOTE_FREE, plan: { basis: 'unlocked', priceQi: 0, includedUsedAfter: 3 } })).toBe('คุณเปิดดูดวงเพื่อนคนนี้แล้ว ดูซ้ำได้ฟรี')
+    expect(priceText({ ...QUOTE_FREE, plan: { basis: 'referral', priceQi: 0, includedUsedAfter: 0 } })).toBe('เพื่อนที่ชวนกันเข้าแอป ดูดวงกันได้ฟรี ไม่หักชี')
   })
   it('ป้ายหลังดู: จ่ายชี / ฟรี — บอกตาม server ตอบ', () => {
-    expect(chargeText({ basis: 'qi', qi: 30 }, 90)).toBe('หัก 30 QI · คงเหลือ 90 QI')
-    expect(chargeText({ basis: 'qi', qi: 30 }, null)).toBe('หัก 30 QI')
-    expect(chargeText({ basis: 'new_slot', qi: 0 }, null)).toBe('ใช้สิทธิ์สมาชิก Pro — ไม่หักชี')
+    expect(chargeText({ basis: 'qi', qi: 30 }, 90)).toBe('หัก 30 QI · ครั้งต่อไปดูเพื่อนคนนี้ฟรี · คงเหลือ 90 QI')
+    expect(chargeText({ basis: 'qi', qi: 30 }, null)).toBe('หัก 30 QI · ครั้งต่อไปดูเพื่อนคนนี้ฟรี')
+    expect(chargeText({ basis: 'included', qi: 0 }, null, { used: 4, max: 10, tier: 'PRO' })).toBe('ใช้สิทธิ์สมาชิก Pro (4/10 คน) — ไม่หักชี')
+    expect(chargeText({ basis: 'unlocked', qi: 0 }, null)).toBe('ดูซ้ำฟรี — ไม่หักชี')
+    expect(chargeText({ basis: 'referral', qi: 0 }, null)).toBe('เพื่อนที่ชวนกันเข้าแอป — ไม่หักชี')
   })
 })
 
@@ -88,13 +95,14 @@ describe('จอดูดวงเพื่อน', () => {
     mount()
     await gateReady()
     expect(screen.getByTestId('friend-fortune-name').textContent).toBe('สมศรี')
-    expect(screen.getByTestId('friend-fortune-price').textContent).toContain('ฟรี 10 คนแรก (ใช้ไป 3/10 คน)')
+    expect(screen.getByTestId('friend-fortune-price').textContent).toContain('ดูดวงเพื่อนฟรี 10 คน (ใช้ไป 3/10 คน)')
+    expect(screen.getByTestId('friend-fortune-gate-note').textContent).toContain('จ่ายครั้งเดียวต่อเพื่อนหนึ่งคน')
     expect(posts()).toEqual([])
     expect(screen.queryByTestId('friend-fortune-result')).toBeNull()
   })
 
   it('🔴 FF2 ฟรี: กดดู → POST {id} → ดวงครบทุกส่วน + ป้ายไม่หักชี', async () => {
-    stub({ result: { ...RESULT, charge: { basis: 'new_slot', qi: 0 }, balance: null, freeSlots: { used: 4, max: 10 } } })
+    stub({ result: { ...RESULT, charge: { basis: 'included', qi: 0 }, balance: null, allowance: { used: 4, max: 10, tier: 'PRO' } } })
     mount()
     fireEvent.click(await waitFor(() => screen.getByTestId('friend-fortune-read')))
     await waitFor(() => expect(screen.getByTestId('friend-fortune-result')).toBeTruthy())
@@ -131,7 +139,7 @@ describe('จอดูดวงเพื่อน', () => {
     fireEvent.click(await waitFor(() => screen.getByTestId('friend-fortune-confirm')))
     await waitFor(() => expect(screen.getByTestId('friend-fortune-result')).toBeTruthy())
     expect(posts().length).toBe(1)
-    expect(screen.getByTestId('friend-fortune-charge').textContent).toBe('หัก 30 QI · คงเหลือ 90 QI')
+    expect(screen.getByTestId('friend-fortune-charge').textContent).toBe('หัก 30 QI · ครั้งต่อไปดูเพื่อนคนนี้ฟรี · คงเหลือ 90 QI')
   })
 
   it('🔴 FF4 รู้ล่วงหน้าว่าชีไม่พอ → เปิดชีตชีไม่พอเลย ไม่ POST', async () => {
@@ -175,7 +183,7 @@ describe('จอดูดวงเพื่อน', () => {
     expect(posts()).toEqual([])
   })
 
-  it('Pro แต่ตารางสล็อตยังไม่พร้อม (503) → บอกว่ายังใช้ไม่ได้ ไม่มีปุ่มดู', async () => {
+  it('ตารางยังไม่พร้อม (503) → บอกว่ายังใช้ไม่ได้ ไม่มีปุ่มดู', async () => {
     stub({ quoteStatus: 503, quote: { code: 'slots_unavailable' } })
     mount()
     const box = await waitFor(() => screen.getByTestId('friend-fortune-quote-error'))
@@ -207,5 +215,46 @@ describe('จอดูดวงเพื่อน', () => {
     fireEvent.click(await waitFor(() => screen.getByTestId('friend-fortune-read')))
     const dlg = await waitFor(() => screen.getByRole('dialog', { name: 'ยืนยันการใช้ QI' }))
     expect(dlg.parentElement?.parentElement).toBe(document.body)
+  })
+
+  it('🔴 FF9 เพื่อนในแอป: ไม่มีเสา 4 ต้น ปีนักษัตร ปีเกิด — แสดงวันเดือนเกิดกับธาตุ', async () => {
+    const inAppResult = {
+      ok: true, inApp: true, friend: { id: 'f1', name: 'มานพ', pictureUrl: null }, birth: { dayMonth: '29 ก.พ.' }, element: 'น้ำ',
+      reading: RESULT.reading, charge: { basis: 'referral', qi: 0 }, balance: null, allowance: { used: 0, max: 0, tier: 'FREE' },
+    }
+    stub({ quote: { ...QUOTE_FREE, friend: { id: 'f1', name: 'มานพ', pictureUrl: null }, inApp: true, hasBirthTime: null, plan: { basis: 'referral', priceQi: 0, includedUsedAfter: 0 } }, result: inAppResult })
+    mount()
+    await gateReady()
+    expect(screen.getByTestId('friend-fortune-gate-note').textContent).toContain('ไม่แสดงปีเกิด เวลาเกิด และผังดวง')
+    expect(screen.getByTestId('friend-fortune-gate').textContent).not.toContain('ไม่ทราบเวลาเกิด')
+    fireEvent.click(screen.getByTestId('friend-fortune-read'))
+    await waitFor(() => expect(screen.getByTestId('friend-fortune-result')).toBeTruthy())
+    expect(posts().length).toBe(1) // ฟรี ไม่ต้องยืนยัน
+    expect(screen.getByTestId('friend-fortune-daymonth').textContent).toBe('เกิด 29 ก.พ.')
+    expect(screen.getByTestId('friend-fortune-tags').textContent).toBe('ธาตุน้ำ')
+    expect(screen.queryByTestId('friend-fortune-pillars')).toBeNull()
+    expect(screen.getByTestId('friend-fortune-result').textContent).not.toMatch(/ปี(ชวด|ฉลู|ขาล|เถาะ|มะโรง|มะเส็ง|มะเมีย|มะแม|วอก|ระกา|จอ|กุน)/)
+    expect(screen.getByTestId('friend-fortune-personality').textContent).toContain('ใจความบุคลิก')
+    expect(screen.getByTestId('friend-fortune-charge').textContent).toBe('เพื่อนที่ชวนกันเข้าแอป — ไม่หักชี')
+  })
+
+  it('🔴 FF10 สวิตช์ปิด: เห็นตัวเพื่อนและดวงคู่ ไม่มีปุ่มดูดวงและราคา', async () => {
+    stub({ quote: { ...QUOTE_PAID, available: false, plan: null, allowance: null, balance: null } })
+    mount()
+    await waitFor(() => screen.getByTestId('friend-fortune-identity'))
+    expect(screen.getByTestId('friend-fortune-name').textContent).toBe('สมศรี')
+    expect(screen.queryByTestId('friend-fortune-read')).toBeNull()
+    expect(screen.queryByTestId('friend-fortune-price')).toBeNull()
+    expect(screen.queryByTestId('friend-fortune-quote-error')).toBeNull()
+    expect(screen.getByTestId('friend-pair-actions')).toBeTruthy()
+  })
+
+  it('🔴 FF11 409 plan_changed → ถามราคาใหม่ ไม่โชว์ดวง', async () => {
+    stub({ postStatus: 409, postBody: { code: 'plan_changed' } })
+    mount()
+    fireEvent.click(await waitFor(() => screen.getByTestId('friend-fortune-read')))
+    const quoteGets = () => (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter((c) => String(c[0]).includes('/api/v2/friends/reading?') )
+    await waitFor(() => expect(quoteGets().length).toBe(2))
+    expect(screen.queryByTestId('friend-fortune-result')).toBeNull()
   })
 })

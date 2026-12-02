@@ -3,8 +3,11 @@
 // ลำดับของจอ = กติกาของเงิน:
 //   1) ถามราคาก่อน (GET /api/v2/friends/reading) — ยังไม่คำนวณ ยังไม่หักชี แค่เปิดหน้าไม่มีค่าใช้จ่าย
 //   2) ผู้ใช้กด "ดูดวง" (ถ้าเป็นราคา 30 ชี ต้องยืนยันผ่าน SpendConfirmSheet ก่อน)
-//   3) POST /api/v2/friends/reading → server คำนวณก่อน แล้วค่อยบันทึกสล็อตฟรี/หักชี → ส่งดวง
-//      402 → ชีตชีไม่พอ (ยอดจากกระเป๋าจริง) · 502/503 → บอกว่าไม่สำเร็จ "ไม่มีการหักชี" + ลองใหม่
+//   3) POST /api/v2/friends/reading → server คำนวณก่อน แล้วค่อยเปิดเพื่อนคนนี้ (สิทธิ์ฟรี/หัก 30 ชีครั้งเดียว) → ส่งดวง
+//      402 → ชีตชีไม่พอ (ยอดจากกระเป๋าจริง) · 409 → ถามราคาใหม่ · 502/503 → บอกว่าไม่สำเร็จ "ไม่มีการหักชี" + ลองใหม่
+// slice 20 (เจ้าของ 2026-12-02): จ่ายครั้งเดียวต่อเพื่อน แล้วดูซ้ำฟรี · Free 0 / Plus 3 / Pro 10 คนฟรี · คู่ชวนกันเข้าแอปฟรี
+//   เพื่อนในแอปไม่เห็นผังดวง ปีเกิด เวลาเกิดของกัน — server ไม่ส่งมา จอจึงแสดงแค่ธาตุ วันเดือนเกิด และใจความดวง
+//   สวิตช์ปิด (available=false) → แสดงตัวเพื่อนกับดวงคู่ ไม่มีปุ่มดูดวง
 // เนื้อหาทุกบรรทัดมาจาก engine (ชะตา 4 เสา + ใจความดวง) — จอนี้ไม่แต่งเนื้อหาเอง
 import Head from "next/head"
 import Image from "next/image"
@@ -19,33 +22,43 @@ import type { QiSpendLine } from "@/features/v2-qi/qi-model"
 import type { ChartPayload } from "@/lib/chart/engine-chart"
 import { ZODIAC_TABLE } from "@/lib/personalization/zodiac"
 import { formatThaiDateAbbr } from "@/lib/v2/thai-date"
-import { FRIEND_READING_CODE, FRIEND_READING_QI, type ReadingBasis } from "../reading-policy"
+import { FRIEND_READING_CODE, FRIEND_READING_QI, type AllowanceTier, type ReadingBasis } from "../reading-policy"
 import { friendInitial } from "../friends-model"
 import { Portal } from "./Portal"
 import { FRIENDS_COMPAT_HREF } from "./FriendsListScreen"
 
 export const FRIENDS_LIST_HREF = "/v2/friends"
 
+export type FriendAllowance = { used: number; max: number; tier: AllowanceTier }
+
 export type FriendReadingQuote = {
   friend: { id: string; name: string; pictureUrl: string | null }
-  hasBirthTime: boolean
+  /** เพื่อนในแอป (บัญชีสมาชิก) — ไม่เห็นผังดวง ปีเกิด เวลาเกิด */
+  inApp?: boolean
+  /** false = สวิตช์ปิด: ไม่มีปุ่มดูดวง (plan = null) */
+  available?: boolean
+  hasBirthTime: boolean | null
   canCompute: boolean
-  plan: { basis: ReadingBasis; priceQi: number; freeUsedAfter: number | null }
+  plan: { basis: ReadingBasis; priceQi: number; includedUsedAfter: number } | null
   balance: number | null
-  freeSlots: { used: number; max: number } | null
+  allowance: FriendAllowance | null
 }
 
 type Luck = { label?: string | null; text?: string | null } | null
 export type FriendReadingResult = {
   ok: true
+  inApp?: boolean
   friend: { id: string; name: string; pictureUrl: string | null }
-  birth: { date: string; hasBirthTime: boolean }
-  chart: ChartPayload
-  pillars: { year: FriendPillar | null; month: FriendPillar | null; day: FriendPillar | null; hour: FriendPillar | null }
+  /** เพื่อนที่กรอกเอง: date + hasBirthTime · เพื่อนในแอป: dayMonth เท่านั้น */
+  birth: { date?: string; hasBirthTime?: boolean; dayMonth?: string }
+  /** เพื่อนในแอปไม่มี chart/pillars — มีแค่ธาตุ */
+  chart?: ChartPayload
+  pillars?: { year: FriendPillar | null; month: FriendPillar | null; day: FriendPillar | null; hour: FriendPillar | null }
+  element?: string | null
   reading: { prediction?: { personality?: string | null; habit?: string | null; love?: string | null } | null; cautions?: string[] | null; deity?: string | null; luck?: { year?: Luck; month?: Luck } | null } | null
   charge: { basis: ReadingBasis; qi: number }
   balance: number | null
-  freeSlots: { used: number; max: number } | null
+  allowance: FriendAllowance | null
 }
 type FriendPillar = { stem: string; branch: string; stemElement: string; branchElement: string }
 
@@ -55,25 +68,34 @@ export const FRIEND_READING_LINE: QiSpendLine = {
   qi: FRIEND_READING_QI,
   grant: { type: "credit", kind: "card_use", credits: 0 },
   title: "ดูดวงเพื่อน",
-  note: "ดูดวงของเพื่อนในรายชื่อ 1 ครั้ง",
+  note: "เปิดดูดวงของเพื่อน 1 คน จ่ายครั้งเดียว แล้วดูซ้ำได้ฟรี",
 }
 
 const qiText = (n: number) => n.toLocaleString("th-TH")
 
-/** ป้ายบอกราคาของการดู "ครั้งนี้" — null = ยังไม่รู้ราคา */
-export function priceText(q: Pick<FriendReadingQuote, "plan" | "balance" | "freeSlots">): string {
-  const { plan, balance, freeSlots } = q
-  if (plan.basis === "slot") return "สิทธิ์สมาชิก Pro — เพื่อนคนนี้อยู่ในสล็อตฟรีของคุณแล้ว ดูได้ไม่หักชี"
-  if (plan.basis === "new_slot") {
-    return `สิทธิ์สมาชิก Pro — ฟรี ${freeSlots?.max ?? ""} คนแรก (ใช้ไป ${freeSlots?.used ?? 0}/${freeSlots?.max ?? ""} คน)`
+const TIER_LABEL: Record<AllowanceTier, string> = { FREE: "Free", PLUS: "Plus", PRO: "Pro" }
+
+/** ป้ายบอกราคาของการดู "ครั้งนี้" */
+export function priceText(q: Pick<FriendReadingQuote, "plan" | "balance" | "allowance">): string {
+  const { plan, balance, allowance } = q
+  if (!plan) return ""
+  if (plan.basis === "referral") return "เพื่อนที่ชวนกันเข้าแอป ดูดวงกันได้ฟรี ไม่หักชี"
+  if (plan.basis === "unlocked") return "คุณเปิดดูดวงเพื่อนคนนี้แล้ว ดูซ้ำได้ฟรี"
+  if (plan.basis === "included") {
+    const max = allowance?.max ?? 0
+    return `สิทธิ์สมาชิก ${allowance ? TIER_LABEL[allowance.tier] : ""} ดูดวงเพื่อนฟรี ${max} คน (ใช้ไป ${allowance?.used ?? 0}/${max} คน)`
   }
-  return `ดู 1 ครั้งใช้ ${qiText(plan.priceQi)} QI${balance !== null ? ` · คงเหลือ ${qiText(balance)} QI` : ""}`
+  return `จ่าย ${qiText(plan.priceQi)} QI ครั้งเดียว แล้วดูเพื่อนคนนี้ซ้ำได้ฟรี${balance !== null ? ` · คงเหลือ ${qiText(balance)} QI` : ""}`
 }
 
 /** ข้อความหลังดวงออก: จ่ายอะไรไป — บอกตามที่ server ตอบ ไม่เดา */
-export function chargeText(c: FriendReadingResult["charge"], balance: number | null): string {
-  if (c.basis === "qi") return `หัก ${qiText(c.qi)} QI${balance !== null ? ` · คงเหลือ ${qiText(balance)} QI` : ""}`
-  return "ใช้สิทธิ์สมาชิก Pro — ไม่หักชี"
+export function chargeText(c: FriendReadingResult["charge"], balance: number | null, allowance: FriendAllowance | null = null): string {
+  if (c.basis === "qi") return `หัก ${qiText(c.qi)} QI · ครั้งต่อไปดูเพื่อนคนนี้ฟรี${balance !== null ? ` · คงเหลือ ${qiText(balance)} QI` : ""}`
+  if (c.basis === "included") {
+    return `ใช้สิทธิ์สมาชิก ${allowance ? TIER_LABEL[allowance.tier] : ""} (${allowance?.used ?? 0}/${allowance?.max ?? 0} คน) — ไม่หักชี`
+  }
+  if (c.basis === "referral") return "เพื่อนที่ชวนกันเข้าแอป — ไม่หักชี"
+  return "ดูซ้ำฟรี — ไม่หักชี"
 }
 
 function Section({ title, children, testId }: { title: string; children: React.ReactNode; testId?: string }) {
@@ -105,7 +127,7 @@ export function FriendFortuneScreen({ friendId }: { friendId: string }) {
         const r = await fetch(`/api/v2/friends/reading?id=${encodeURIComponent(friendId)}`)
         const j = (await r.json().catch(() => null)) as Partial<FriendReadingQuote> | null
         if (!alive) return
-        if (!r.ok || !j?.friend || !j.plan) {
+        if (!r.ok || !j?.friend || (j.available !== false && !j.plan)) {
           setQuoteStatus(r.status || 500)
           return
         }
@@ -137,11 +159,17 @@ export function FriendFortuneScreen({ friendId }: { friendId: string }) {
         setReadError({ kind: "notFound" })
         return
       }
+      if (r.status === 409 && (j as { code?: unknown } | null)?.code === "plan_changed") {
+        // สิทธิ์ฟรีหมดระหว่างทาง — ถามราคาใหม่ ให้ผู้ใช้เห็นราคาก่อนจ่าย
+        setConfirming(false)
+        setAttempt((a) => a + 1)
+        return
+      }
       if (r.status === 503) {
         setReadError({ kind: "notReady" })
         return
       }
-      if (!r.ok || !j?.ok || !j.reading || !j.chart) {
+      if (!r.ok || !j?.ok || !j.reading || (!j.inApp && !j.chart)) {
         setReadError({ kind: "failed" })
         return
       }
@@ -155,7 +183,7 @@ export function FriendFortuneScreen({ friendId }: { friendId: string }) {
   }, [friendId])
 
   const onPrimary = () => {
-    if (!quote || busy) return
+    if (!quote?.plan || busy) return
     if (quote.plan.basis === "qi") {
       // รู้ยอดและรู้ว่าไม่พอ → เปิดชีตชีไม่พอเลย ไม่ต้องให้ engine คำนวณฟรี (ไม่รู้ยอด → ให้ยืนยันก่อนแล้ว server ตัดสิน)
       if (quote.balance !== null && quote.balance < quote.plan.priceQi) setInsufficient(quote.balance)
@@ -199,7 +227,19 @@ export function FriendFortuneScreen({ friendId }: { friendId: string }) {
         </div>
       )}
 
-      {quote && !result && (
+      {quote && !quote.plan && !result && (
+        // สวิตช์ปิด: แค่ตัวเพื่อน (ดวงคู่และการ์ดชวนเพื่อนอยู่ข้างล่าง) — ไม่มีปุ่ม ไม่มีราคา
+        <SectionCard testId="friend-fortune-identity">
+          <div className="flex items-center gap-3">
+            <span className="relative grid size-12 flex-none place-items-center overflow-hidden rounded-full bg-v3-sapphire text-[16px] font-bold text-white">
+              {pic ? <Image src={pic} alt="" fill sizes="48px" style={{ objectFit: "cover" }} /> : <span>{friendInitial(friendForInitial)}</span>}
+            </span>
+            <p className="min-w-0 flex-1 truncate text-[16px] font-bold leading-6 text-v3-navy" data-testid="friend-fortune-name">{quote.friend.name}</p>
+          </div>
+        </SectionCard>
+      )}
+
+      {quote?.plan && !result && (
         <div className="mt-3 flex flex-col gap-3">
           {/* ตัวตนเพื่อน + ราคา + ปุ่มดู — ยังไม่มีการคำนวณ/หักชีจนกว่าจะกด */}
           <SectionCard testId="friend-fortune-gate">
@@ -209,7 +249,7 @@ export function FriendFortuneScreen({ friendId }: { friendId: string }) {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[16px] font-bold leading-6 text-v3-navy" data-testid="friend-fortune-name">{quote.friend.name}</p>
-                {quote.hasBirthTime === false && <p className="text-[12px] leading-[18px] text-v3-text-body">ไม่ทราบเวลาเกิด — จะไม่แสดงเสาชั่วโมง</p>}
+                {!quote.inApp && quote.hasBirthTime === false && <p className="text-[12px] leading-[18px] text-v3-text-body">ไม่ทราบเวลาเกิด — จะไม่แสดงเสาชั่วโมง</p>}
               </div>
             </div>
             <p className="mt-4 text-[13px] leading-5 text-v3-text-body" data-testid="friend-fortune-price">{priceText(quote)}</p>
@@ -222,7 +262,11 @@ export function FriendFortuneScreen({ friendId }: { friendId: string }) {
                 วันเกิดของเพื่อนคนนี้ยังใช้คำนวณไม่ได้ — แก้ไขได้จากหน้าดูดวงคู่ <Link href={FRIENDS_COMPAT_HREF} className="font-bold text-v3-sapphire">ไปแก้ไข</Link>
               </p>
             )}
-            <p className="mt-3 text-[11px] leading-4 text-v3-text-muted">ดวงคำนวณจากวันเกิดที่คุณบันทึกไว้ของเพื่อน · นอกสิทธิ์ฟรีจะหัก QI ทุกครั้งที่ดู</p>
+            <p className="mt-3 text-[11px] leading-4 text-v3-text-muted" data-testid="friend-fortune-gate-note">
+              {quote.inApp
+                ? "ดวงคำนวณจากโปรไฟล์ของเพื่อน · ไม่แสดงปีเกิด เวลาเกิด และผังดวงของเพื่อนในแอป"
+                : "ดวงคำนวณจากวันเกิดที่คุณบันทึกไว้ของเพื่อน · จ่ายครั้งเดียวต่อเพื่อนหนึ่งคน ดูซ้ำได้ฟรี"}
+            </p>
           </SectionCard>
 
           {busy && (
@@ -252,7 +296,7 @@ export function FriendFortuneScreen({ friendId }: { friendId: string }) {
         <div className="mt-3 flex flex-col gap-3" data-testid="friend-fortune-result">
           <ResultHero result={result} />
           {result.charge && (
-            <p className="text-center text-[12px] font-semibold text-v3-text-body" data-testid="friend-fortune-charge">{chargeText(result.charge, result.balance)}</p>
+            <p className="text-center text-[12px] font-semibold text-v3-text-body" data-testid="friend-fortune-charge">{chargeText(result.charge, result.balance, result.allowance)}</p>
           )}
           {result.reading?.prediction?.personality && <Section title="บุคลิก" testId="friend-fortune-personality"><p className={PROSE}>{result.reading.prediction.personality}</p></Section>}
           {result.reading?.prediction?.habit && <Section title="นิสัย" testId="friend-fortune-habit"><p className={PROSE}>{result.reading.prediction.habit}</p></Section>}
@@ -267,12 +311,14 @@ export function FriendFortuneScreen({ friendId }: { friendId: string }) {
           {result.reading?.deity && <Section title="เทพประจำตัว" testId="friend-fortune-deity"><p className={PROSE}>{result.reading.deity}</p></Section>}
           {result.reading?.luck?.year?.text && <Section title="จังหวะปีนี้" testId="friend-fortune-luck-year"><p className={PROSE}>{result.reading.luck.year.text}</p></Section>}
           {result.reading?.luck?.month?.text && <Section title="จังหวะเดือนนี้" testId="friend-fortune-luck-month"><p className={PROSE}>{result.reading.luck.month.text}</p></Section>}
-          <p className="px-1 text-center text-[11px] leading-4 text-v3-text-muted">ดวงนี้คำนวณจากข้อมูลวันเกิดที่คุณกรอกไว้ ใช้เป็นแนวทางเท่านั้น</p>
+          <p className="px-1 text-center text-[11px] leading-4 text-v3-text-muted">
+            {result.inApp ? "ดวงนี้คำนวณจากโปรไฟล์ของเพื่อน ใช้เป็นแนวทางเท่านั้น" : "ดวงนี้คำนวณจากข้อมูลวันเกิดที่คุณกรอกไว้ ใช้เป็นแนวทางเท่านั้น"}
+          </p>
         </div>
       )}
 
       {/* ชีตยืนยันราคา / ชีตชีไม่พอ — ผ่าน Portal เพราะจอนี้มีแถบเมนูล่าง (ดูหมายเหตุใน Portal.tsx) */}
-      {quote && (
+      {quote?.plan && (
         <Portal>
           {confirming && (
             <ReadingConfirmSheet
@@ -316,7 +362,7 @@ function ReadingConfirmSheet({ friendName, priceQi, balance, busy, onClose, onCo
     <SheetShell label="ยืนยันการใช้ QI" onClose={() => !busy && onClose()}>
       <div className="flex flex-col items-center gap-1 text-center">
         <h2 className="text-[18px] font-bold leading-7 text-v3-navy" data-testid="friend-fortune-confirm-title">ดูดวงของ{friendName}</h2>
-        <p className="max-w-xs text-[13px] leading-5 text-v3-text-body">ดูดวงเพื่อนคนนี้ 1 ครั้ง ใช้ {qiText(priceQi)} QI</p>
+        <p className="max-w-xs text-[13px] leading-5 text-v3-text-body">จ่าย {qiText(priceQi)} QI ครั้งเดียว แล้วดูดวงเพื่อนคนนี้ซ้ำได้ฟรี</p>
       </div>
       <dl className="mt-4 flex flex-col gap-3 rounded-[16px] bg-v3-blush-tint px-4 py-4 text-[14px]" data-testid="friend-fortune-confirm-breakdown">
         <div className="flex items-center justify-between">
@@ -346,11 +392,12 @@ function ReadingConfirmSheet({ friendName, priceQi, balance, busy, onClose, onCo
 
 /** ชะตาของเพื่อน: อักษรแรกของชื่อ/รูป · ธาตุ + หยาง-หยิน · นักษัตรปีเกิด · เสา 4 ต้น (ไม่มีเสาชั่วโมงเมื่อไม่ทราบเวลา) */
 function ResultHero({ result }: { result: FriendReadingResult }) {
+  if (result.inApp) return <InAppHero result={result} />
   const pic = (result.friend.pictureUrl ?? "").trim()
   const el = result.pillars?.day?.stemElement || ""
   const power = result.chart?.summary?.power === "YIN" ? "หยิน" : result.chart?.summary?.power === "YANG" ? "หยาง" : ""
   const animal = ZODIAC_TABLE.find((z) => z.branch === result.chart?.yearOfZodiac?.below)?.th ?? ""
-  const birthDate = formatThaiDateAbbr(result.birth.date)
+  const birthDate = formatThaiDateAbbr(result.birth.date ?? "")
   const pillars: Array<[string, FriendPillar | null]> = [
     ["ปี", result.pillars?.year ?? null],
     ["เดือน", result.pillars?.month ?? null],
@@ -398,6 +445,31 @@ function ResultHero({ result }: { result: FriendReadingResult }) {
         {!result.birth.hasBirthTime && <p className="mt-2 text-[11px] leading-4 text-v3-text-muted">ไม่ทราบเวลาเกิด จึงไม่แสดงเสาชั่วโมง</p>}
       </SectionCard>
     </div>
+  )
+}
+
+/** เพื่อนในแอป (slice 20): ชื่อ/รูป · วันและเดือนเกิด · ธาตุ — ไม่มีเสา 4 ต้น ปีนักษัตร ปีเกิด หรือเวลาเกิด */
+function InAppHero({ result }: { result: FriendReadingResult }) {
+  const pic = (result.friend.pictureUrl ?? "").trim()
+  const dm = (result.birth.dayMonth ?? "").trim()
+  const el = (result.element ?? "").trim()
+  return (
+    <SectionCard testId="friend-fortune-hero">
+      <div className="flex items-center gap-3">
+        <span className="relative grid size-14 flex-none place-items-center overflow-hidden rounded-full bg-v3-sapphire text-[18px] font-bold text-white">
+          {pic ? <Image src={pic} alt="" fill sizes="56px" style={{ objectFit: "cover" }} /> : <span>{friendInitial({ id: result.friend.id, name: result.friend.name })}</span>}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[18px] font-black leading-6 text-v3-navy" data-testid="friend-fortune-result-name">{result.friend.name}</p>
+          {dm && <p className="text-[12px] leading-[18px] text-v3-text-body" data-testid="friend-fortune-daymonth">เกิด {dm}</p>}
+        </div>
+      </div>
+      {el && (
+        <div className="mt-3 flex flex-wrap gap-2" data-testid="friend-fortune-tags">
+          <span className="rounded-full bg-v3-sky-tint px-3 py-1 text-[12px] font-bold text-v3-sapphire">ธาตุ{el}</span>
+        </div>
+      )}
+    </SectionCard>
   )
 }
 
