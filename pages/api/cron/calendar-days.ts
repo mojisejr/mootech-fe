@@ -2,6 +2,8 @@
 // GET /api/cron/calendar-days?kind=good_day|caution_day, called by the host scheduler at that Bangkok hour.
 //   good_day     tomorrow is golden (A+ A A−) → "พรุ่งนี้เป็นวันดีของคุณ N%"   default ON
 //   caution_day  today is an avoid day        → "วันนี้เป็นวันที่ควรระวัง N%"  default OFF
+//                The lock screen shows only a teaser, and a member whose morning push already says it today gets
+//                no caution push (owner, 2026-12-03); the centre keeps the full words.
 // Who: members with a push subscription whose switch is on (no calendar_push row = Figma's default). Claim first
 // (mark *_sent_date = today, at-most-once per day like daily-fortune), then send outside the statement. Each push
 // sent is also written to member_notification for the notification centre (slice 18).
@@ -16,7 +18,8 @@ import { isAuthorized } from '@/lib/push/authorize'
 import { bkkDateOf } from '@/lib/v2/daily-fortune-access'
 import { testOnlyUserIds } from './daily-fortune'
 import {
-  CALENDAR_PUSH_TIME, addDaysIso, cautionDayNotice, goodDayNotice, readMemberDay, recordNotification, type CalendarPushKind,
+  CALENDAR_PUSH_TIME, addDaysIso, cautionDayNotice, cautionDayTeaser, goodDayNotice, morningPushCoversCaution, readMemberDay,
+  recordNotification, type CalendarPushKind,
 } from '@/lib/push/calendar-days'
 
 const isKind = (v: unknown): v is CalendarPushKind => v === 'good_day' || v === 'caution_day'
@@ -56,18 +59,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const rows = Array.isArray(claimed) ? claimed : ((claimed as { rows?: Array<{ userId: string }> }).rows ?? [])
   const repo = createDbRepo(db)
   const day = kind === 'good_day' ? addDaysIso(today, 1) : today
-  let sent = 0, notThatDay = 0, unknown = 0, noDevice = 0, failed = 0, deletedSubscriptions = 0
+  let sent = 0, notThatDay = 0, unknown = 0, noDevice = 0, failed = 0, deletedSubscriptions = 0, coveredByMorning = 0
   for (const row of rows) {
     try {
       const read = await readMemberDay(row.userId, day)
       if (!read) { unknown += 1; continue }
       const notice = kind === 'good_day' ? goodDayNotice(read, day) : cautionDayNotice(read, day)
       if (!notice) { notThatDay += 1; continue }
+      if (kind === 'caution_day' && await morningPushCoversCaution(row.userId, now)) { coveredByMorning += 1; continue }
       const subs = await repo.loadSubscriptions(row.userId)
       if (subs.length === 0) { noDevice += 1; continue }
+      const payload = kind === 'caution_day' ? cautionDayTeaser(notice) : notice
       let delivered = false
       for (const sub of subs) {
-        const outcome = await sendPush(sub, notice)
+        const outcome = await sendPush(sub, payload)
         if (outcome.status === 'ok') delivered = true
         else if (outcome.status === 'gone') { await repo.deleteSubscription(sub.id); deletedSubscriptions += 1 }
       }
@@ -76,5 +81,5 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       failed += 1
     }
   }
-  return res.status(200).json({ ok: true, kind, day, claimed: rows.length, sent, notThatDay, unknown, noDevice, failed, deletedSubscriptions, testOnly: only ? only.length : 0 })
+  return res.status(200).json({ ok: true, kind, day, claimed: rows.length, sent, notThatDay, coveredByMorning, unknown, noDevice, failed, deletedSubscriptions, testOnly: only ? only.length : 0 })
 }

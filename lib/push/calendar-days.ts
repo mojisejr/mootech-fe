@@ -15,6 +15,7 @@ import { GOLDEN_GRADES } from '@/features/v2-calendar/golden-day'
 import { isAvoidDay } from './avoid-day'
 import { bestWorstText } from '@/pages/api/home-fortune'
 import type { PushPayload } from './payload'
+import { dailyFortunePrefOn, resolveDailyReminderAccess } from '@/lib/v2/daily-fortune-reminder'
 
 export type CalendarPushKind = 'good_day' | 'caution_day'
 export const CALENDAR_PUSH_TIME: Record<CalendarPushKind, { hour: number; minute: number }> = {
@@ -71,6 +72,15 @@ export function cautionDayNotice(day: DayRead | null | undefined, date: string):
   return { title: `วันนี้เป็นวันที่ควรระวัง ${p}%`, body: worst ? `เลี่ยง${worst}` : 'เปิดดูว่าควรเลี่ยงอะไร', url: `/v2/calendar/${date}` }
 }
 
+/**
+ * What the caution push shows on the lock screen: a teaser only, never the percent or what to avoid (slice 10's
+ * rule, kept for this push by the owner on 2026-12-03). The full words of `cautionDayNotice` still go to the
+ * notification centre, which is inside the app. PURE
+ */
+export function cautionDayTeaser(notice: PushPayload): PushPayload {
+  return { title: 'วันนี้เป็นวันที่ควรระวัง', body: 'แตะเพื่อดูว่าวันนี้ควรเลี่ยงอะไร', url: notice.url }
+}
+
 const rowsOf = (r: unknown): Record<string, unknown>[] =>
   (Array.isArray(r) ? r : (r as { rows?: Record<string, unknown>[] })?.rows ?? []) as Record<string, unknown>[]
 
@@ -107,5 +117,22 @@ export async function recordNotification(userId: string, kind: CalendarPushKind,
       INSERT INTO member_notification (user_id, kind, title, body, url) VALUES (${userId}, ${kind}, ${p.title}, ${p.body}, ${p.url})`)
   } catch {
     /* the push itself went out; the centre just misses this one */
+  }
+}
+
+/**
+ * Does the member's morning push (slice 10) already carry the avoid line today? A caution day is the same avoid
+ * day, so the morning push says it whenever it goes out: the member has a reminder row, is entitled today and has
+ * the daily switch on. Then the caution push would repeat it and is skipped (owner, 2026-12-03). Anything
+ * unreadable counts as not covered, so the caution push still goes.
+ */
+export async function morningPushCoversCaution(userId: string, now: Date = new Date()): Promise<boolean> {
+  try {
+    const row = rowsOf(await db.execute(sql`SELECT 1 AS one FROM daily_fortune_reminder WHERE user_id = ${userId} LIMIT 1`))[0]
+    if (!row) return false
+    if (!(await resolveDailyReminderAccess(userId, now)).allowed) return false
+    return (await dailyFortunePrefOn(userId)) === true
+  } catch {
+    return false
   }
 }
