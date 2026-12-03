@@ -8,6 +8,7 @@
 import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { listRanWithMe } from '@/lib/v2/friend-link'
+import { blockedSql } from '@/lib/v2/friend-privacy'
 import { lookBackHref } from '@/features/v2-friends/in-app'
 
 const rowsOf = (r: unknown): Array<Record<string, unknown>> =>
@@ -47,6 +48,7 @@ export async function listCentre(userId: string): Promise<{ items: CentreItem[];
       SELECT r.id::text AS id, u.name, u.picture_url, r.created_at FROM bazi_referral_redemption r
         JOIN "user" u ON u.user_id = r.referee_anon_id
        WHERE r.referrer_anon_id = ${userId} AND r.created_at > now() - interval '30 days'
+         AND NOT ${blockedSql(userId, sql`r.referee_anon_id`)} -- a member either side blocked is not listed (owner, 2026-12-03)
        ORDER BY r.created_at DESC LIMIT 20`).then(rowsOf),
     db.execute(sql`SELECT read_at FROM notification_read WHERE user_id = ${userId} LIMIT 1`).then(rowsOf),
   ])

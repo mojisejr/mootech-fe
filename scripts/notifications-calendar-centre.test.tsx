@@ -17,6 +17,9 @@ const h = vi.hoisted(() => ({
   sent: [] as Array<{ title: string; url: string }>,
   day: null as unknown,
   ran: [] as unknown[],
+  reminderRow: false,
+  access: true,
+  pref: true as boolean | null,
 }))
 function sqlOf(q: { queryChunks?: unknown } | null | undefined): { text: string; values: unknown[] } {
   let text = ''
@@ -41,6 +44,7 @@ vi.mock('@/lib/db', () => ({
       h.executes.push(s)
       if (s.text.includes('INSERT INTO calendar_push (user_id, good_sent_date)') || s.text.includes('INSERT INTO calendar_push (user_id, caution_sent_date)')) return h.claim
       if (s.text.includes('SELECT good_day, caution_day')) return h.prefRow ? [h.prefRow] : []
+      if (s.text.includes('FROM daily_fortune_reminder')) return h.reminderRow ? [{ one: 1 }] : []
       return []
     },
   },
@@ -53,10 +57,14 @@ vi.mock('@/lib/push/calendar-days', async (orig) => {
   const real = await orig<typeof import('@/lib/push/calendar-days')>()
   return { ...real, readMemberDay: async () => h.day }
 })
+vi.mock('@/lib/v2/daily-fortune-reminder', () => ({
+  resolveDailyReminderAccess: async () => ({ allowed: h.access }),
+  dailyFortunePrefOn: async () => h.pref,
+}))
 vi.mock('next/router', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), query: {}, pathname: '/v2/notifications', asPath: '/v2/notifications' }) }))
 vi.mock('next/head', () => ({ default: () => null }))
 
-import { cautionDayNotice, goodDayNotice, thaiDayLabel } from '@/lib/push/calendar-days'
+import { cautionDayNotice, cautionDayTeaser, goodDayNotice, thaiDayLabel } from '@/lib/push/calendar-days'
 import cron from '@/pages/api/cron/calendar-days'
 import prefs from '@/pages/api/v2/calendar-push-prefs'
 import { listCentre } from '@/lib/v2/notification-centre'
@@ -69,7 +77,7 @@ async function call(handler: (req: never, res: never) => unknown, req: Record<st
   await handler(req as never, res as never)
   return res
 }
-beforeEach(() => { h.executes = []; h.claim = []; h.prefRow = null; h.sent = []; h.day = null; h.ran = []; vi.unstubAllEnvs() })
+beforeEach(() => { h.executes = []; h.claim = []; h.prefRow = null; h.sent = []; h.day = null; h.ran = []; h.reminderRow = false; h.access = true; h.pref = true; vi.unstubAllEnvs() })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
 describe('17 · the words', () => {
@@ -189,5 +197,63 @@ describe('18 · the centre', () => {
   it('the bell opens the centre', () => {
     expect(src('features/v2-home/components/V2HomeScreen.tsx')).toContain('<TopBarBell variant="solid" href="/v2/notifications" />')
     expect(src('features/v2-shell/components/AppHeader.tsx')).toContain("bellHref = '/v2/notifications'")
+  })
+})
+
+describe('17 · caution push follow-ups (owner, 2026-12-03)', () => {
+  const avoid = { grade: 'C-', overallPercent: 34, facets: [{ percent: 30, label: 'การเงิน' }], summaryItems: [{ key: 'worst', text: 'การตัดสินใจเรื่องเงินก้อนใหญ่' }] }
+  const run = async () => {
+    vi.stubEnv('CRON_SECRET', 'sec')
+    vi.useFakeTimers({ now: new Date('2026-07-14T00:00:00Z') }) // 07:00 Bangkok
+    h.claim = [{ userId: 'u1' }]
+    h.day = avoid
+    return call(cron, { method: 'GET', headers: { authorization: 'Bearer sec' }, query: { kind: 'caution_day' } })
+  }
+  it('the lock screen gets a teaser only; the centre keeps the full words', async () => {
+    const r = await run()
+    expect(r.body).toMatchObject({ claimed: 1, sent: 1, coveredByMorning: 0 })
+    expect(h.sent).toEqual([{ title: 'วันนี้เป็นวันที่ควรระวัง', body: 'แตะเพื่อดูว่าวันนี้ควรเลี่ยงอะไร', url: '/v2/calendar/2026-07-14' }])
+    expect(JSON.stringify(h.sent)).not.toMatch(/34|เลี่ยงการ/)
+    const rec = h.executes.find((e) => e.text.includes('INSERT INTO member_notification'))!
+    expect(rec.values).toEqual(expect.arrayContaining(['caution_day', 'วันนี้เป็นวันที่ควรระวัง 34%', 'เลี่ยงการตัดสินใจเรื่องเงินก้อนใหญ่']))
+  })
+  it('teaser is pure and keeps the link', () => {
+    expect(cautionDayTeaser({ title: 'x 1%', body: 'เลี่ยงy', url: '/v2/calendar/2026-07-14' })).toEqual({ title: 'วันนี้เป็นวันที่ควรระวัง', body: 'แตะเพื่อดูว่าวันนี้ควรเลี่ยงอะไร', url: '/v2/calendar/2026-07-14' })
+  })
+  it('skipped when the morning push already says it: reminder row, entitled, switch on', async () => {
+    h.reminderRow = true
+    const r = await run()
+    expect(r.body).toMatchObject({ claimed: 1, sent: 0, coveredByMorning: 1 })
+    expect(h.sent).toEqual([])
+    expect(h.executes.some((e) => e.text.includes('INSERT INTO member_notification'))).toBe(false)
+  })
+  it.each([
+    ['no reminder row', { reminderRow: false, access: true, pref: true }],
+    ['not entitled today', { reminderRow: true, access: false, pref: true }],
+    ['daily switch off', { reminderRow: true, access: true, pref: false }],
+    ['daily switch unreadable', { reminderRow: true, access: true, pref: null }],
+  ])('still sent when the morning push will not say it: %s', async (_n, st) => {
+    Object.assign(h, st)
+    const r = await run()
+    expect(r.body).toMatchObject({ sent: 1, coveredByMorning: 0 })
+  })
+  it('the good-day push is unchanged by these rules', async () => {
+    h.reminderRow = true
+    vi.stubEnv('CRON_SECRET', 'sec')
+    vi.useFakeTimers({ now: new Date('2026-07-14T13:00:00Z') })
+    h.claim = [{ userId: 'u1' }]
+    h.day = { grade: 'A', overallPercent: 85, summaryItems: [{ key: 'best', text: 'งาน' }] }
+    const r = await call(cron, { method: 'GET', headers: { authorization: 'Bearer sec' }, query: { kind: 'good_day' } })
+    expect(r.body).toMatchObject({ sent: 1, coveredByMorning: 0 })
+    expect(h.sent[0].title).toBe('พรุ่งนี้เป็นวันดีของคุณ 85%')
+  })
+})
+
+describe('18 · a blocked member is not listed (owner, 2026-12-03)', () => {
+  it('the joined-with-your-code list excludes a block either way', async () => {
+    await listCentre('me')
+    const joined = h.executes.find((e) => e.text.includes('WHERE r.referrer_anon_id = ?'))!
+    expect(joined.text).toContain('NOT EXISTS (SELECT 1 FROM friend_block fb WHERE (fb.user_id = ? AND fb.member_id = r.referee_anon_id) OR (fb.user_id = r.referee_anon_id AND fb.member_id = ?))')
+    expect(joined.values.filter((v) => v === 'me').length).toBe(3)
   })
 })
