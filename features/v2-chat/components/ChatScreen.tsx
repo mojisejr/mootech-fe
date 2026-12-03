@@ -44,6 +44,7 @@ const CHAT_CANVAS = "#F6ECF0" // = พื้นล่างสุดของ ba
 import { isGoodDayQuestion, parseThaiDates, shortThaiDate } from "../good-day-dates"
 import { SUGGESTED_QUESTIONS, SUGGESTED_QUESTION_ITEMS } from "@/constants/suggested-questions"
 import { thaiBreakable } from "@/lib/th/thai-breakable"
+import { AnswerBody } from "./AnswerCard"
 
 // เพอร์โซนา 2 แบบ (เสี่ยวมู่ ชาย / เสี่ยวมี่ หญิง) × 4 ท่าตามอารมณ์คำตอบ
 type PersonaKey = "mu" | "mi"
@@ -284,22 +285,23 @@ export function ChatScreen() {
   useCanvasColor(CHAT_CANVAS)
 
   // #5 (2026-09-13): มาสคอต ย่อ/ขยายได้เอง (กดพับเก็บเพื่ออ่านเต็มจอ) — จำสถานะไว้ใน localStorage
-  const [mascotOpen, setMascotOpen] = useState(true)
+  // slice 22 (owner 2026-12-03): ถ้ายังไม่เคยเลือกเอง มาสคอตเปิดตอนยังไม่มีบทสนทนา แล้วย่อเองเมื่อเริ่มคุย
+  // (ให้คำตอบมีที่บนจอเล็ก) — คนที่เคยกดย่อ/ขยายเองแล้วได้ค่าที่เลือกไว้เสมอ
+  const [mascotChoice, setMascotChoice] = useState<boolean | null>(null)
   useEffect(() => {
     try {
       const v = window.localStorage.getItem("mumate:chat:mascotOpen")
-      if (v === "0") setMascotOpen(false)
+      if (v === "0" || v === "1") setMascotChoice(v === "1")
     } catch {
-      /* localStorage ใช้ไม่ได้ → ค่าเริ่มต้น เปิดไว้ */
+      /* localStorage ใช้ไม่ได้ → ตามบทสนทนา */
     }
   }, [])
+  const mascotOpen = mascotChoice ?? turns.length === 0
   const toggleMascot = useCallback(() => {
-    setMascotOpen((v) => {
-      const next = !v
-      try { window.localStorage.setItem("mumate:chat:mascotOpen", next ? "1" : "0") } catch { /* ไม่เป็นไร */ }
-      return next
-    })
-  }, [])
+    const next = !mascotOpen
+    setMascotChoice(next)
+    try { window.localStorage.setItem("mumate:chat:mascotOpen", next ? "1" : "0") } catch { /* ไม่เป็นไร */ }
+  }, [mascotOpen])
 
   return (
     <div
@@ -442,7 +444,7 @@ export function ChatScreen() {
 
       {/* messages */}
       <div className="min-h-0 w-full flex-1 overflow-y-auto px-4">
-        <div className="mx-auto flex w-full max-w-[430px] flex-col gap-2 pb-2 pt-2">
+        <div className="mx-auto flex w-full max-w-[430px] flex-col gap-4 pb-2 pt-2">
           {/* greeting bubble (Figma copy — see TODO(figma-copy)) */}
           <div data-testid="chat-greeting" className="max-w-[92%] self-start break-keep rounded-[18px] border border-[#D88FA9] bg-white px-4 py-3 text-[14px] leading-[22px] text-v3-navy shadow-[0_2px_8px_rgba(11,48,91,0.12),0_1px_4px_rgba(216,143,169,0.35)]">
             {thaiBreakable(activePersona.greeting)}
@@ -450,12 +452,22 @@ export function ChatScreen() {
 
           {turns.map((t, i) =>
             t.role === "assistant" ? (
-              <div key={t.id} className="flex max-w-[92%] flex-col gap-2 self-start">
+              <div key={t.id} className="flex w-full flex-col gap-2 self-start">
+                {/* slice 22 — design D: ชื่อและรูปคนตอบเหนือการ์ด แล้วการ์ดคำตอบกว้างเต็มแถว */}
+                <div className="flex items-center gap-2 pl-1">
+                  <Image src={activePersona.poses.greet} alt="" width={28} height={28} className="size-7 rounded-full bg-white object-cover" />
+                  <span className="text-[13px] font-bold text-v3-navy">{activePersona.name}</span>
+                </div>
                 <div
                   data-testid="chat-bubble-ai"
-                  className="whitespace-pre-line break-keep rounded-[18px] border border-[#D88FA9] bg-white px-4 py-3 text-[14px] leading-[22px] text-v3-navy shadow-[0_2px_8px_rgba(11,48,91,0.12),0_1px_4px_rgba(216,143,169,0.35)]"
+                  data-failed={t.failed ? "1" : undefined}
+                  className={t.failed
+                    ? "break-keep rounded-[20px] border border-[#F2D3B3] bg-[#FFF9F2] px-4 py-4 text-[14px] leading-[24px] text-[#6B4A2B] shadow-[0_4px_16px_rgba(11,48,91,0.06)]"
+                    : "break-keep rounded-[20px] border border-[#E6ECF7] bg-white px-4 py-4 text-[15px] leading-[26px] text-[#2B3A55] shadow-[0_4px_16px_rgba(11,48,91,0.08)]"}
                 >
-                  {t.loading && !t.content ? <TypingDots personaName={activePersona.name} /> : thaiBreakable(t.content)}
+                  {t.loading && !t.content ? <TypingDots personaName={activePersona.name} />
+                    : t.failed ? thaiBreakable(t.content)
+                    : <AnswerBody text={t.content} />}
                 </div>
                 {!t.loading && t.content.trim() && (
                   <GoodDayReminders answer={t.content} question={turns.slice(0, i).reverse().find((x) => x.role === "user")?.content ?? ""} />
@@ -465,7 +477,7 @@ export function ChatScreen() {
               <div key={t.id} className="max-w-[85%] self-end">
                 <div
                   data-testid="chat-bubble-user"
-                  className="whitespace-pre-line break-keep v3-shadow-line rounded-[18px] bg-v3-sapphire px-4 py-3 text-[14px] leading-[22px] text-white"
+                  className="whitespace-pre-line break-keep v3-shadow-line rounded-[20px] rounded-tr-[6px] bg-v3-sapphire px-[18px] py-3 text-[15px] leading-[24px] text-white"
                 >
                   {thaiBreakable(t.content)}
                 </div>
