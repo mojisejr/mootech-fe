@@ -23,8 +23,9 @@
 //   • มีโปร (GET /api/v2/limited-offer ตอบ offer) → ขึ้นก่อนป๊อปอัปเช็กอิน และใช้โควตา "ครั้งเดียวต่อ session" ร่วมกัน
 //   • ราคาเดิม/ราคาโปรมาจากเซิร์ฟเวอร์ (ตัวคิดเดียวกับ checkout) · นาฬิกานับถอยหลัง = เวลาที่เหลือจริงถึงวันหมดโค้ด
 //     (ไม่ใช่ตัวจับเวลา 15 นาทีแบบในเฟรม — ไม่ทำให้ผู้ใช้เข้าใจว่าโปรหมดทั้งที่ยังใช้ได้) · โค้ดไม่มีวันหมด = ไม่โชว์นาฬิกา
-//   • "ซื้อเลย" = ไป checkout พร้อมโค้ด · "ไว้ก่อน" = ปิดรอบนี้ · หมดเวลาแล้ว (cache เก่า) = ปุ่มซื้อใช้ไม่ได้ ไปร้านแทน
-//   • ยังไม่มี artwork จากน้องเซิน → รอบนี้เป็นการ์ดตัวอักษร/ตัวเลข สีตามชุดของแอป
+//   • "ซื้อเลย" = ไป checkout พร้อมโค้ด · "ไว้ทีหลัง" = ปิดรอบนี้ · หมดเวลาแล้ว (cache เก่า) = การ์ดหมดเวลา ปุ่มเทากดไม่ได้ (slice 14)
+//   • artwork: ตัดจากเฟรม Figma 55755:3390 (slice 21, เจ้าของสั่ง 2026-12-03 ไม่ต้องรอน้องเซิน) · ตัวหนังสือ/ราคา/นาฬิกายังเป็นของจริงจากเซิร์ฟเวอร์
+//   • นาฬิกาในเฟรม "15:00" = แค่ตัวอย่าง · "ไว้ทีหลัง" = ปิดรอบนี้
 import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import { useRouter } from 'next/router'
@@ -35,6 +36,30 @@ import { LIMITED_OFFER_HREF, formatCountdown, parseOffer, type LimitedOffer } fr
 import { track } from '@/lib/analytics/track'
 
 const CHECKIN = { src: '/images/v2/popup/checkin.png', href: '/v2/qi/checkin', alt: 'เช็กอินทุกวัน รับ Qi ฟรี' }
+// Figma 55755:3390 (slice 21): ภาพตัดจากเฟรม Limited time popup — มาสคอตถือของขวัญ (โปร) · มาสคอตกับนาฬิกาปลุก (หมดเวลา) · โลโก้
+const OFFER_ART = {
+  live: '/images/v2/popup/limited-offer-art.png',
+  expired: '/images/v2/popup/limited-offer-expired-art.png',
+  logo: '/images/v2/popup/limited-offer-logo.png',
+}
+
+/** ลายคลื่นเซกาอิฮะที่มุมล่างของการ์ด (Figma) — วาดเป็น SVG แทนการตัดภาพ จะได้คมทุกขนาด */
+function OfferWaves({ side }: { side: 'left' | 'right' }) {
+  const scales: Array<[number, number]> = [[24, 40], [72, 40], [0, 64], [48, 64], [96, 64]]
+  return (
+    <svg aria-hidden="true" width="92" height="50" viewBox="0 0 120 64" data-testid={`promo-offer-waves-${side}`}
+      className={`pointer-events-none absolute bottom-0 ${side === 'left' ? 'left-0' : 'right-0 -scale-x-100'}`}>
+      {scales.map(([cx, cy]) => (
+        <g key={`${cx}-${cy}`} fill="#F9F5F3" stroke="#D2E2F8" strokeWidth="2.5">
+          <circle cx={cx} cy={cy} r="24" />
+          <circle cx={cx} cy={cy} r="16" fill="none" />
+          <circle cx={cx} cy={cy} r="8" fill="none" />
+        </g>
+      ))}
+    </svg>
+  )
+}
+
 const HIDE_KEY = 'mumate:promo-hidden-until' // localStorage: timestamp ที่ให้กลับมาแสดงได้ (ไม่แสดง 7 วัน)
 const SHOWN_KEY = 'mumate:promo-shown' // sessionStorage: ตัดสินแล้วรอบนี้ — เด้งไปแล้ว หรือเช็กอินแล้ว (กันอ่าน wallet/เด้งซ้ำทุกครั้งที่เปลี่ยนหน้า)
 const HIDE_DAYS = 7
@@ -172,58 +197,73 @@ export function PromoPopup() {
   const expired = limited?.endsAt !== null && limited?.endsAt !== undefined && countdown === ''
 
   return (
-    <div className={`fixed inset-0 z-[75] flex items-center justify-center px-8 ${notice ? 'bg-black/60' : 'bg-black/50'}`} onClick={close} data-testid={`${tid}-scrim`}>
-      <div className="relative w-full max-w-[340px]" onClick={(e) => e.stopPropagation()}
+    <div className={`fixed inset-0 z-[75] flex items-center justify-center ${open === 'limited' ? 'bg-black/70 px-4' : `px-8 ${notice ? 'bg-black/60' : 'bg-black/50'}`}`} onClick={close} data-testid={`${tid}-scrim`}>
+      <div className={`relative w-full ${open === 'limited' ? 'max-w-[361px]' : 'max-w-[340px]'}`} onClick={(e) => e.stopPropagation()}
         {...(notice || limited ? { role: 'dialog', 'aria-modal': true, 'aria-label': notice ? NOTICE.alt : 'โปรช่วงเวลา' } : {})}>
         {limited ? (
-          /* การ์ดโปรช่วงเวลา — ราคาทุกบาทมาจากเซิร์ฟเวอร์ · นาฬิกา = เวลาจริงถึงวันหมดโค้ด (รอ artwork จากน้องเซิน) */
-          expired ? (
-          /* หมดเวลา — Figma 55755:3908 (slice 14): ป้ายมะนาว "หมดเวลา" · หัว "ข้อเสนอหมดเวลา" (ขีดเส้นมะนาวใต้ "หมดเวลา")
-             · ไม่มีนาฬิกา · ราคาเต็มในแคปซูลฟ้าอ่อน ไม่ขีดฆ่า · ปุ่มเทา "ซื้อเลย" กดไม่ได้ · ไม่มี "ไว้ก่อน" (ปิดด้วย ✕)
-             ภาพมาสคอตกับนาฬิกาปลุกรอ artwork ชุดเดียวกับโปร */
-          <div data-testid="promo-offer-card" data-state="expired" className="overflow-hidden rounded-[26px] bg-white p-6 text-center shadow-[0_12px_40px_rgba(0,0,0,0.35)]">
-            <span data-testid="promo-offer-ribbon" className="inline-block rounded-full bg-v3-lime px-3 py-1 text-[12px] font-black text-v3-navy">หมดเวลา</span>
-            <h2 className="mt-2 text-[22px] font-black leading-8 text-v3-navy" data-testid="promo-offer-title">
-              ข้อเสนอ<span className="underline decoration-v3-lime decoration-4 underline-offset-4">หมดเวลา</span>
-            </h2>
-            <p className="mt-1 text-[13px] leading-5 text-v3-text-body">ข้อเสนอพิเศษเฉพาะช่วงเวลานี้เท่านั้น</p>
-            <p className="mx-auto mt-3 inline-block rounded-full bg-[#EAF3FF] px-5 py-1.5 text-[28px] font-black leading-9 text-v3-sapphire" data-testid="promo-offer-price">
-              ฿{limited.listBaht.toLocaleString('th-TH')}
-            </p>
-            <div className="mt-4">
-              <button type="button" disabled aria-disabled="true" data-testid="promo-offer-expired-buy"
-                className="grid h-12 w-full cursor-not-allowed place-items-center rounded-full bg-[#D9D9D9] text-[15px] font-bold text-[#8C8C8C]">
-                ซื้อเลย
-              </button>
+          /* การ์ดโปรช่วงเวลา — Figma 55755:3390 (slice 21, artwork จากเฟรม): โลโก้ · ภาพมาสคอต · ป้าย · หัว · นาฬิกา · ราคา · ปุ่ม
+             ภาพ = ตัดเฉพาะส่วนภาพประกอบจากเฟรม (ภาพในเฟรมวาดตัวหนังสือ/ราคาไว้ด้วย) — คำ ราคา % และนาฬิกาเป็นตัวอักษรจริงจากเซิร์ฟเวอร์เสมอ */
+          <div data-testid="promo-offer-card" {...(expired ? { 'data-state': 'expired' } : {})}
+            className="relative overflow-hidden rounded-[26px] bg-[#F9F5F3] px-5 pb-5 pt-3 text-center shadow-[0_12px_40px_rgba(0,0,0,0.35)]">
+            <OfferWaves side="left" />
+            <OfferWaves side="right" />
+            <button type="button" onClick={close} aria-label="ปิด" data-testid="promo-offer-close"
+              className="absolute right-3 top-3 z-10 grid size-9 place-items-center rounded-full text-v3-navy">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg>
+            </button>
+            <div className="relative">
+              <Image src={OFFER_ART.logo} alt="Mumate ดูดวงไทย - จีน ครบในแอปเดียว" width={482} height={190} className="mx-auto h-auto w-[164px]" data-testid="promo-offer-logo" />
+              <Image src={expired ? OFFER_ART.expired : OFFER_ART.live} alt="" width={923} height={expired ? 532 : 528} priority
+                className="mx-auto -mt-1 h-auto w-full" data-testid="promo-offer-art" />
+              {expired ? (
+                /* หมดเวลา — Figma 55755:3908 (slice 14): ไม่มีนาฬิกา · ราคาเต็มไม่ขีดฆ่า · ปุ่มเทากดไม่ได้ · ไม่มี "ไว้ทีหลัง" */
+                <>
+                  <span data-testid="promo-offer-ribbon" className="mt-1 inline-block rounded-full bg-v3-lime px-6 py-0.5 text-[28px] font-black leading-10 text-v3-navy">หมดเวลา</span>
+                  <h2 className="mt-1 text-[32px] font-black leading-[44px] text-v3-navy" data-testid="promo-offer-title">
+                    ข้อเสนอ<span className="underline decoration-v3-lime decoration-4 underline-offset-[6px]">หมดเวลา</span>
+                  </h2>
+                  <p className="mt-0.5 text-[15px] leading-6 text-v3-navy">ข้อเสนอพิเศษเฉพาะช่วงเวลานี้เท่านั้น</p>
+                  <p className="mx-auto mt-3 inline-block rounded-full bg-[#D9E8FB] px-9 py-1 text-[30px] font-black leading-10 text-v3-sapphire" data-testid="promo-offer-price">
+                    ฿{limited.listBaht.toLocaleString('th-TH')}
+                  </p>
+                  <button type="button" disabled aria-disabled="true" data-testid="promo-offer-expired-buy"
+                    className="mt-6 mb-6 grid h-14 w-full cursor-not-allowed place-items-center rounded-full bg-[#D9D9D9] text-[22px] font-bold text-[#8C8C8C]">
+                    ซื้อเลย
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span data-testid="promo-offer-ribbon" className="mt-1 inline-block rounded-full bg-v3-lime px-6 py-0.5 text-[26px] font-black leading-10 text-v3-navy">เวลาจำกัด</span>
+                  <h2 className="mt-0.5 text-[32px] font-black leading-[44px] text-v3-navy" data-testid="promo-offer-title">
+                    {limited.percentOff > 0 ? (
+                      <>ซื้อตอนนี้ลด <span className="text-[40px] underline decoration-v3-lime decoration-4 underline-offset-[6px]">{limited.percentOff}%</span></>
+                    ) : 'ซื้อตอนนี้ราคาพิเศษ'}
+                  </h2>
+                  <p className="mt-0.5 text-[15px] leading-6 text-v3-navy" data-testid="promo-offer-off">ข้อเสนอพิเศษเฉพาะช่วงเวลานี้เท่านั้น</p>
+                  {limited.endsAt && (
+                    <p className="mx-auto mt-2 flex w-fit items-center gap-3 rounded-full bg-[#D9E8FB] px-8 py-1 text-[26px] font-black leading-9 text-v3-sapphire tabular-nums"
+                      data-testid="promo-offer-countdown" aria-label={`เหลือเวลาอีก ${countdown}`}>
+                      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5" /><path d="M12 9.5v4M9.5 2.5h5M18.5 6.5l1.5-1.5" /></svg>
+                      {countdown}
+                    </p>
+                  )}
+                  <div className="mt-2 flex items-center justify-center gap-3">
+                    <s className="text-[26px] font-bold text-[#8C8C8C] decoration-v3-lime decoration-[3px]" data-testid="promo-offer-list">฿{limited.listBaht.toLocaleString('th-TH')}</s>
+                    <span className="h-7 w-px bg-[#C9C9C9]" aria-hidden="true" />
+                    <span className="rounded-[16px] bg-v3-lime px-3 text-[40px] font-black leading-[52px] text-v3-navy" data-testid="promo-offer-price">฿{limited.priceBaht.toLocaleString('th-TH')}</span>
+                  </div>
+                  <button type="button" onClick={buyOffer} data-testid="promo-offer-buy"
+                    className="mt-3 grid h-14 w-full place-items-center rounded-full bg-v3-sapphire text-[22px] font-black text-white">
+                    {limited.percentOff > 0 ? `ซื้อเลย ลด ${limited.percentOff}%` : 'ซื้อเลย'}
+                  </button>
+                  <button type="button" onClick={laterOffer} data-testid="promo-offer-later"
+                    className="relative z-10 mx-auto mt-2 block text-[17px] font-bold text-v3-navy underline underline-offset-4">
+                    ไว้ทีหลัง
+                  </button>
+                </>
+              )}
             </div>
           </div>
-          ) : (
-          <div data-testid="promo-offer-card" className="overflow-hidden rounded-[28px] bg-white p-6 text-center shadow-[0_12px_40px_rgba(0,0,0,0.35)]">
-            <p className="text-[12px] font-black uppercase tracking-wider text-v3-cyan">Limited time</p>
-            <h2 className="mt-1 text-[20px] font-black leading-7 text-v3-navy" data-testid="promo-offer-title">
-              {limited.name}{limited.period ? ` ${limited.period}` : ''}
-            </h2>
-            <p className="mt-2 text-[13px] leading-5 text-v3-text-body" data-testid="promo-offer-off">
-              {limited.percentOff > 0 ? `ลด ${limited.percentOff}% จาก ` : 'จาก '}<s>฿{limited.listBaht.toLocaleString('th-TH')}</s>
-            </p>
-            <p className="text-[40px] font-black leading-[48px] text-v3-pumpkin" data-testid="promo-offer-price">฿{limited.priceBaht.toLocaleString('th-TH')}</p>
-            {limited.endsAt && (
-              <p className="mt-1 text-[13px] font-bold text-v3-text-body" data-testid="promo-offer-countdown">
-                {`เหลือเวลาอีก ${countdown} น.`}
-              </p>
-            )}
-            <div className="mt-4 flex flex-col gap-2">
-              <button type="button" onClick={buyOffer} data-testid="promo-offer-buy"
-                className="grid h-12 w-full place-items-center rounded-full bg-v3-sapphire text-[15px] font-bold text-v3-lime">
-                ซื้อเลย
-              </button>
-              <button type="button" onClick={laterOffer} data-testid="promo-offer-later"
-                className="grid h-11 w-full place-items-center rounded-full border border-v3-border-card bg-white text-[14px] font-bold text-v3-navy">
-                ไว้ก่อน
-              </button>
-            </div>
-          </div>
-          )
         ) : (
         <button type="button" onClick={notice ? close : go} data-testid={`${tid}-image`} aria-label={notice ? NOTICE.alt : CHECKIN.alt}
           className={notice ? 'block w-full drop-shadow-[0_8px_20px_rgba(0,0,0,0.25)]' : 'block w-full overflow-hidden rounded-[24px] shadow-[0_12px_40px_rgba(0,0,0,0.35)]'}>
@@ -233,10 +273,12 @@ export function PromoPopup() {
         </button>
         )}
 
-        <button type="button" onClick={close} aria-label="ปิด" data-testid={`${tid}-close`}
-          className="absolute -top-3 -right-3 grid size-9 place-items-center rounded-full bg-white text-v3-navy shadow-lg">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg>
-        </button>
+        {!limited && (
+          <button type="button" onClick={close} aria-label="ปิด" data-testid={`${tid}-close`}
+            className="absolute -top-3 -right-3 grid size-9 place-items-center rounded-full bg-white text-v3-navy shadow-lg">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          </button>
+        )}
 
         {notice && (
           <button type="button" onClick={acknowledge} data-testid="maintenance-notice-ack"
