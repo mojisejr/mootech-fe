@@ -21,7 +21,9 @@ const tracks = vi.hoisted(() => [] as Array<[string, Record<string, unknown>]>)
 
 vi.mock('next/config', () => ({ default: () => ({ publicRuntimeConfig: {}, serverRuntimeConfig: {} }) }))
 vi.mock('next/router', () => ({ useRouter: () => ({ pathname: nav.pathname, push: nav.push }) }))
-vi.mock('next/image', () => ({ default: () => null }))
+// slice 21: an Image with a test id renders, so the popup art can be checked; the rest stay null as before
+// eslint-disable-next-line @next/next/no-img-element
+vi.mock('next/image', () => ({ default: (p: { src: string; alt: string; 'data-testid'?: string }) => (p['data-testid'] ? <img src={p.src} alt={p.alt} data-testid={p['data-testid']} /> : null) }))
 vi.mock('next/link', () => ({ default: ({ href, children, onClick, 'data-testid': tid }: { href: string; children: React.ReactNode; onClick?: (e: React.MouseEvent) => void; 'data-testid'?: string }) => (
   <a href={href} data-testid={tid} onClick={(e) => { onClick?.(e); e.preventDefault() }}>{children}</a>
 ) }))
@@ -355,14 +357,22 @@ describe('H3 ป๊อปอัปโปรบนหน้าแรก', () => {
     await settle()
     expect(screen.getByTestId('promo-offer-card')).toBeTruthy()
     expect(screen.queryByTestId('promo-popup-scrim')).toBeNull()
-    expect(screen.getByTestId('promo-offer-title').textContent).toBe('Mumate Pro รายเดือน')
-    expect(screen.getByTestId('promo-offer-off').textContent).toBe('ลด 50% จาก ฿199')
+    // slice 21 — Figma 55755:3712 words around live data: ป้าย เวลาจำกัด · ซื้อตอนนี้ลด N% · ราคาเต็มขีดฆ่า | ราคาโปร · ซื้อเลย ลด N%
+    expect(screen.getByTestId('promo-offer-ribbon').textContent).toBe('เวลาจำกัด')
+    expect(screen.getByTestId('promo-offer-title').textContent).toBe('ซื้อตอนนี้ลด 50%')
+    expect(screen.getByTestId('promo-offer-off').textContent).toBe('ข้อเสนอพิเศษเฉพาะช่วงเวลานี้เท่านั้น')
+    expect(screen.getByTestId('promo-offer-list').textContent).toBe('฿199')
     expect(screen.getByTestId('promo-offer-price').textContent).toBe('฿99')
-    expect(screen.getByTestId('promo-offer-countdown').textContent).toBe('เหลือเวลาอีก 01:02:03 น.')
+    expect(screen.getByTestId('promo-offer-buy').textContent).toBe('ซื้อเลย ลด 50%')
+    expect(screen.getByTestId('promo-offer-later').textContent).toBe('ไว้ทีหลัง')
+    expect(screen.getByTestId('promo-offer-art').getAttribute('src')).toContain('limited-offer-art')
+    expect(screen.getByTestId('promo-offer-logo')).toBeTruthy()
+    expect(screen.getByTestId('promo-offer-countdown').textContent).toBe('01:02:03')
+    expect(screen.getByTestId('promo-offer-countdown').getAttribute('aria-label')).toBe('เหลือเวลาอีก 01:02:03')
     expect(tracks).toContainEqual(['promo_offer_view', { offer: 'V2_PRO_MONTHLY' }])
     // นาฬิกาเดินจริงทุกวินาที (ป๊อปอัปเปิดหลังดีเลย์ 1.2 วิ · เดินอีก 2 วิ → เหลือ 3721 วิ)
     act(() => { vi.advanceTimersByTime(2000) })
-    expect(screen.getByTestId('promo-offer-countdown').textContent).toBe('เหลือเวลาอีก 01:01:59 น.')
+    expect(screen.getByTestId('promo-offer-countdown').textContent).toBe('01:01:59')
   })
 
   it('"ซื้อเลย" → ไป href ของ offer + track buy · "ไว้ก่อน" → ปิด + track later', async () => {
@@ -387,6 +397,7 @@ describe('H3 ป๊อปอัปโปรบนหน้าแรก', () => {
     await settle()
     expect(screen.getByTestId('promo-offer-card').getAttribute('data-state')).toBe('expired')
     expect(screen.getByTestId('promo-offer-ribbon').textContent).toBe('หมดเวลา')
+    expect(screen.getByTestId('promo-offer-art').getAttribute('src')).toContain('limited-offer-expired-art')
     expect(screen.getByTestId('promo-offer-title').textContent).toBe('ข้อเสนอหมดเวลา')
     expect(screen.getByTestId('promo-offer-price').textContent).toBe(`฿${OFFER.listBaht.toLocaleString('th-TH')}`)
     expect(screen.queryByTestId('promo-offer-countdown')).toBeNull()
@@ -416,6 +427,23 @@ describe('H3 ป๊อปอัปโปรบนหน้าแรก', () => {
     await settle()
     expect(screen.queryByTestId('promo-offer-countdown')).toBeNull()
     expect(screen.getByTestId('promo-offer-buy')).toBeTruthy()
+  })
+
+  it('slice 21 · ✕ อยู่ในการ์ดตาม Figma และปิดรอบนี้ · ลายคลื่นทั้งสองมุม · ไม่มีส่วนลด = ปุ่ม ซื้อเลย เฉย ๆ', async () => {
+    const a = render(<PromoPopup />)
+    await settle()
+    expect(screen.getByTestId('promo-offer-waves-left')).toBeTruthy()
+    expect(screen.getByTestId('promo-offer-waves-right')).toBeTruthy()
+    expect(screen.getByTestId('promo-offer-card').contains(screen.getByTestId('promo-offer-close'))).toBe(true)
+    fireEvent.click(screen.getByTestId('promo-offer-close'))
+    expect(screen.queryByTestId('promo-offer-card')).toBeNull()
+    a.unmount()
+    window.sessionStorage.clear()
+    offer = { ...OFFER, percentOff: 0 }
+    render(<PromoPopup />)
+    await settle()
+    expect(screen.getByTestId('promo-offer-title').textContent).toBe('ซื้อตอนนี้ราคาพิเศษ')
+    expect(screen.getByTestId('promo-offer-buy').textContent).toBe('ซื้อเลย')
   })
 })
 
