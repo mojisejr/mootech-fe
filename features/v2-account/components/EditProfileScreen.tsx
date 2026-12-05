@@ -10,6 +10,7 @@ import { useCookies } from "react-cookie"
 import { CookieKey } from "@/constants/cookie-key"
 import { KitButton, SkyBackdrop, SkyHeader } from "@/features/v2-profile/components/kit"
 import { ProfileGate } from "./ProfileGate"
+import { prepareAvatarUpload as shrinkImage } from "@/lib/v2/avatar-upload"
 
 // เฟรม form-card: ขาว + ขอบ border/default + r20 + p18 (ไม่มีเงา)
 const CARD = "flex w-full flex-col gap-4 rounded-[20px] border border-v3-border-input bg-white p-[18px]"
@@ -32,46 +33,6 @@ type Profile = {
 
 // @name (ชื่อที่แสดง) — ไทย/อังกฤษ/ตัวเลข/_/. ยาว 4-24 (ตรงกับ engine display-name)
 const DISPLAY_NAME_RE = /^[0-9A-Za-z_฀-๿.]{4,24}$/
-
-/** อ่านไฟล์รูปเป็น data URL (base64) */
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader()
-    r.onload = () => resolve(String(r.result ?? ""))
-    r.onerror = () => reject(new Error("read failed"))
-    r.readAsDataURL(file)
-  })
-}
-
-// รูปจากกล้องมือถือ 3-5MB → base64 เกิน 4.5MB (เพดาน body ของ Vercel) → อัปไม่ผ่าน (พล 2026-09-29).
-// ย่อในเครื่องเหลือด้านยาว 512px JPEG ก่อนส่ง (engine ย่อ 256px อยู่แล้ว). ถอดรหัสไม่ได้ → ส่งไฟล์เดิม.
-async function shrinkImage(file: File, max = 512): Promise<{ dataUrl: string; mime: string }> {
-  if (file.size < 1024 * 1024) return { dataUrl: await fileToBase64(file), mime: file.type } // เล็กพอแล้ว
-  try {
-    const url = URL.createObjectURL(file)
-    try {
-      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-        const el = new Image()
-        el.onload = () => resolve(el)
-        el.onerror = () => reject(new Error("decode failed"))
-        setTimeout(() => reject(new Error("decode timeout")), 8000)
-        el.src = url
-      })
-      const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight))
-      const canvas = document.createElement("canvas")
-      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
-      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
-      const ctx = canvas.getContext("2d")
-      if (!ctx) throw new Error("no canvas")
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-      return { dataUrl: canvas.toDataURL("image/jpeg", 0.85), mime: "image/jpeg" }
-    } finally {
-      URL.revokeObjectURL(url)
-    }
-  } catch {
-    return { dataUrl: await fileToBase64(file), mime: file.type }
-  }
-}
 
 const GENDERS: Array<{ code: string; label: string }> = [
   { code: "MALE", label: "ชาย" },
