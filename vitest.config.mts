@@ -147,6 +147,7 @@ export default defineConfig({
       'scripts/maintenance-notice.test.tsx', // mumate-maintenance-notice-001 slice 1 — ประกาศปิดปรับปรุงแทนป็อปอัปเช็กอินจนถึง 2026-10-09 04:00
       'scripts/chat-visible-area.test.tsx', // mumate-chat-keyboard-ios-001 slice 1 — แชท v2 ตรึงกับพื้นที่ที่มองเห็นตอนคีย์บอร์ดเปิด (iOS pan + zoom ขนาดตัวอักษร), ช่องพิมพ์ 16px
       'scripts/chat-answer-card.test.tsx', // CIEL mumate-home-v3-001 slice 22 — ถามซินแส answer card (design D): markdown parsed safely, mascot default
+      'scripts/chat-reminder-avatar-upload.test.ts', // CIEL mumate-home-v3-001 slices 23-24 — 🔔 reminder rule (not สี/เลขมงคล), profile photo always re-encoded to JPEG
       'scripts/liff-detect.test.ts', // 2026-09-20 — isLineInAppBrowser (UA) → โชว์ปุ่ม "เปิดในเบราว์เซอร์" ติดตั้ง PWA/notification
       'scripts/ops-delete-user.test.ts', // 2026-09-20 — /ops ลบบัญชี (deleteUserIdentity scoped + best-effort)
       'scripts/launch-env-propagation.test.ts', // 2026-09-20 — goLive() waits for env propagation before redeploy (live race fix)

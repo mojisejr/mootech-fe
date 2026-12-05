@@ -97,11 +97,19 @@ describe('จอแก้ข้อมูลส่วนตัว (edit-personal-
     render(<CookiesProvider><EditProfileScreen /></CookiesProvider>)
     const input = await waitFor(() => screen.getByTestId('ep-avatar-input') as HTMLInputElement)
     const file = new File(['x'], 'me.png', { type: 'image/png' })
+    // slice 24: every picture is decoded to a JPEG first; jsdom decodes nothing, so stand in for a browser that cannot
+    // (the original then goes up as it is — the path this test has always checked)
+    class NoDecodeImage { onload: (() => void) | null = null; onerror: (() => void) | null = null; set src(_v: string) { setTimeout(() => this.onerror?.(), 0) } }
+    const realImage = globalThis.Image
+    globalThis.Image = NoDecodeImage as unknown as typeof Image
+    URL.createObjectURL ??= () => 'blob:x'
+    URL.revokeObjectURL ??= () => undefined
     fireEvent.change(input, { target: { files: [file] } })
     await waitFor(() =>
       expect(fetchMock.mock.calls.some((c) => String(c[0]).includes('/api/v2/avatar') && (c[1]?.method ?? '') === 'POST')).toBe(true),
     )
     await waitFor(() => expect(screen.getByAltText('รูปโปรไฟล์')).toBeTruthy())
+    globalThis.Image = realImage
   })
 
   it('บันทึกล้ม → ข้อความของ engine โชว์ตรง ๆ', async () => {
