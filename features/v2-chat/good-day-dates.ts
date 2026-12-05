@@ -8,7 +8,9 @@ const THAI_MONTHS = [
 ]
 
 // คำถามเลือกวันดี — มิเรอร์ isGoodDayQuestion ของ engine (reading-bridge.ts) + คำใช้งานจริง
-const GOOD_DAY_RE = /วันไหน|วันดี|วันมงคล|ฤกษ์|ดีสุด|วันที่ดี|มงคล|ขึ้นบ้าน|ออกรถ|แต่งงาน|เปิดร้าน|เซ็นสัญญา|ย้าย/
+// slice 23 (owner 2026-12-05): "มงคล" อย่างเดียวไม่นับ — "สีมงคล"/"เลขมงคล" ถามสีหรือเลข ไม่ได้ถามวัน
+// (เดิมคำถามสีมงคลก็มีปุ่ม 🔔 ตั้งเตือน "วันนี้" โผล่ใต้คำตอบ)
+const GOOD_DAY_RE = /วันไหน|วันดี|วันมงคล|ฤกษ์|ดีสุด|วันที่ดี|ขึ้นบ้าน|ออกรถ|แต่งงาน|เปิดร้าน|เซ็นสัญญา|ย้าย/
 
 export function isGoodDayQuestion(text: string | null | undefined): boolean {
   return typeof text === 'string' && GOOD_DAY_RE.test(text)
