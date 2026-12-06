@@ -12,10 +12,12 @@ export function nameColumns(name: string): number {
   return Array.from(name.trim()).filter((c) => !MARK.test(c)).length
 }
 
-/** 24 px for most names, 20 px from 13 columns, 18 px from 21 columns */
+/** 24 px for most names, 20 px from 13 columns, 18 px from 21 columns — each the size at 414 px and wider.
+ *  Slice 25 (owner, design D, 2026-12-07): below that the size follows the screen width, down to 20 / 18 / 16 px,
+ *  so the header gives the fortune card room on a narrow phone. */
 export function greetingNameClass(name: string): string {
   const n = nameColumns(name)
-  if (n <= 12) return 'text-2xl leading-8'
-  if (n <= 20) return 'text-[20px] leading-7'
-  return 'text-[18px] leading-[26px]'
+  if (n <= 12) return 'text-[length:clamp(20px,5.8vw,24px)] leading-8'
+  if (n <= 20) return 'text-[length:clamp(18px,4.85vw,20px)] leading-7'
+  return 'text-[length:clamp(16px,4.37vw,18px)] leading-[26px]'
 }
