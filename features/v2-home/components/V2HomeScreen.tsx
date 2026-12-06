@@ -5,7 +5,7 @@
 // Layout = EVERY section per Figma node 333-6545 (won't be re-torn later); FEATURE content is
 // placeholder/empty-state (scope B). Key invariants: BG CONTINUOUS through the full scroll (no seam),
 // responsive @393 + no breakage / safe-area / long scroll.
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
@@ -25,8 +25,7 @@ import { FRIENDS_OPENED_STYLE, friendsOpenedParts, lookBackHref, ranWithMeParts,
 import { dayShare, shareNote } from '../fortune-share'
 import { shareAsInvite } from '@/lib/v2/share-invite'
 import { useDayColors } from '../hooks/useDayColors'
-import { useDayFortune, useWeekStrip } from '../hooks/useWeekStrip'
-import { thaiMonthYear, type DayCard } from '../fortune-week'
+import { type DayCard } from '../fortune-week'
 import type { FeCalcInput } from '@/lib/bazi-bridge/input'
 import { chartChips } from '../fortune-colors'
 import { Spinner } from '@/features/v2-shell/components/Spinner'
@@ -232,7 +231,9 @@ function Greeting({ name, mascotCharacter, element, profile, membership, loading
     // of #384 the input is `membership` (composed by the PAGE from the user row) rather than the boolean
     // `profile.showUpgrade`, because that boolean could not say "ไม่รู้" and so said "ยังไม่จ่าย" on error.
     // Figma header row (333:6545): px-24 py-16 → px-2 on top of the column's px-4.
-    <header data-testid="home-header" className="flex flex-col gap-1.5 px-2 py-4 font-ibm">
+    // Slice 25 (owner, design D, 2026-12-07): below 400 px the header gives room to the fortune card — tighter
+    // padding, no "สวัสดีคุณ", "คุณธาตุ…" and ดูดวงของฉัน at the end of the element line. 400 px and up is unchanged.
+    <header data-testid="home-header" className="flex flex-col gap-1.5 px-2 py-4 font-ibm max-[399px]:pb-2.5 max-[399px]:pt-1.5">
       <div className="flex min-h-8 items-center justify-end gap-2">
         <QiChip qi={qi} freeQi={freeQi} />
         {loading.profile ? <HeaderToolsSkeleton /> : (
@@ -250,18 +251,21 @@ function Greeting({ name, mascotCharacter, element, profile, membership, loading
           read the cookie, and a zero-height heading there would collapse the header and move everything
           below it on the very next frame — the layout jump this whole card exists to remove. */}
       {name
-        ? <Link href="/v2/account" className="block w-fit max-w-full"><h1 data-testid="greeting-name" className={`line-clamp-3 break-words font-bold text-v3-navy ${greetingNameClass(name)}`}>สวัสดีคุณ<span data-testid="greeting-name-text" className="inline-block max-w-full">{name}</span></h1></Link>
+        ? <Link href="/v2/account" className="block w-fit max-w-full"><h1 data-testid="greeting-name" className={`line-clamp-3 break-words font-bold text-v3-navy ${greetingNameClass(name)}`}><span data-testid="greeting-hello" className="max-[399px]:hidden">สวัสดีคุณ</span><span data-testid="greeting-name-text" className="inline-block max-w-full">{name}</span></h1></Link>
         : <Skeleton className="my-1 h-6 w-40 rounded" />}
-      <ElementLine mascotCharacter={mascotCharacter} element={element} loading={loading.mascot} />
-      {/* #359 (ซินแสนุ้ย 2026-09-15): ปุ่ม "ดูดวงของฉัน" หลังบรรทัดดิถี — ให้รู้ว่ากดเข้าดวงตัวเองได้ */}
-      <Link
-        href="/v2/destiny"
-        data-testid="home-my-destiny"
-        className="mt-1 inline-flex w-fit items-center gap-1 rounded-full bg-v3-sapphire/10 px-3 py-1 text-[13px] font-bold text-v3-sapphire"
-      >
-        ดูดวงของฉัน
-        <span aria-hidden>›</span>
-      </Link>
+      {/* the element line and ดูดวงของฉัน: stacked from 400 px, one row below it (slice 25) */}
+      <div data-testid="home-element-row" className="flex flex-col gap-1.5 max-[399px]:flex-row max-[399px]:items-center max-[399px]:justify-between max-[399px]:gap-2">
+        <ElementLine mascotCharacter={mascotCharacter} element={element} loading={loading.mascot} />
+        {/* #359 (ซินแสนุ้ย 2026-09-15): ปุ่ม "ดูดวงของฉัน" หลังบรรทัดดิถี — ให้รู้ว่ากดเข้าดวงตัวเองได้ */}
+        <Link
+          href="/v2/destiny"
+          data-testid="home-my-destiny"
+          className="mt-1 inline-flex w-fit shrink-0 items-center gap-1 rounded-full bg-v3-sapphire/10 px-3 py-1 text-[13px] font-bold text-v3-sapphire max-[399px]:mt-0"
+        >
+          ดูดวงของฉัน
+          <span aria-hidden>›</span>
+        </Link>
+      </div>
     </header>
   )
 }
@@ -336,7 +340,7 @@ function ElementLine({ mascotCharacter, element, loading }: { mascotCharacter: s
   if (!element.elementTh) return null
   return (
     // items-start: mascot stays top-aligned with line 1 when the text wraps to 2 lines on narrow screens.
-    <div className="flex items-start gap-1">
+    <div className="flex min-w-0 items-start gap-1">
       {/* Figma Mascot 26×32, gap 4 */}
       <span className="relative h-8 w-[26px] shrink-0">
         {/* missing-file safety (goo caught: characters/ empty → path 404s): fall back to static hero */}
@@ -344,8 +348,10 @@ function ElementLine({ mascotCharacter, element, loading }: { mascotCharacter: s
       </span>
       {/* The ดิถี band is GROUND-TRUTH bazi vocab (ดิถีแข็งเกินไป ฯลฯ) — must NEVER be clipped to fit (บอง).
           So WRAP, don't truncate: 1 line at ≥393, wraps to 2 at 360/320. min-w-0 lets it wrap in the flex row. */}
-      <p data-testid="element-line" className="min-w-0 text-base font-bold leading-6 text-v3-text-body">
-        ธาตุของคุณคือ {element.elementTh}
+      {/* Slice 25: the size follows the width (14 px at 350, 16 px from 400), and below 400 px the prefix shortens
+          to "คุณธาตุ". Only the prefix: the ดิถี band after it is never shortened. */}
+      <p data-testid="element-line" className="min-w-0 text-[length:clamp(14px,4vw,16px)] font-bold leading-6 text-v3-text-body">
+        <span className="max-[399px]:hidden">ธาตุของคุณคือ </span><span className="hidden max-[399px]:inline">คุณธาตุ</span>{element.elementTh}
         {/* trim-guard: a whitespace-only band (" ") is truthy but paints an orphan " · " — drop it.
             goo closes this at the data layer (too's whitespace bare-bullet catch); this is the visual belt. */}
         {element.strengthLabel?.trim() ? ` · ${element.strengthLabel.trim()}` : ''}
@@ -399,33 +405,12 @@ function friendsOpenedCard(v: FriendsOpenedToday | null | undefined) {
 }
 
 export function LoadedFortune({ fortune, person, opensToday, friendsOpened }: { fortune: DailyFortune; person: FeCalcInput | null; opensToday?: number | null; friendsOpened?: FriendsOpenedToday | null }) {
+  // Slice 25 (owner, design D, 2026-12-07): home shows today only, so the blue card fits the first screen; other
+  // days are one tap away in the calendar. Slice 5's strip (WeekStrip in HomeFortuneCard, useWeekStrip) is left in
+  // the code, unused, so it can come back without a rebuild. `person` stays in the props for that reason.
+  void person
   const today = /^\d{4}-\d{2}-\d{2}/.test(fortune.date) ? fortune.date.slice(0, 10) : ''
-  const week = useWeekStrip(person, today)
-  const [selected, setSelected] = useState(today)
-  const [shown, setShown] = useState(today)
-  const [dir, setDir] = useState<1 | -1>(1)
-  const [error, setError] = useState('')
-  // the card the body draws for `shown` when it is not today (kept, so tapping on to another day that is
-  // still loading never flashes today's card in its place)
-  const [shownCard, setShownCard] = useState<DayCard | null>(null)
-  const other = useDayFortune(person, selected, selected !== today && selected !== '')
-  const target = selected === today ? 'today' : other.loading ? 'loading' : other.card ? 'ready' : 'failed'
-  useEffect(() => {
-    if (target === 'today' || target === 'ready') {
-      if (shown !== selected) {
-        setDir(selected > shown ? 1 : -1)
-        setShown(selected)
-      }
-      setShownCard(target === 'ready' ? other.card : null)
-      // the message is cleared by the NEXT tap (onSelect), not here: snapping back to the shown day lands in
-      // this branch too, and clearing here would erase the message the instant it appeared
-    } else if (target === 'failed') {
-      setSelected(shown) // snap the box back to the day still on screen
-      setError('ยังโหลดดวงวันนั้นไม่ได้ ลองแตะอีกครั้ง')
-    }
-  }, [target, selected, shown, other.card])
-
-  const body: DayCard = shownCard ?? {
+  const body: DayCard = {
     grade: fortune.grade,
     percent: fortune.percent,
     verdict: fortune.verdict,
@@ -434,7 +419,7 @@ export function LoadedFortune({ fortune, person, opensToday, friendsOpened }: { 
     suitable: fortune.best.text,
     avoid: fortune.worst.text,
   }
-  const dayColors = useDayColors(shown)
+  const dayColors = useDayColors(today)
   // แชร์ให้เพื่อน (slice 6): the day on screen, through the app's share system. The +N QI share line is claimed
   // once per page load (the engine caps it daily, shared with every other share), then the link is shared —
   // the same order the card-reading screen uses — and the note says what the engine actually credited.
@@ -454,7 +439,7 @@ export function LoadedFortune({ fortune, person, opensToday, friendsOpened }: { 
         } catch { /* QI unreachable: share anyway, try the line again next tap */ }
       }
       const s = dayShare({
-        date: shown, today, grade: body.grade, percent: body.percent, headline: body.headline, suitable: body.suitable,
+        date: today, today, grade: body.grade, percent: body.percent, headline: body.headline, suitable: body.suitable,
         colors: (dayColors ?? []).map((c) => c.name), gradeColor: gradeFill(body.grade, body.verdict).fill,
       })
       const result = await shareAsInvite({ title: s.title, text: s.text, og: s.og })
@@ -465,23 +450,16 @@ export function LoadedFortune({ fortune, person, opensToday, friendsOpened }: { 
       setShareBusy(false)
     }
   }
-  const strip = person && today ? { days: week, selected, onSelect: (d: string) => { setError(''); setSelected(d) }, error } : undefined
   return (
     <div className="mb-2" data-testid="home-fortune">
       <HomeFortuneCard
         {...body}
         // API "2026-06-01" → "1 มิถุนายน 2569" (พ.ศ.). Never leak a raw ISO: malformed ISO → hide; non-ISO → pass.
         dateLine={formatThaiLongDate(fortune.date) || (/^\d{4}-\d{2}-\d{2}/.test(fortune.date) ? '' : fortune.date)}
-        monthLine={thaiMonthYear(shown || today)}
-        // another day on screen is never called "วันนี้": header and body labels say "วันที่ N" (owner, slice 5)
-        dayWord={shown && shown !== today ? `วันที่ ${Number(shown.slice(8, 10))}` : 'วันนี้'}
-        date={shown}
+        dayWord="วันนี้"
+        date={today}
         dayColors={dayColors}
         chartColors={chartChips(fortune.chartElements)}
-        strip={strip}
-        bodyKey={shown}
-        direction={dir}
-        bodyLoading={target === 'loading'}
         onShare={() => void onShare()}
         shareBusy={shareBusy}
         shareNote={note}

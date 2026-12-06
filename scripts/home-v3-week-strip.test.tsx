@@ -8,7 +8,7 @@
 // message, and the strip reads only the calendar's own routes.
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -131,93 +131,20 @@ describe('home v3 slice 5 — the strip on the card', () => {
   })
 })
 
-describe('home v3 slice 5 — switching day on home', () => {
-  it('reads both months, then switches the body to a tapped day and back', async () => {
+// Slice 25 (owner, design D, 2026-12-07): home shows today only so the blue card fits the first screen. The strip
+// stays in HomeFortuneCard (tested above) but home no longer passes it, so the day-switching cases moved out.
+describe('home v3 slice 25 — home shows today only', () => {
+  it('with a birth input: no strip, no month or day read, the full date, and today\'s body and link', async () => {
     render(<LoadedFortune fortune={fortune} person={person} />)
-    await waitFor(() => expect(screen.getAllByRole('tab').length).toBe(7))
-    const months = calls.filter((c) => c.url === '/api/v2/calendar-month').map((c) => c.body?.month).sort()
-    expect(months).toEqual(['2026-11', '2026-12'])
-    expect(screen.getByTestId('home-fortune-body').getAttribute('data-day')).toBe('2026-11-30')
+    await waitFor(() => expect(screen.getByTestId('home-fortune-day-colors').textContent).toContain('สีมงคลวันนี้'))
+    expect(screen.queryByTestId('home-week')).toBeNull()
+    expect(screen.queryAllByRole('tab').length).toBe(0)
+    expect(calls.some((c) => c.url === '/api/v2/calendar-month' || c.url === '/api/v2/day-detail')).toBe(false)
+    expect(screen.getByTestId('fortune-date').textContent).toBe('ดวงวันนี้ · 30 พฤศจิกายน 2569')
+    expect(screen.getByTestId('home-fortune-body').getAttribute('data-day')).toBe('')
     expect(screen.getByTestId('fortune-headline').textContent).toBe('วันนี้ดวงดี')
-
-    fireEvent.click(screen.getByTestId('home-week-day-2'))
-    expect(screen.getByTestId('home-week-day-2').getAttribute('aria-selected')).toBe('true')
-    await waitFor(() => expect(screen.getByTestId('home-fortune-body').getAttribute('data-day')).toBe('2026-12-02'))
-    expect(screen.getByTestId('fortune-headline').textContent).toBe('ดวงวันที่ 2026-12-02')
-    expect(screen.getByTestId('fortune-grade').textContent).toBe('C+')
-    expect(screen.getByTestId('home-fortune-full').getAttribute('href')).toBe('/v2/calendar/2026-12-02')
-    expect(screen.getByTestId('fortune-date').textContent).toBe('ดวงวันที่ 2 · ธันวาคม 2569')
-    // the body's labels follow the day too, never วันนี้ for another day
-    expect(screen.getByTestId('home-fortune-suitable').textContent).toContain('เหมาะกับวันที่ 2')
-    await waitFor(() => expect(screen.getByTestId('home-fortune-day-colors').textContent).toContain('สีมงคลวันที่ 2'))
-    expect(screen.getByTestId('home-fortune-body').textContent).not.toContain('วันนี้')
-    expect(calls.filter((c) => c.url === '/api/v2/day-detail').map((c) => c.body?.date)).toEqual(['2026-12-02'])
-    expect(calls.some((c) => c.url === '/api/v2/day-colors?date=2026-12-02')).toBe(true)
-
-    fireEvent.click(screen.getByTestId('home-week-day-0'))
-    await waitFor(() => expect(screen.getByTestId('home-fortune-body').getAttribute('data-day')).toBe('2026-11-30'))
-    expect(screen.getByTestId('fortune-headline').textContent).toBe('วันนี้ดวงดี')
-    expect(screen.getByTestId('fortune-date').textContent).toBe('ดวงวันนี้ · พฤศจิกายน 2569')
-    expect(screen.getByTestId('home-fortune-suitable').textContent).toContain('เหมาะกับวันนี้')
-    // back to the tapped day again: answered from memory, no second day read
-    fireEvent.click(screen.getByTestId('home-week-day-2'))
-    await waitFor(() => expect(screen.getByTestId('home-fortune-body').getAttribute('data-day')).toBe('2026-12-02'))
-    expect(calls.filter((c) => c.url === '/api/v2/day-detail').length).toBe(1)
-  })
-
-  it('keeps the shown day (dimmed) while the tapped day loads', async () => {
-    let release: (v: unknown) => void = () => {}
-    const pending = new Promise((r) => { release = r })
-    dayAnswer = () => pending
-    vi.mocked(globalThis.fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input)
-      const body = init?.body ? JSON.parse(String(init.body)) : null
-      if (url === '/api/v2/day-detail') {
-        await pending
-        return { ok: true, json: async () => ({ detail: { overallPercent: 80, grade: 'B+', summary: 'มาแล้ว', suitable: [], avoid: [] } }) } as Response
-      }
-      if (url === '/api/v2/calendar-month') {
-        const [y, m] = String(body?.month).split('-').map(Number)
-        return { ok: true, json: async () => ({ allowed: true, year: y, month: m, days: monthDays(y, m) }) } as Response
-      }
-      return { ok: true, json: async () => ({ colors: [] }) } as Response
-    })
-    render(<LoadedFortune fortune={fortune} person={person} />)
-    await waitFor(() => expect(screen.getAllByRole('tab').length).toBe(7))
-    fireEvent.click(screen.getByTestId('home-week-day-1'))
-    await waitFor(() => expect(screen.getByTestId('home-fortune-body-loading')).toBeTruthy())
-    expect(screen.getByTestId('home-fortune-body-wrap').className).toContain('opacity-40')
-    expect(screen.getByTestId('home-fortune-body').getAttribute('data-day')).toBe('2026-11-30')
-    expect(screen.getByTestId('fortune-headline').textContent).toBe('วันนี้ดวงดี')
-    await act(async () => { release(null) })
-    await waitFor(() => expect(screen.getByTestId('fortune-headline').textContent).toBe('มาแล้ว'))
-    expect(screen.queryByTestId('home-fortune-body-loading')).toBeNull()
-  })
-
-  it('a day that cannot load snaps the box back and says so', async () => {
-    dayAnswer = () => ({ detail: null, degraded: true })
-    render(<LoadedFortune fortune={fortune} person={person} />)
-    await waitFor(() => expect(screen.getAllByRole('tab').length).toBe(7))
-    fireEvent.click(screen.getByTestId('home-week-day-4'))
-    await waitFor(() => expect(screen.getByTestId('home-week-error').textContent).toBe('ยังโหลดดวงวันนั้นไม่ได้ ลองแตะอีกครั้ง'))
-    expect(screen.getByTestId('home-week-day-0').getAttribute('aria-selected')).toBe('true')
-    expect(screen.getByTestId('home-fortune-body').getAttribute('data-day')).toBe('2026-11-30')
-    // the message stays after the snap back settles, until the next tap
-    await act(async () => { await new Promise((r) => setTimeout(r, 50)) })
-    expect(screen.getByTestId('home-week-error')).toBeTruthy()
-    fireEvent.click(screen.getByTestId('home-week-day-0'))
-    expect(screen.queryByTestId('home-week-error')).toBeNull()
-  })
-
-  it('a failed month read still draws the seven days, with neutral dots, and today\'s card stays', async () => {
-    vi.mocked(globalThis.fetch).mockImplementation(async (input: RequestInfo | URL) => {
-      if (String(input) === '/api/v2/calendar-month') throw new Error('down')
-      return { ok: true, json: async () => ({ colors: [] }) } as Response
-    })
-    render(<LoadedFortune fortune={fortune} person={person} />)
-    await waitFor(() => expect(screen.getAllByRole('tab').length).toBe(7))
-    expect(screen.getByTestId('home-week-day-0').getAttribute('aria-label')).toBe('จ 30')
-    expect(screen.getByTestId('fortune-headline').textContent).toBe('วันนี้ดวงดี')
+    expect(screen.getByTestId('home-fortune-full').getAttribute('href')).toBe('/v2/calendar/2026-11-30')
+    expect(calls.some((c) => c.url === '/api/v2/day-colors?date=2026-11-30')).toBe(true)
   })
 
   it('no birth input → no strip, the card keeps its full date', () => {

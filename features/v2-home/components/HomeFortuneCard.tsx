@@ -15,6 +15,9 @@
 //     and the body slides left for a later day and right for an earlier one, with a fade, about 0.2 s.
 //     While the new day loads, the old body stays in place, dimmed, so the frame keeps its height.
 //     Reduced motion: the body only fades and the box moves without sliding.
+//   • Slice 25 (owner, design D, 2026-12-07): the card fits the first screen. Home passes no strip any more; the
+//     grade box is 60 px (was 88), the headline follows the screen width (16–19 px), and below 400 px the card
+//     uses tighter spacing and keeps both buttons on one line. 400 px and up keeps the spacing it had.
 import React from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -125,7 +128,7 @@ function ColorGroup({ label, chips, loading, testId }: { label: string; chips: C
   return (
     <div className="flex min-w-0 flex-col gap-2" data-testid={testId}>
       <p className="whitespace-nowrap text-[12px] font-bold text-[#FFE082]">{label}</p>
-      <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-1 max-[399px]:gap-y-0.5">
         {loading
           ? <span className="h-[22px] w-16 animate-pulse rounded-full bg-white/15 motion-reduce:animate-none" aria-hidden />
           : chips.map((c) => <Chip key={c.name} chip={c} />)}
@@ -219,7 +222,7 @@ export function HomeFortuneCard(p: HomeFortuneCardProps) {
   return (
     <section id="today-fortune" data-testid="home-fortune-card" className="overflow-hidden rounded-[26px] bg-v3-sapphire font-ibm">
       {/* header (55755:950): date line + เปิดปฏิทินของฉัน */}
-      <div className="flex items-center justify-between gap-3 px-4 pt-4">
+      <div className="flex items-center justify-between gap-3 px-4 pt-4 max-[399px]:pt-3">
         <p data-testid="fortune-date" className="min-w-0 truncate text-[13px] font-medium text-[#FAF7F4]">
           ดวง{dayWord}{p.strip && p.monthLine ? ` · ${p.monthLine}` : p.dateLine ? ` · ${p.dateLine}` : ''}
         </p>
@@ -251,20 +254,20 @@ export function HomeFortuneCard(p: HomeFortuneCardProps) {
         data-testid="home-fortune-body"
         data-day={p.bodyKey ?? ''}
         aria-busy={p.bodyLoading || undefined}
-        className="flex flex-col gap-4 p-4"
+        className="flex flex-col gap-4 p-4 max-[399px]:gap-3 max-[399px]:px-[14px] max-[399px]:pb-[14px] max-[399px]:pt-3"
       >
         {/* grade row (55755:990) */}
         <div className="flex items-center gap-[14px]">
           <div
             data-testid="home-fortune-grade-box"
-            className="flex size-[88px] shrink-0 flex-col items-center justify-center rounded-[16px] font-bold"
+            className="flex size-[60px] shrink-0 flex-col items-center justify-center rounded-[14px] font-bold"
             style={{ backgroundColor: fill, color: ink }}
           >
-            {p.grade.trim() && <p data-testid="fortune-grade" className="text-[52px] leading-none tracking-[-2px]">{p.grade.trim()}</p>}
-            <p data-testid="fortune-pct" className={p.grade.trim() ? 'text-[13px] opacity-90' : 'text-[26px]'}>{pct}%</p>
+            {p.grade.trim() && <p data-testid="fortune-grade" className="text-[32px] leading-none tracking-[-1px]">{p.grade.trim()}</p>}
+            <p data-testid="fortune-pct" className={p.grade.trim() ? 'text-[11px] opacity-90' : 'text-[20px]'}>{pct}%</p>
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <p data-testid="fortune-headline" className="text-[19px] font-bold leading-[1.38] text-white">{p.headline}</p>
+            <p data-testid="fortune-headline" className="text-[length:clamp(16px,4.7vw,19px)] font-bold leading-[1.38] text-white">{p.headline}</p>
             <div className="h-[7px] w-full overflow-hidden rounded-[4px] bg-white/[0.18]" role="presentation">
               <div data-testid="home-fortune-bar" className="h-full rounded-[4px]" style={{ width: `${pct}%`, backgroundColor: fill }} />
             </div>
@@ -272,7 +275,7 @@ export function HomeFortuneCard(p: HomeFortuneCardProps) {
         </div>
 
         {/* glass panel (55755:998) */}
-        <div className="flex flex-col gap-2 rounded-[20px] bg-[rgba(33,33,33,0.2)] p-3">
+        <div className="flex flex-col gap-2 rounded-[20px] bg-[rgba(33,33,33,0.2)] p-3 max-[399px]:gap-1.5 max-[399px]:py-2.5">
           <FacetLine label={`เหมาะกับ${dayWord}`} text={p.suitable} tone="#76DDA0" icon="check" testId="home-fortune-suitable" />
           <div className="h-px w-full bg-white/[0.12]" />
           <FacetLine label="ควรเลี่ยง" text={p.avoid} tone="#FF968C" icon="x" testId="home-fortune-avoid" />
@@ -293,7 +296,7 @@ export function HomeFortuneCard(p: HomeFortuneCardProps) {
           <Link
             href={fullHref}
             data-testid="home-fortune-full"
-            className="flex w-full items-center justify-center rounded-full bg-v3-lime p-[14px] text-[15px] font-bold text-v3-sapphire"
+            className="flex w-full items-center justify-center whitespace-nowrap rounded-full bg-v3-lime p-[14px] text-[15px] font-bold text-v3-sapphire max-[399px]:px-2 max-[399px]:py-[11px] max-[399px]:text-[14px]"
           >
             ดูดวงฉันแบบเต็ม
           </Link>
@@ -304,7 +307,7 @@ export function HomeFortuneCard(p: HomeFortuneCardProps) {
               onClick={p.onShare}
               disabled={p.shareBusy}
               aria-busy={p.shareBusy || undefined}
-              className="flex w-full items-center justify-center gap-1.5 rounded-full border border-white/45 bg-white/10 p-[13px] text-[15px] font-bold text-white disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-white/45 bg-white/10 p-[13px] text-[15px] font-bold text-white disabled:opacity-60 max-[399px]:px-2 max-[399px]:py-[10px] max-[399px]:text-[14px]"
             >
               <ShareIcon />
               แชร์ให้เพื่อน

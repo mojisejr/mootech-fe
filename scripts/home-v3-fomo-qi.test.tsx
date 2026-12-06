@@ -198,16 +198,17 @@ describe('home v3 slice 3 — สวัสดีคุณ moves into the name li
   })
 
   it('steps a long name down in size', () => {
-    expect(greetingNameClass('มิลา')).toBe('text-2xl leading-8')
-    expect(greetingNameClass('สมศักดิ์ ใจดีมากมาย')).toBe('text-[20px] leading-7')
-    expect(greetingNameClass('ณัฐพงษ์ศักดิ์ ศรีวงศ์สวัสดิ์ (Nat)')).toBe('text-[18px] leading-[26px]')
+    // slice 25: each size is the one at 414 px and wider; below that it follows the screen width
+    expect(greetingNameClass('มิลา')).toBe('text-[length:clamp(20px,5.8vw,24px)] leading-8')
+    expect(greetingNameClass('สมศักดิ์ ใจดีมากมาย')).toBe('text-[length:clamp(18px,4.85vw,20px)] leading-7')
+    expect(greetingNameClass('ณัฐพงษ์ศักดิ์ ศรีวงศ์สวัสดิ์ (Nat)')).toBe('text-[length:clamp(16px,4.37vw,18px)] leading-[26px]')
   })
 
   it('the tools row has no label; the name line reads สวัสดีคุณ<name>, never truncated mid-name', () => {
     const s = src('features/v2-home/components/V2HomeScreen.tsx')
     const header = s.slice(s.indexOf('<header data-testid="home-header"'), s.indexOf('</header>'))
     expect(header).not.toMatch(/<p [^>]*truncate[^>]*>สวัสดีคุณ<\/p>/)
-    expect(header).toMatch(/className=\{`line-clamp-3 break-words font-bold text-v3-navy \$\{greetingNameClass\(name\)\}`\}>สวัสดีคุณ<span data-testid="greeting-name-text" className="inline-block max-w-full">\{name\}<\/span>/)
+    expect(header).toMatch(/className=\{`line-clamp-3 break-words font-bold text-v3-navy \$\{greetingNameClass\(name\)\}`\}><span data-testid="greeting-hello" className="max-\[399px\]:hidden">สวัสดีคุณ<\/span><span data-testid="greeting-name-text" className="inline-block max-w-full">\{name\}<\/span>/)
     expect(header).toMatch(/justify-end gap-2">\s*<QiChip /)
   })
 })
