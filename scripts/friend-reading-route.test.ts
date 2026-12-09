@@ -12,6 +12,7 @@
 //   FR9 คู่ชวนกันเข้าแอป → ฟรี ไม่เขียนแถว ไม่นับสิทธิ์
 //   FR10 เพื่อนในแอป → ไม่มีผังดวง เสา ปีเกิด เวลาเกิดใน response
 //   FR11 สวิตช์ปิด (ค่าตั้งต้น) → GET ไม่มีราคา · POST 503 ไม่แตะ DB/engine
+//   FR12 (slice 26 · D1) เพื่อนในแอป → ป้าย **ดิถี …** และป้ายก้าน/กิ่งถูกตัดจากทุกช่อง · เพื่อนที่กรอกเองได้ป้ายครบ
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const h = vi.hoisted(() => ({
@@ -27,6 +28,7 @@ const h = vi.hoisted(() => ({
   },
   calcOk: true,
   essenceOk: true,
+  essence: null as unknown,
   spendStatus: 200,
   walletQi: 120,
   calls: [] as Array<{ url: string; method: string; body: unknown }>,
@@ -60,7 +62,7 @@ vi.mock('@/lib/bazi/fetch', () => ({
     h.calls.push({ url: u, method, body: init?.body ? JSON.parse(init.body) : null })
     const json = (b: unknown, status = 200) => ({ ok: status < 400, status, json: async () => b })
     if (u.includes('/api/qi/wallet')) return json({ qi: h.walletQi })
-    if (u.includes('/api/reading/reading-essence')) return h.essenceOk ? json(ESSENCE) : json({ error: 'boom' }, 500)
+    if (u.includes('/api/reading/reading-essence')) return h.essenceOk ? json(h.essence ?? ESSENCE) : json({ error: 'boom' }, 500)
     if (u.includes('/api/qi/spend')) return h.spendStatus === 200 ? json({ code: 'friend_reading', spentQi: 30, qi: 7 }) : json({ error: h.spendStatus === 409 ? 'แต้ม Qi ไม่พอ' : 'boom' }, h.spendStatus)
     return json({}, 404)
   }),
@@ -181,6 +183,7 @@ beforeEach(() => {
   process.env.FRIEND_READING_ENABLED = 'on'
   h.calcOk = true
   h.essenceOk = true
+  h.essence = null
   h.spendStatus = 200
   h.walletQi = 120
   h.calls.length = 0
@@ -506,5 +509,34 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
     const out = await call('POST', { body: {} })
     expect(out.status).toBe(400)
     expect(h.wheres.length).toBe(0)
+  })
+})
+
+describe('slice 26 · D1 ป้ายผังดวงในคำทำนาย', () => {
+  const LABELLED = {
+    prediction: { personality: '**ดิถี 庚 (ทอง) · แข็ง** มั่นใจในตัวเอง', habit: '**ราศีบน 甲午** ขยัน\n\n**ราศีล่าง 午** ใจร้อน', love: 'รักจริง' },
+    cautions: ['**ดิถี 庚 · แข็ง** ระวังใจร้อน'], deity: 'เทพ', luck: { year: { label: 'Y', text: '**ปีจร 丙午** ปีนี้ดี' }, month: null },
+  }
+  it('🔴 FR12 เพื่อนในแอป → ไม่มีป้ายผังดวงเหลือในคำทำนาย แต่เนื้อยังอยู่ครบ', async () => {
+    h.friendRow = friend({ memberId: 'friend-account', dob: '', time: '', gender: null })
+    h.userRow = { name: 'มานพ', dob: '1988-02-29', time: '07:15', gender: 'MALE', placeName: '', isRememberTime: true, pictureUrl: null }
+    h.slots.pair = true
+    h.essence = LABELLED
+    const out = await call('POST', { body: { id: 'f1' } })
+    expect(out.status).toBe(200)
+    const raw = JSON.stringify((out.body as Body).reading)
+    expect(raw).not.toContain('ดิถี')
+    expect(raw).not.toContain('**')
+    for (const ch of ['庚', '甲', '午', '丙']) expect(raw).not.toContain(ch)
+    expect((out.body as { reading: typeof LABELLED }).reading.prediction.personality).toBe('มั่นใจในตัวเอง')
+    expect((out.body as { reading: typeof LABELLED }).reading.cautions).toEqual(['ระวังใจร้อน'])
+    expect((out.body as { reading: typeof LABELLED }).reading.luck.year.text).toBe('ปีนี้ดี')
+  })
+  it('🔴 FR12 เพื่อนที่กรอกเอง → ได้คำทำนายตามที่ engine ส่งมา ป้ายครบ', async () => {
+    h.membership = PRO
+    h.essence = LABELLED
+    const out = await call('POST', { body: { id: 'f1' } })
+    expect(out.status).toBe(200)
+    expect((out.body as Body).reading).toEqual(LABELLED)
   })
 })

@@ -13,7 +13,7 @@
 //    โดยไม่จ่าย (ดวงถูกส่งออกหลังเปิดเพื่อนสำเร็จเท่านั้น — 402 ไม่มีเนื้อหาติดมาด้วย)
 // 🔴 หักครั้งเดียวต่อเพื่อน: จองแถว friend_reading_slot (pk ร่วม) ก่อนเรียก engine หัก — คำขอที่จองไม่ได้ไม่หัก
 // 🔴 เพื่อนในแอป (บัญชีสมาชิก) ไม่เห็นผังดวง ปีเกิด และเวลาเกิดของกัน (เจ้าของ 2026-12-02) — server ไม่ส่งออกไปเลย
-//    ส่งแค่ธาตุ วันและเดือนเกิด และใจความดวง
+//    ส่งแค่ธาตุ วันและเดือนเกิด และใจความดวง ที่ตัดป้ายผังดวง (ดิถี/ก้าน/กิ่ง) ออกแล้ว (slice 26 · D1)
 // กติกาอยู่ที่ features/v2-friends/reading-policy.ts ที่เดียว · เนื้อหาดวงมาจาก engine ทั้งหมด — ไม่มีข้อความปั้น
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { and, eq } from 'drizzle-orm'
@@ -28,6 +28,7 @@ import { resolveSubscription } from '@/lib/v2/subscription'
 import { computeFriendChart, postFriendEssence } from '@/lib/v2/friend-reading-engine'
 import { FriendSlotStoreUnavailable, claimPaid, friendUnlockState, isInvitePair, releasePaid, settlePaid, takeIncluded } from '@/lib/v2/friend-reading-slots'
 import { birthDayMonth } from '@/features/v2-friends/friend-match'
+import { readingForInAppFriend } from '@/features/v2-friends/reading-text'
 import {
   FRIEND_ALLOWANCE, FRIEND_READING_CODE, FRIEND_READING_QI, allowanceTier, friendReadingEnabled, friendReadingPlan,
   type AllowanceTier, type ReadingBasis, type ReadingPlan,
@@ -264,7 +265,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         friend: publicFriend(friend),
         birth: { dayMonth: birthDayMonth(dob) },
         element: chartR.value.pillars.day?.stemElement ?? null,
-        reading: essenceR.value,
+        // slice 26 (D1): ป้าย "**ดิถี 庚 (ทอง) · แข็ง**" และป้ายอื่นที่บอกก้าน/กิ่งคือผังดวง — เพื่อนในแอปไม่เห็น
+        reading: readingForInAppFriend(essenceR.value),
         charge,
         balance,
         allowance,

@@ -12,6 +12,7 @@
 //   FF9 (slice 20) เพื่อนในแอป: ไม่มีเสา 4 ต้น ปีนักษัตร ปีเกิด — แสดงวันเดือนเกิดกับธาตุ
 //   FF10 (slice 20) สวิตช์ปิด: ไม่มีปุ่ม/ราคา แต่ยังเห็นตัวเพื่อนและดวงคู่
 //   FF11 (slice 20) 409 plan_changed → ถามราคาใหม่ ไม่โชว์ดวง
+//   FF12 (slice 26 · D1) ป้าย **…** จาก engine เป็นตัวหนาจริง ไม่มี ** ดิบบนจอ
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
@@ -256,5 +257,18 @@ describe('จอดูดวงเพื่อน', () => {
     const quoteGets = () => (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter((c) => String(c[0]).includes('/api/v2/friends/reading?') )
     await waitFor(() => expect(quoteGets().length).toBe(2))
     expect(screen.queryByTestId('friend-fortune-result')).toBeNull()
+  })
+})
+
+describe('slice 26 · D1 ป้ายตัวหนาในคำทำนาย', () => {
+  it('🔴 FF12 เพื่อนที่กรอกเอง: ป้าย **ดิถี …** ขึ้นเป็นตัวหนา ไม่มี ** ดิบ', async () => {
+    stub({ result: { ...RESULT, reading: { ...RESULT.reading, prediction: { ...RESULT.reading.prediction, personality: '**ดิถี 癸 (น้ำ) · แข็ง** ใจความบุคลิก' } } } })
+    mount()
+    fireEvent.click(await waitFor(() => screen.getByTestId('friend-fortune-read')))
+    await waitFor(() => expect(screen.getByTestId('friend-fortune-result')).toBeTruthy())
+    const box = screen.getByTestId('friend-fortune-personality')
+    expect(box.textContent).not.toContain('**')
+    expect(box.querySelector('strong')?.textContent).toBe('ดิถี 癸 (น้ำ) · แข็ง')
+    expect(box.textContent).toContain('ใจความบุคลิก')
   })
 })
