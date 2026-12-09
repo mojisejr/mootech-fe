@@ -3,6 +3,8 @@
 // engine (reading-essence) ขึ้นต้นย่อหน้าด้วยป้ายตัวหนาแบบ markdown: "**ดิถี 庚 (ทอง) · แข็ง** <เนื้อ>"
 // (bazi chapter-newdata-map blockToParagraph) ป้ายพวกนี้คือชิ้นส่วนของผังดวง — ก้านวัน ก้าน/กิ่งของเสา
 //   · เพื่อนในแอป: ไม่เห็นผังดวงของกัน (เจ้าของ 2026-12-02) → server ตัดป้ายที่บอกผังดวงออก เหลือแค่เนื้อ (D1, เจ้าของ 2026-12-08)
+//     slice 27 (เจ้าของ 2026-12-10): engine มีป้ายผังดวงที่เป็นภาษาไทยล้วนด้วย เช่น "**มะโรง×จอ**" → ตัดป้ายตัวหนา
+//     ต้นย่อหน้าทุกป้าย และ ** ที่เหลือกลางประโยคเหลือแค่ตัวหนังสือ (ไม่มี ** ดิบ)
 //   · เพื่อนที่กรอกเอง: ป้ายอยู่ครบ จอแสดงเป็นตัวหนา ไม่มี ** ดิบ
 // ไม่แก้ engine และไม่ตัดเนื้อคำทำนาย — ตัดแค่ป้าย
 
@@ -20,9 +22,23 @@ export function withoutChartLabels(text: string): string {
     .trim()
 }
 
-const clean = (v: unknown): unknown => (typeof v === 'string' ? withoutChartLabels(v) : v)
+/** ป้ายตัวหนาที่ขึ้นต้นบรรทัด/ย่อหน้า ("**ป้าย** เนื้อ") */
+const LEAD_LABEL = /^[ \t]*\*\*[^*\n]+\*\*[ \t]*/gm
 
-/** ใจความดวงจาก engine → ฉบับเพื่อนในแอป: ตัดป้ายผังดวงในทุกช่องข้อความ · รูปร่างอื่นคงเดิม (ไม่รู้จัก = ส่งต่อตามเดิม) */
+/** ฉบับเพื่อนในแอป (slice 27): ตัดป้ายผังดวงทุกที่ · ตัดป้ายตัวหนาต้นย่อหน้าทุกป้าย · ** ที่เหลือ → ตัวหนังสือธรรมดา
+ *  ย่อหน้าที่มีแต่ป้าย → หายไปทั้งย่อหน้า (ไม่เหลือบรรทัดว่างซ้อน) */
+export function withoutBoldLabels(text: string): string {
+  return withoutChartLabels(text)
+    .replace(LEAD_LABEL, '')
+    .replace(/\*\*/g, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+const clean = (v: unknown): unknown => (typeof v === 'string' ? withoutBoldLabels(v) : v)
+
+/** ใจความดวงจาก engine → ฉบับเพื่อนในแอป: ตัดป้ายตัวหนาในทุกช่องข้อความ · รูปร่างอื่นคงเดิม (ไม่รู้จัก = ส่งต่อตามเดิม) */
 export function readingForInAppFriend(reading: unknown): unknown {
   if (!reading || typeof reading !== 'object') return reading
   const r = { ...(reading as Record<string, unknown>) }
