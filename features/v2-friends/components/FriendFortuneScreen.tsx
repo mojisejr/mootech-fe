@@ -23,6 +23,7 @@ import type { ChartPayload } from "@/lib/chart/engine-chart"
 import { ZODIAC_TABLE } from "@/lib/personalization/zodiac"
 import { formatThaiDateAbbr } from "@/lib/v2/thai-date"
 import { FRIEND_READING_CODE, FRIEND_READING_QI, type AllowanceTier, type ReadingBasis } from "../reading-policy"
+import { proseParts } from "../reading-text"
 import { friendInitial } from "../friends-model"
 import { Portal } from "./Portal"
 import { FRIENDS_COMPAT_HREF } from "./FriendsListScreen"
@@ -107,6 +108,11 @@ function Section({ title, children, testId }: { title: string; children: React.R
   )
 }
 const PROSE = "whitespace-pre-line text-[14px] leading-[22px] text-v3-text-body"
+
+/** slice 26 (D1): ป้าย "**…**" จาก engine → ตัวหนาจริง ไม่โชว์ ** ดิบ (ข้อความล้วน ไม่ใช้ HTML จาก engine) */
+function Prose({ text }: { text: string }) {
+  return <>{proseParts(text).map((p, i) => (p.bold ? <strong key={i} className="font-bold text-v3-navy">{p.text}</strong> : p.text))}</>
+}
 
 export function FriendFortuneScreen({ friendId }: { friendId: string }) {
   const [quote, setQuote] = useState<FriendReadingQuote | null>(null)
@@ -298,19 +304,19 @@ export function FriendFortuneScreen({ friendId }: { friendId: string }) {
           {result.charge && (
             <p className="text-center text-[12px] font-semibold text-v3-text-body" data-testid="friend-fortune-charge">{chargeText(result.charge, result.balance, result.allowance)}</p>
           )}
-          {result.reading?.prediction?.personality && <Section title="บุคลิก" testId="friend-fortune-personality"><p className={PROSE}>{result.reading.prediction.personality}</p></Section>}
-          {result.reading?.prediction?.habit && <Section title="นิสัย" testId="friend-fortune-habit"><p className={PROSE}>{result.reading.prediction.habit}</p></Section>}
-          {result.reading?.prediction?.love && <Section title="ความรัก" testId="friend-fortune-love"><p className={PROSE}>{result.reading.prediction.love}</p></Section>}
+          {result.reading?.prediction?.personality && <Section title="บุคลิก" testId="friend-fortune-personality"><p className={PROSE}><Prose text={result.reading.prediction.personality} /></p></Section>}
+          {result.reading?.prediction?.habit && <Section title="นิสัย" testId="friend-fortune-habit"><p className={PROSE}><Prose text={result.reading.prediction.habit} /></p></Section>}
+          {result.reading?.prediction?.love && <Section title="ความรัก" testId="friend-fortune-love"><p className={PROSE}><Prose text={result.reading.prediction.love} /></p></Section>}
           {Array.isArray(result.reading?.cautions) && result.reading.cautions.length > 0 && (
             <Section title="ข้อควรระวัง" testId="friend-fortune-cautions">
               <ul className="flex list-decimal flex-col gap-2 pl-5">
-                {result.reading.cautions.map((c, i) => <li key={i} className={PROSE}>{c}</li>)}
+                {result.reading.cautions.map((c, i) => <li key={i} className={PROSE}><Prose text={c} /></li>)}
               </ul>
             </Section>
           )}
-          {result.reading?.deity && <Section title="เทพประจำตัว" testId="friend-fortune-deity"><p className={PROSE}>{result.reading.deity}</p></Section>}
-          {result.reading?.luck?.year?.text && <Section title="จังหวะปีนี้" testId="friend-fortune-luck-year"><p className={PROSE}>{result.reading.luck.year.text}</p></Section>}
-          {result.reading?.luck?.month?.text && <Section title="จังหวะเดือนนี้" testId="friend-fortune-luck-month"><p className={PROSE}>{result.reading.luck.month.text}</p></Section>}
+          {result.reading?.deity && <Section title="เทพประจำตัว" testId="friend-fortune-deity"><p className={PROSE}><Prose text={result.reading.deity} /></p></Section>}
+          {result.reading?.luck?.year?.text && <Section title="จังหวะปีนี้" testId="friend-fortune-luck-year"><p className={PROSE}><Prose text={result.reading.luck.year.text} /></p></Section>}
+          {result.reading?.luck?.month?.text && <Section title="จังหวะเดือนนี้" testId="friend-fortune-luck-month"><p className={PROSE}><Prose text={result.reading.luck.month.text} /></p></Section>}
           <p className="px-1 text-center text-[11px] leading-4 text-v3-text-muted">
             {result.inApp ? "ดวงนี้คำนวณจากโปรไฟล์ของเพื่อน ใช้เป็นแนวทางเท่านั้น" : "ดวงนี้คำนวณจากข้อมูลวันเกิดที่คุณกรอกไว้ ใช้เป็นแนวทางเท่านั้น"}
           </p>

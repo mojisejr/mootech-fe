@@ -361,6 +361,7 @@ describe('H3 ป๊อปอัปโปรบนหน้าแรก', () => {
     expect(screen.getByTestId('promo-offer-ribbon').textContent).toBe('เวลาจำกัด')
     expect(screen.getByTestId('promo-offer-title').textContent).toBe('ซื้อตอนนี้ลด 50%')
     expect(screen.getByTestId('promo-offer-off').textContent).toBe('ข้อเสนอพิเศษเฉพาะช่วงเวลานี้เท่านั้น')
+    expect(screen.getByTestId('promo-offer-package').textContent).toBe('Mumate Pro รายเดือน') // slice 26 · D5
     expect(screen.getByTestId('promo-offer-list').textContent).toBe('฿199')
     expect(screen.getByTestId('promo-offer-price').textContent).toBe('฿99')
     expect(screen.getByTestId('promo-offer-buy').textContent).toBe('ซื้อเลย ลด 50%')
@@ -396,6 +397,7 @@ describe('H3 ป๊อปอัปโปรบนหน้าแรก', () => {
     render(<PromoPopup />)
     await settle()
     expect(screen.getByTestId('promo-offer-card').getAttribute('data-state')).toBe('expired')
+    expect(screen.getByTestId('promo-offer-package').textContent).toBe('Mumate Pro รายเดือน') // slice 26 · D5
     expect(screen.getByTestId('promo-offer-ribbon').textContent).toBe('หมดเวลา')
     expect(screen.getByTestId('promo-offer-art').getAttribute('src')).toContain('limited-offer-expired-art')
     expect(screen.getByTestId('promo-offer-title').textContent).toBe('ข้อเสนอหมดเวลา')

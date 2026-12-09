@@ -35,6 +35,9 @@ import { useTourActive } from '@/features/v2-guide/OnboardingTour'
 import { LIMITED_OFFER_HREF, formatCountdown, parseOffer, type LimitedOffer } from '../limited-offer'
 import { track } from '@/lib/analytics/track'
 
+/** slice 26 (D5, เจ้าของ 2026-12-08): ป๊อปอัปบอกว่าขายแพ็กเกจไหน — ชื่อ + รอบ จากข้อเสนอที่ server ส่งมา เช่น "Mumate Pro รายเดือน" */
+export const packageLabel = (o: Pick<LimitedOffer, 'name' | 'period'>): string => (o.period ? `${o.name} ${o.period}` : o.name)
+
 const CHECKIN = { src: '/images/v2/popup/checkin.png', href: '/v2/qi/checkin', alt: 'เช็กอินทุกวัน รับ Qi ฟรี' }
 // Figma 55755:3390 (slice 21): ภาพตัดจากเฟรม Limited time popup — มาสคอตถือของขวัญ (โปร) · มาสคอตกับนาฬิกาปลุก (หมดเวลา) · โลโก้
 const OFFER_ART = {
@@ -222,6 +225,7 @@ export function PromoPopup() {
                   <h2 className="mt-1 text-[32px] font-black leading-[44px] text-v3-navy" data-testid="promo-offer-title">
                     ข้อเสนอ<span className="underline decoration-v3-lime decoration-4 underline-offset-[6px]">หมดเวลา</span>
                   </h2>
+                  <p className="mt-0.5 text-[15px] font-bold leading-6 text-v3-sapphire" data-testid="promo-offer-package">{packageLabel(limited)}</p>
                   <p className="mt-0.5 text-[15px] leading-6 text-v3-navy">ข้อเสนอพิเศษเฉพาะช่วงเวลานี้เท่านั้น</p>
                   <p className="mx-auto mt-3 inline-block rounded-full bg-[#D9E8FB] px-9 py-1 text-[30px] font-black leading-10 text-v3-sapphire" data-testid="promo-offer-price">
                     ฿{limited.listBaht.toLocaleString('th-TH')}
@@ -239,6 +243,7 @@ export function PromoPopup() {
                       <>ซื้อตอนนี้ลด <span className="text-[40px] underline decoration-v3-lime decoration-4 underline-offset-[6px]">{limited.percentOff}%</span></>
                     ) : 'ซื้อตอนนี้ราคาพิเศษ'}
                   </h2>
+                  <p className="mt-0.5 text-[15px] font-bold leading-6 text-v3-sapphire" data-testid="promo-offer-package">{packageLabel(limited)}</p>
                   <p className="mt-0.5 text-[15px] leading-6 text-v3-navy" data-testid="promo-offer-off">ข้อเสนอพิเศษเฉพาะช่วงเวลานี้เท่านั้น</p>
                   {limited.endsAt && (
                     <p className="mx-auto mt-2 flex w-fit items-center gap-3 rounded-full bg-[#D9E8FB] px-8 py-1 text-[26px] font-black leading-9 text-v3-sapphire tabular-nums"
