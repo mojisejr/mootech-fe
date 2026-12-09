@@ -464,7 +464,8 @@ describe('H5/H6 analytics + การต่อสาย', () => {
   it('หน้าหลักส่ง qi เข้า Greeting + วางชิปในแถวเครื่องมือ (ไม่เบียดชื่อ) + ฟีเจอร์โปรดใต้การ์ดดวง ก่อนเส้นทางมือใหม่', () => {
     const s = code('features/v2-home/components/V2HomeScreen.tsx')
     expect(s).toMatch(/<Greeting [^>]*qi=\{qi\} \/>/)
-    expect(s).toMatch(/<ScoreRingCard [^>]*\/>\s*(\{\}\s*)*<ShortcutBar [^>]*\/>\s*(\{\}\s*)*<GuideCard \/>/) // slice 4 passes freeKeys
+    // slice 28 wraps each section in a display:contents <div data-track-area> for GA; the order is unchanged
+    expect(s).toMatch(/<ScoreRingCard [^>]*\/><\/div>\s*(\{\}\s*)*<div data-track-area="shortcuts"[^>]*><ShortcutBar [^>]*\/><\/div>\s*(\{\}\s*)*<div data-track-area="guide"[^>]*><GuideCard \/>/) // slice 4 passes freeKeys
     const g = s.indexOf('<QiChip qi={qi}') // slice 3 adds freeQi after qi
     const name = s.indexOf('data-testid="greeting-name"')
     const tools = s.indexOf('<' + 'HeaderTools', g) // ต่อคำกันไม่ให้ walk ของ header-tier-badge นับไฟล์นี้เป็นจอที่ render header

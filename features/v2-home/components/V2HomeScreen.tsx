@@ -5,7 +5,8 @@
 // Layout = EVERY section per Figma node 333-6545 (won't be re-torn later); FEATURE content is
 // placeholder/empty-state (scope B). Key invariants: BG CONTINUOUS through the full scroll (no seam),
 // responsive @393 + no breakage / safe-area / long scroll.
-import { useRef, useState } from 'react'
+import { useRef, useState, type MouseEvent } from 'react'
+import { track } from '@/lib/analytics/track'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
@@ -143,6 +144,20 @@ const PROFILE_FALLBACK: Profile = { pictureUrl: null }
 
 const HERO_FALLBACK = '/images/v2/mascot/01.webp'
 
+/** home v3 slice 28 (GA): one delegated listener counts which part of home a member taps — "คนกดตรงไหนมากแค่ไหน"
+ *  (ประชุม 24 พ.ย. ข้อ 4). Only a tap that lands on a link or button counts; the area is the nearest
+ *  data-track-area (a section name, never user data). Each wrapper is display:contents, so layout is untouched. */
+export function homeClickArea(target: EventTarget | null): string | null {
+  if (!(target instanceof Element)) return null
+  const hit = target.closest('a,button,[role="button"]')
+  if (!hit) return null
+  return hit.closest('[data-track-area]')?.getAttribute('data-track-area') ?? null
+}
+function trackHomeClick(e: MouseEvent<HTMLDivElement>) {
+  const area = homeClickArea(e.target)
+  if (area) track('home_click', { area })
+}
+
 export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoading, fortunePerson, element, profile, membership, loading, qi, qiFomo, freeToday, missionGoals, opensToday, ranWithMe, friendsOpened }: V2HomeScreenProps) {
   // FOMO: the strip under the greeting shows one message (orange time-limited before green streak), and the
   // favourites' ฟรีวันนี้ badges skip whatever the strip is already saying (Figma FOMO page notes 01 and 12)
@@ -150,7 +165,7 @@ export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoadin
   const strip = stripMessage(freeToday, qiFomo?.streak, goal)
   return (
     // page bg = Figma Home 333:6545 fill #F9F4F0 (v3-lemon-chiffon) — the CONTINUOUS ground the whole scroll sits on
-    <div className="relative min-h-screen w-full overflow-x-hidden bg-v3-lemon-chiffon font-ibm">
+    <div className="relative min-h-screen w-full overflow-x-hidden bg-v3-lemon-chiffon font-ibm" onClick={trackHomeClick}>
       {/* ── BG CONTINUITY: BG01 hero at the top, gradient-faded INTO bg-cream. Below the fade there is
           only the page colour, so there is no seam anywhere across the ~2229px scroll. ── */}
       {/* Figma "BG01 1": 393×365, fade rgba(249,244,240,0) @69.178% → #F9F4F0 */}
@@ -161,9 +176,9 @@ export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoadin
 
       {/* ── content column: 393 primary, centred + capped, safe-area top, clears the fixed nav ── */}
       <div className="relative z-10 mx-auto flex w-full max-w-md flex-col px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <Greeting name={greeting.name} mascotCharacter={mascotCharacter} element={element} profile={profile ?? PROFILE_FALLBACK} membership={membership} loading={loading} freeQi={qiFomo?.freeQi} qi={qi} />
+        <div data-track-area="header" className="contents"><Greeting name={greeting.name} mascotCharacter={mascotCharacter} element={element} profile={profile ?? PROFILE_FALLBACK} membership={membership} loading={loading} freeQi={qiFomo?.freeQi} qi={qi} /></div>
         {/* FOMO 01: the strip under the greeting, one message — เซียมซีฟรี (slice 4) before the check-in streak (slice 3) */}
-        {strip === 'siamsi' ? <SiamsiFreeLine /> : strip === 'streak' && qiFomo?.streak ? <CheckinStreakLine streak={qiFomo.streak} /> : strip === 'element' && goal ? <ElementGoalLine goal={goal} /> : null}
+        <div data-track-area="fomo_strip" className="contents">{strip === 'siamsi' ? <SiamsiFreeLine /> : strip === 'streak' && qiFomo?.streak ? <CheckinStreakLine streak={qiFomo.streak} /> : strip === 'element' && goal ? <ElementGoalLine goal={goal} /> : null}</div>
         {/* `fortuneLoading` is the WHOLE truth for this card, and that is a deliberate arrangement.
             It briefly wasn't: while the user row was in flight the hook reported loading=false with no
             fortune, so the card fell through to its empty state and announced "ยังไม่มีข้อมูลดวงวันนี้"
@@ -176,24 +191,24 @@ export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoadin
             have stayed green while the source rule rotted. Verified as an arrangement, not assumed —
             removing this belt keeps the gate silent ✓, and removing goo's guard with the belt already
             gone turns it CLAIMED ✗. One owner for the rule, one tooth watching it. */}
-        <ScoreRingCard fortune={fortune} loading={fortuneLoading} person={fortunePerson ?? null} opensToday={opensToday ?? null} friendsOpened={friendsOpened ?? null} />
+        <div data-track-area="fortune_card" className="contents"><ScoreRingCard fortune={fortune} loading={fortuneLoading} person={fortunePerson ?? null} opensToday={opensToday ?? null} friendsOpened={friendsOpened ?? null} /></div>
         {/* ฟีเจอร์โปรดของฉัน (Home v3 · ข้อ 1): ใต้การ์ดดวงวันนี้ตามเฟรม · บล็อกเทาจนกว่าจะอ่าน storage ได้หลัง mount
             · การ์ดเส้นทางมือใหม่ตามมาข้างล่าง (เจ้าของ 2026-11-29: เก็บไว้ เลื่อนลงใต้กล่อง) */}
-        <ShortcutBar freeKeys={freeBadgeKeys(freeToday, strip)} />
+        <div data-track-area="shortcuts" className="contents"><ShortcutBar freeKeys={freeBadgeKeys(freeToday, strip)} /></div>
         {/* เส้นทางมือใหม่ — ไกด์สอนเล่นแบบเกม (เอ็ม 2026-10-13) */}
-        <GuideCard />
+        <div data-track-area="guide" className="contents"><GuideCard /></div>
         {/* gafiw 2026-11-09: มานิเฟส + แบนเนอร์โปรฯ (ซินแสอยู่ในแบนเนอร์ชุดใหม่แล้ว) รวมเป็นแบนเนอร์เลื่อนอันเดียว
             · ซ่อนโหมดเซียน + เรียนอ่านดวง (ไว้ก่อน) → หน้าแรกจบที่ดวงสมพงศ์ */}
-        <PromoCarousel
+        <div data-track-area="carousel" className="contents"><PromoCarousel
           lead={[
             { key: 'manifest', node: <ManifestCard mascotCharacter={mascotCharacter} element={element} loading={loading.mascot} /> },
           ]}
-        />
+        /></div>
         {/* ฟีม สไลด์ 13: โซนล่างเลื่อนขึ้นเข้ามาตอนสกรอลล์ถึง (Reveal = IO + CSS, reduced-motion → นิ่ง) */}
-        <Reveal><SomphongSection ranWithMe={ranWithMe ?? null} /></Reveal>
+        <div data-track-area="somphong" className="contents"><Reveal><SomphongSection ranWithMe={ranWithMe ?? null} /></Reveal></div>
       </div>
 
-      <CalendarMenu state="default" />
+      <div data-track-area="calendar_menu" className="contents"><CalendarMenu state="default" /></div>
 
       {/* #install — ป็อปอัปชวนติดตั้งแอปที่หน้าแรก (เด้งครั้งเดียว จำการปิด 7 วัน ซ่อนถ้าติดตั้งแล้ว/ติดตั้งไม่ได้) */}
       <InstallPromptSheet />

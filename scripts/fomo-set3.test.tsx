@@ -150,7 +150,9 @@ describe('10 · the avoid-day rule', () => {
     expect(t.title).toBe(AVOID_DAY_TITLE)
     expect(t.title).toBe('วันนี้มี 1 เรื่องที่คุณไม่ควรทำเด็ดขาด')
     for (const p of [t, buildDailyFortunePayload(false), buildDailyFortunePayload(null)]) {
-      expect(p.url).toBe(DAILY_FORTUNE_URL)
+      // slice 28: the push link names its push for GA, and still opens today's card
+      expect(p.url.startsWith('/v2?utm_source=push&utm_medium=web_push&utm_campaign=daily_fortune')).toBe(true)
+      expect(p.url.endsWith('#today-fortune')).toBe(true)
       expect(`${p.title} ${p.body}`).not.toMatch(/ธาตุ|ดาว|%|เกรด/)
     }
     expect(buildDailyFortunePayload(false).title).toBe('🌞 ถึงเวลาดูดวงวันนี้')

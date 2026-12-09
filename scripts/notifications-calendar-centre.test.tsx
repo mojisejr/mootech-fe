@@ -115,8 +115,12 @@ describe('17 · the cron', () => {
     const claim = h.executes.find((e) => e.text.includes('INSERT INTO calendar_push (user_id, good_sent_date)'))!
     expect(claim.text).toContain('COALESCE(cp.good_day, true)')
     expect(claim.text).toContain('cp.good_sent_date <> ?')
-    expect(h.sent).toEqual([{ title: 'พรุ่งนี้เป็นวันดีของคุณ 85%', body: 'พุธที่ 15 ก.ค. เหมาะกับงาน', url: '/v2/calendar/2026-07-15' }])
-    expect(h.executes.some((e) => e.text.includes('INSERT INTO member_notification'))).toBe(true)
+    // slice 28: the push link carries utm naming the push; the notification centre row keeps the plain link
+    expect(h.sent).toEqual([{ title: 'พรุ่งนี้เป็นวันดีของคุณ 85%', body: 'พุธที่ 15 ก.ค. เหมาะกับงาน', url: '/v2/calendar/2026-07-15?utm_source=push&utm_medium=web_push&utm_campaign=good_day' }])
+    const centre = h.executes.find((e) => e.text.includes('INSERT INTO member_notification'))!
+    expect(centre).toBeTruthy()
+    expect(centre.values).toContain('/v2/calendar/2026-07-15')
+    expect(JSON.stringify(centre.values)).not.toContain('utm_')
   })
   it('caution day defaults off; a day that is not one sends nothing', async () => {
     vi.stubEnv('CRON_SECRET', 'sec')
@@ -212,7 +216,7 @@ describe('17 · caution push follow-ups (owner, 2026-12-03)', () => {
   it('the lock screen gets a teaser only; the centre keeps the full words', async () => {
     const r = await run()
     expect(r.body).toMatchObject({ claimed: 1, sent: 1, coveredByMorning: 0 })
-    expect(h.sent).toEqual([{ title: 'วันนี้เป็นวันที่ควรระวัง', body: 'แตะเพื่อดูว่าวันนี้ควรเลี่ยงอะไร', url: '/v2/calendar/2026-07-14' }])
+    expect(h.sent).toEqual([{ title: 'วันนี้เป็นวันที่ควรระวัง', body: 'แตะเพื่อดูว่าวันนี้ควรเลี่ยงอะไร', url: '/v2/calendar/2026-07-14?utm_source=push&utm_medium=web_push&utm_campaign=caution_day' }])
     expect(JSON.stringify(h.sent)).not.toMatch(/34|เลี่ยงการ/)
     const rec = h.executes.find((e) => e.text.includes('INSERT INTO member_notification'))!
     expect(rec.values).toEqual(expect.arrayContaining(['caution_day', 'วันนี้เป็นวันที่ควรระวัง 34%', 'เลี่ยงการตัดสินใจเรื่องเงินก้อนใหญ่']))

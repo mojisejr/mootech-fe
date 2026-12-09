@@ -16,13 +16,22 @@ export interface PushPayload {
   url: string
 }
 
+/** slice 28 (GA): every push link names its push, so GA's acquisition report counts the opens per push with no
+ *  new event. utm_source/medium/campaign only — never anything about the member. Keeps a #fragment last. */
+export function withPushUtm(url: string, campaign: string): string {
+  const [base, hash] = url.split('#', 2)
+  const sep = base.includes('?') ? '&' : '?'
+  const q = `utm_source=push&utm_medium=web_push&utm_campaign=${encodeURIComponent(campaign)}`
+  return `${base}${sep}${q}${hash !== undefined ? `#${hash}` : ''}`
+}
+
 export function buildReminderPayload(r: ReminderNotice): PushPayload {
   return {
     title: `⏰ ${r.yamLabel}`,
     body: `ยามมงคลจะเริ่มเวลา ${r.window}`,
     // Deep-link straight to that day's calendar page (pages/v2/calendar/[date].tsx). A relative path
     // resolves against the SW's own origin in openWindow() — no host to hardcode across env.
-    url: `/v2/calendar/${r.date}`,
+    url: withPushUtm(`/v2/calendar/${r.date}`, 'yam_reminder'),
   }
 }
 
@@ -32,7 +41,7 @@ export function buildManifestPayload(): PushPayload {
   return {
     title: "🌱 ถึงเวลาตั้งจิตวันนี้",
     body: "เปิดมานิเฟสต์ เช็คอินความปรารถนาของคุณสักครู่",
-    url: "/v2/service/manifest",
+    url: withPushUtm("/v2/service/manifest", "manifest_morning"),
   }
 }
 
@@ -45,11 +54,11 @@ export const DAILY_FORTUNE_URL = "/v2#today-fortune"
 export const AVOID_DAY_TITLE = "วันนี้มี 1 เรื่องที่คุณไม่ควรทำเด็ดขาด"
 export function buildDailyFortunePayload(avoidDay: boolean | null = null): PushPayload {
   if (avoidDay === true) {
-    return { title: AVOID_DAY_TITLE, body: "แตะเพื่อดูดวงวันนี้ของคุณ", url: DAILY_FORTUNE_URL }
+    return { title: AVOID_DAY_TITLE, body: "แตะเพื่อดูดวงวันนี้ของคุณ", url: withPushUtm(DAILY_FORTUNE_URL, "daily_fortune_avoid") }
   }
   return {
     title: "🌞 ถึงเวลาดูดวงวันนี้",
     body: "เปิดดูดวงประจำวันของคุณก่อนเริ่มวัน",
-    url: DAILY_FORTUNE_URL,
+    url: withPushUtm(DAILY_FORTUNE_URL, "daily_fortune"),
   }
 }

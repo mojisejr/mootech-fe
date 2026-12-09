@@ -183,6 +183,7 @@ export function PromoPopup() {
   const buyOffer = () => {
     if (!offer) return
     track('promo_offer_click', { offer: offer.packageCode, action: 'buy' })
+    track('promo_offer_buy', { offer: offer.packageCode })
     setOpen(null)
     void router.push(offer.href)
   }

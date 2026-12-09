@@ -59,7 +59,7 @@ describe('deliverClaimed · at-most-once delivery + subscription lifecycle', () 
       return { status: 'ok' } as SendOutcome
     })
     await deliverClaimed({ claimed: [reminder('r1', 'u1')], repo, send })
-    expect(seen[0].url).toBe('/v2/calendar/2026-08-19')
+    expect(seen[0].url).toBe('/v2/calendar/2026-08-19?utm_source=push&utm_medium=web_push&utm_campaign=yam_reminder') // slice 28: + utm
     expect(seen[0].title).toContain('ยามรุ่ง')
     expect(seen[0].body).toContain('06:00-07:00')
   })
