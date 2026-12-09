@@ -542,7 +542,7 @@ export function CompatibilityScreen({ config }: { config: CompatibilityConfig })
             24px to the rows; content 327px wide at 393 (the 375px inner frame centred, px 24). */}
         <div className="flex flex-col items-center gap-2 px-[17px] pb-6 pt-16 text-center">
           <Sparkles />
-          <h2 className="text-[32px] font-semibold uppercase leading-[1.5] text-v3-navy [word-break:break-word]">เช็คความสมพงศ์</h2>
+          <h2 className="text-[32px] font-semibold uppercase leading-[1.5] text-v3-navy [word-break:break-word]">เช็กความสมพงศ์</h2>
           {/* #585 — the two lines come from the config, and they are two ELEMENTS, not one string with a
               <br>. The break is authored to fall between words; Thai has no word spaces, so a line the
               browser breaks on its own can split mid-word and every textContent assertion stays green
