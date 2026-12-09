@@ -68,6 +68,11 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/** How many times the screen read the quota. Home v3 slice 11 (#998) added an in-app friends read to this
+ *  screen, so counting EVERY fetch saw 2; the contract is about the quota read alone. */
+const quotaReads = () =>
+  (global.fetch as ReturnType<typeof vi.fn>).mock.calls.filter(([url]) => String(url).startsWith('/api/v2/quota')).length
+
 /** Stub GET /api/quota with a wire body, or make the read fail outright. */
 function stubQuota(body: unknown | 'fail' | 'never') {
   vi.stubGlobal('fetch', vi.fn(() => {
@@ -110,7 +115,7 @@ describe('#264 quota indicator — ตัวเลขที่ช่วยตั
     // wrong reason, which is worse than #263's no-reason.
     stubQuota('fail')
     renderScreen()
-    await waitFor(() => expect((global.fetch as ReturnType<typeof vi.fn>).mock.calls.length).toBe(1))
+    await waitFor(() => expect(quotaReads()).toBe(1))
     expect(line()).toBeNull()
     expect(document.body.textContent).not.toContain('เหลือ 0')
     expect(document.body.textContent).not.toMatch(/เหลือ\s*\d/)
@@ -126,7 +131,7 @@ describe('#264 quota indicator — ตัวเลขที่ช่วยตั
   it('🔴 สมาชิก (ไม่จำกัด) → ไม่เห็นตัวเลข', async () => {
     stubQuota({ matching: { unlimited: true, used: 42 }, friend: { unlimited: false, limit: 20, used: 3, remaining: 17 } })
     renderScreen()
-    await waitFor(() => expect((global.fetch as ReturnType<typeof vi.fn>).mock.calls.length).toBe(1))
+    await waitFor(() => expect(quotaReads()).toBe(1))
     expect(line()).toBeNull()
     expect(document.body.textContent).not.toContain('42')
   })
@@ -199,6 +204,6 @@ describe('#264 quota indicator — ตัวเลขที่ช่วยตั
     await waitFor(() => expect(line()).toBeTruthy())
     screen.getByTestId('compat-person2').click()
     await waitFor(() => expect(screen.getByTestId('compat-quota-friend')).toBeTruthy())
-    expect((global.fetch as ReturnType<typeof vi.fn>).mock.calls.length).toBe(1)
+    expect(quotaReads()).toBe(1)
   })
 })
