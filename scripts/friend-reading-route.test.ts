@@ -12,7 +12,7 @@
 //   FR9 คู่ชวนกันเข้าแอป → ฟรี ไม่เขียนแถว ไม่นับสิทธิ์
 //   FR10 เพื่อนในแอป → ไม่มีผังดวง เสา ปีเกิด เวลาเกิดใน response
 //   FR11 สวิตช์ปิด (ค่าตั้งต้น) → GET ไม่มีราคา · POST 503 ไม่แตะ DB/engine
-//   FR12 (slice 26 · D1) เพื่อนในแอป → ป้าย **ดิถี …** และป้ายก้าน/กิ่งถูกตัดจากทุกช่อง · เพื่อนที่กรอกเองได้ป้ายครบ
+//   FR12 (slice 26 · D1, slice 27) เพื่อนในแอป → ป้ายตัวหนาทุกป้าย (รวมป้ายไทยล้วน เช่น **มะโรง×จอ**) ถูกตัดจากทุกช่อง · เพื่อนที่กรอกเองได้ป้ายครบ
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const h = vi.hoisted(() => ({
@@ -514,7 +514,7 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
 
 describe('slice 26 · D1 ป้ายผังดวงในคำทำนาย', () => {
   const LABELLED = {
-    prediction: { personality: '**ดิถี 庚 (ทอง) · แข็ง** มั่นใจในตัวเอง', habit: '**ราศีบน 甲午** ขยัน\n\n**ราศีล่าง 午** ใจร้อน', love: 'รักจริง' },
+    prediction: { personality: '**ดิถี 庚 (ทอง) · แข็ง** มั่นใจในตัวเอง', habit: '**ราศีบน 甲午** ขยัน\n\n**ราศีล่าง 午** ใจร้อน', love: '**มะโรง×จอ** รักจริง' },
     cautions: ['**ดิถี 庚 · แข็ง** ระวังใจร้อน'], deity: 'เทพ', luck: { year: { label: 'Y', text: '**ปีจร 丙午** ปีนี้ดี' }, month: null },
   }
   it('🔴 FR12 เพื่อนในแอป → ไม่มีป้ายผังดวงเหลือในคำทำนาย แต่เนื้อยังอยู่ครบ', async () => {
@@ -530,6 +530,8 @@ describe('slice 26 · D1 ป้ายผังดวงในคำทำนา�
     for (const ch of ['庚', '甲', '午', '丙']) expect(raw).not.toContain(ch)
     expect((out.body as { reading: typeof LABELLED }).reading.prediction.personality).toBe('มั่นใจในตัวเอง')
     expect((out.body as { reading: typeof LABELLED }).reading.cautions).toEqual(['ระวังใจร้อน'])
+    expect(raw).not.toContain('มะโรง×จอ')
+    expect((out.body as { reading: typeof LABELLED }).reading.prediction.love).toBe('รักจริง')
     expect((out.body as { reading: typeof LABELLED }).reading.luck.year.text).toBe('ปีนี้ดี')
   })
   it('🔴 FR12 เพื่อนที่กรอกเอง → ได้คำทำนายตามที่ engine ส่งมา ป้ายครบ', async () => {
