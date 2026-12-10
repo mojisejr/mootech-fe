@@ -38,6 +38,7 @@ import { TopBarBell } from './TopBarBell'
 import { TopBarAvatar } from './TopBarAvatar'
 import { SHOP_HREF } from '@/features/v2-shop/upgrade-cta'
 import { ACCOUNT_HREF } from '@/features/v2-account/account-cta'
+import { UpgradeOfferTag, type UpgradeOfferView } from './UpgradeOfferTag'
 import { headerBadge, type MembershipLike } from '../header-badge'
 import { backLinkClick } from '../go-back'
 
@@ -160,18 +161,21 @@ function BackLink({ href }: { href: string }) {
 // THE right cluster, exported on its own — because it is the actual shared thing (see the note at the top).
 // home needs it INSIDE its first row while its name and element line keep the full column width, so it
 // composes this directly instead of the <AppHeader/> row; every other screen gets it via <AppHeader/>.
-export function HeaderTools({ membership, upgradeCta = true, tierLink = true, onAvatar, avatarName, avatarPictureUrl = null, bellHref = '/v2/notifications', bell = true }:
-  Pick<AppHeaderProps, 'membership' | 'upgradeCta' | 'tierLink' | 'onAvatar' | 'avatarName' | 'avatarPictureUrl' | 'bellHref' | 'bell'>) {
+// `upgradeOffer` (home v3 slice 34) is the Limited time offer drawn on the avatar; it says อัพเกรด itself, so the plain
+// อัพเกรด pill steps aside for it. Home alone passes it.
+export function HeaderTools({ membership, upgradeCta = true, tierLink = true, onAvatar, avatarName, avatarPictureUrl = null, bellHref = '/v2/notifications', bell = true, upgradeOffer = null }:
+  Pick<AppHeaderProps, 'membership' | 'upgradeCta' | 'tierLink' | 'onAvatar' | 'avatarName' | 'avatarPictureUrl' | 'bellHref' | 'bell'> & { upgradeOffer?: UpgradeOfferView | null }) {
   const badge = headerBadge(membership, { upgradeCta })
+  const avatar = <TopBarAvatar variant="sapphire" name={avatarName} pictureUrl={avatarPictureUrl} onClick={onAvatar} href={onAvatar ? undefined : '/v2/account'} />
   return (
     <div data-testid="header-tools" className="flex shrink-0 items-center gap-2">
-      {badge.kind === 'upgrade' && <UpgradeBadge />}
+      {badge.kind === 'upgrade' && !upgradeOffer && <UpgradeBadge />}
       {badge.kind === 'tier' && <TierBadge label={badge.label} linked={tierLink} />}
       {bell && <TopBarBell variant="solid" href={bellHref} />}
       {/* 🔴 avatar ปลายทางมีจริงแล้ว (2026-09-04): หน้าที่ไม่ส่ง onAvatar (ร้านค้า/checkout/ปฏิทิน/แจ้งเตือน)
           เดิมตกไปที่ toast "โปรไฟล์กำลังจะมา เร็วๆ นี้" ซึ่งโกหกตั้งแต่ /v2/account เกิด — ตอนนี้ default
           คือพาไปโปรไฟล์ ส่วน home/service ยังผูก onAvatar เปิดเมนูออกจากระบบเหมือนเดิม (ชนะเสมอเมื่อส่งมา) */}
-      <TopBarAvatar variant="sapphire" name={avatarName} pictureUrl={avatarPictureUrl} onClick={onAvatar} href={onAvatar ? undefined : '/v2/account'} />
+      {upgradeOffer ? <UpgradeOfferTag offer={upgradeOffer}>{avatar}</UpgradeOfferTag> : avatar}
     </div>
   )
 }

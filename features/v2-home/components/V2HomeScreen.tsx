@@ -17,6 +17,8 @@ import { CalendarMenu } from './CalendarMenu'
 import { hrefById, type ServiceId } from '@/features/v2-service/services'
 import { GuideCard } from '@/features/v2-guide/GuideCard'
 import { HeaderTools } from '@/features/v2-shell/components/AppHeader'
+import type { UpgradeOfferView } from '@/features/v2-shell/components/UpgradeOfferTag'
+import type { LimitedOffer } from '../limited-offer'
 import type { MembershipLike } from '@/features/v2-shell/header-badge'
 import { TopBarBell } from '@/features/v2-shell/components/TopBarBell'
 import { HomeFortuneCard, gradeFill } from './HomeFortuneCard'
@@ -89,6 +91,8 @@ export type V2HomeScreenProps = {
    *  The PAGE composes this from the fetched user row, because that row is where "we could not tell" still
    *  exists — by the time the boolean profile is derived, the distinction is already gone. */
   membership?: MembershipLike | null
+  /** slice 34 — the Limited time offer for THIS member (hooks/useUpgradeOffer.ts); null/absent = no อัพเกรด -50% pill */
+  upgradeOffer?: LimitedOffer | null
   /** ยอดชีสำหรับชิป QI ข้างป้ายระดับ (Home v3 รอบแรก · ประชุม 24 พ.ย. ข้อ 1).
    *  undefined (ไม่ส่ง / กำลังโหลด) → บล็อกเทา · null (อ่านไม่ได้) → ไม่โชว์ชิป · number → ยอดจริง
    *  วางข้างป้ายระดับในแถวเครื่องมือ ไม่เบียดชื่อ: Structure A ให้ชื่อครองความกว้างเต็มบรรทัด (ฟีม: ชื่อห้ามตัด) */
@@ -158,7 +162,12 @@ function trackHomeClick(e: MouseEvent<HTMLDivElement>) {
   if (area) track('home_click', { area })
 }
 
-export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoading, fortunePerson, element, profile, membership, loading, qi, qiFomo, freeToday, missionGoals, opensToday, ranWithMe, friendsOpened }: V2HomeScreenProps) {
+/** slice 34: the pill goes where the popup's ซื้อเลย goes; the tap is counted apart from the popup's own buttons */
+function upgradeOfferView(o: LimitedOffer | null | undefined): UpgradeOfferView | null {
+  return o ? { percentOff: o.percentOff, href: o.href, onTap: () => track('promo_offer_click', { offer: o.packageCode, action: 'home_pill' }) } : null
+}
+
+export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoading, fortunePerson, element, profile, membership, upgradeOffer, loading, qi, qiFomo, freeToday, missionGoals, opensToday, ranWithMe, friendsOpened }: V2HomeScreenProps) {
   // FOMO: the strip under the greeting shows one message (orange time-limited before green streak), and the
   // favourites' ฟรีวันนี้ badges skip whatever the strip is already saying (Figma FOMO page notes 01 and 12)
   const goal = elementGoal(missionGoals, qiFomo?.elementBonusReceived)
@@ -180,7 +189,7 @@ export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoadin
 
       {/* ── content column: 393 primary, centred + capped, safe-area top, clears the fixed nav ── */}
       <div className="relative z-10 mx-auto flex w-full max-w-md flex-col px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <div data-track-area="header" className="contents"><Greeting name={greeting.name} mascotCharacter={mascotCharacter} element={element} profile={profile ?? PROFILE_FALLBACK} membership={membership} loading={loading} freeQi={qiFomo?.freeQi} qi={qi} /></div>
+        <div data-track-area="header" className="contents"><Greeting name={greeting.name} mascotCharacter={mascotCharacter} element={element} profile={profile ?? PROFILE_FALLBACK} membership={membership} upgradeOffer={upgradeOfferView(upgradeOffer)} loading={loading} freeQi={qiFomo?.freeQi} qi={qi} /></div>
         {/* FOMO 01: the strip under the greeting, one message — เซียมซีฟรี (slice 4) before the check-in streak (slice 3) */}
         <div data-track-area="fomo_strip" className="contents">{strip === 'siamsi' ? <SiamsiFreeLine /> : strip === 'streak' && qiFomo?.streak ? <CheckinStreakLine streak={qiFomo.streak} /> : strip === 'element' && goal ? <ElementGoalLine goal={goal} /> : null}</div>
         {/* `fortuneLoading` is the WHOLE truth for this card, and that is a deliberate arrangement.
@@ -236,7 +245,7 @@ function MascotImg({ src }: { src: string }) {
 // in size when long and moving whole to the next line rather than breaking (features/v2-home/greeting-name.ts);
 // row3 = the element line (unchanged). Row1 used to carry a small "สวัสดีคุณ" label too, and on a phone the
 // tools squeezed it to "สวัสดี…" (owner, 2026-11-30).
-function Greeting({ name, mascotCharacter, element, profile, membership, loading, qi, freeQi }: { name: string; mascotCharacter: string; element: ElementInfo; profile: Profile; membership?: MembershipLike | null; loading: HomeScreenLoading; qi?: number | null; freeQi?: number | null }) {
+function Greeting({ name, mascotCharacter, element, profile, membership, upgradeOffer, loading, qi, freeQi }: { name: string; mascotCharacter: string; element: ElementInfo; profile: Profile; membership?: MembershipLike | null; upgradeOffer?: UpgradeOfferView | null; loading: HomeScreenLoading; qi?: number | null; freeQi?: number | null }) {
   return (
     // Home composes the shared right cluster DIRECTLY (<HeaderTools/>) instead of <AppHeader/>'s row.
     // Reason, found by looking at the render rather than the diff: AppHeader lays title and tools side by
@@ -258,6 +267,7 @@ function Greeting({ name, mascotCharacter, element, profile, membership, loading
         {loading.profile ? <HeaderToolsSkeleton /> : (
           <HeaderTools
             membership={membership}
+            upgradeOffer={upgradeOffer}
             avatarName={name}
             avatarPictureUrl={profile.pictureUrl}
           />
@@ -268,9 +278,10 @@ function Greeting({ name, mascotCharacter, element, profile, membership, loading
           overflow, and line-clamp-3 caps the height (the greeting line + at most two lines of name).
           An EMPTY name renders a grey bar, not an empty h1: the pre-mount frame (<HomeSkeleton/>) cannot
           read the cookie, and a zero-height heading there would collapse the header and move everything
-          below it on the very next frame — the layout jump this whole card exists to remove. */}
+          below it on the very next frame — the layout jump this whole card exists to remove.
+          Slice 34: the อัพเกรด pill hangs from the avatar into the end of this line, so a long name stops short of it. */}
       {name
-        ? <Link href="/v2/account" className="block w-fit max-w-full"><h1 data-testid="greeting-name" className={`line-clamp-3 break-words font-bold text-v3-navy ${greetingNameClass(name)}`}><span data-testid="greeting-hello" className="max-[399px]:hidden">สวัสดีคุณ</span><span data-testid="greeting-name-text" className="inline-block max-w-full">{name}</span></h1></Link>
+        ? <Link href="/v2/account" className={`block w-fit max-w-full ${upgradeOffer ? 'pr-14' : ''}`}><h1 data-testid="greeting-name" className={`line-clamp-3 break-words font-bold text-v3-navy ${greetingNameClass(name)}`}><span data-testid="greeting-hello" className="max-[399px]:hidden">สวัสดีคุณ</span><span data-testid="greeting-name-text" className="inline-block max-w-full">{name}</span></h1></Link>
         : <Skeleton className="my-1 h-6 w-40 rounded" />}
       {/* the element line and ดูดวงของฉัน: stacked from 400 px, one row below it (slice 25) */}
       <div data-testid="home-element-row" className="flex flex-col gap-1.5 max-[399px]:flex-row max-[399px]:items-center max-[399px]:justify-between max-[399px]:gap-2">

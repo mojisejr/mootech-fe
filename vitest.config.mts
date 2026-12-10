@@ -366,6 +366,7 @@ export default defineConfig({
       'scripts/friends-list-match.test.tsx', // รายชื่อเพื่อน: กรองตามธาตุ + % เข้ากัน (ชิ้นที่ 16, 2026-12-02)
       'scripts/friends-page-figma.test.tsx',
       'scripts/friend-requests.test.tsx',
+      'scripts/home-upgrade-pill.test.tsx',
       'scripts/friend-requests-db.test.ts', // หน้าเพื่อนตาม Figma: ซ่อน/บล็อก/รายงาน · ส่วนตัว · ดวงคู่จากหน้าเพื่อน (ชิ้นที่ 19, 2026-12-02)
       'scripts/fomo-set5.test.tsx', // FOMO ชุด 5 (ชิ้นที่ 12): การ์ดความคืบหน้าคอร์ส + รางวัลเรียนจบ (2026-12-02)
       'scripts/home-favourites-account.test.ts', // ฟีเจอร์โปรดจำกับบัญชี (ชิ้นที่ 14, 2026-12-02)

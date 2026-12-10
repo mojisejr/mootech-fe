@@ -1,10 +1,14 @@
 // features/v2-home/limited-offer.ts — ข้อมูล "โปรช่วงเวลา" สำหรับป๊อปอัปหน้าแรก (Home v3 รอบแรก · ประชุม 24 พ.ย. 2569 ข้อ 1). PURE
 // ราคาทุกบาทมาจาก priceFor (ตัวคิดเดียวกับหน้า checkout) ผ่าน BFF /api/v2/limited-offer — จอไม่เคยคิดราคาเอง
 // และไม่มีชื่อโค้ดส่วนลดอยู่ใน repository: เจ้าของตั้งผ่าน env (LIMITED_OFFER_PACKAGE + LIMITED_OFFER_CODE) ไม่ตั้ง = ไม่มีโปร
+import { parseTierCode, type TierCode } from '@/lib/v2/tier'
+
 export const LIMITED_OFFER_HREF = '/api/v2/limited-offer'
 
 export type LimitedOffer = {
   packageCode: string
+  /** the level the package gives; null = not told (an older cached answer) */
+  tier: TierCode | null
   name: string
   period: string
   listBaht: number
@@ -40,6 +44,7 @@ export function limitedOfferFrom(p: Priced, pkg: string, code: string): LimitedO
   const q = new URLSearchParams({ package_code: pkg, code })
   return {
     packageCode: pkg,
+    tier: parseTierCode(p.tierCode),
     name,
     period: PERIOD[p.expire] ?? '',
     listBaht: Math.round(list),
@@ -61,6 +66,7 @@ export function parseOffer(j: unknown): LimitedOffer | null {
   if (typeof f.listBaht !== 'number' || typeof f.priceBaht !== 'number' || !(f.priceBaht > 0) || !(f.priceBaht < f.listBaht)) return null
   return {
     packageCode: f.packageCode,
+    tier: typeof f.tier === 'string' ? parseTierCode(f.tier) : null,
     name: f.name,
     period: typeof f.period === 'string' ? f.period : '',
     listBaht: f.listBaht,

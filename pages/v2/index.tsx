@@ -29,6 +29,7 @@ import { ReturnLoading } from '@/features/v2-taisui/components/ReturnLoading'
 import { isBirthProfileComplete } from '@/lib/bazi-bridge/input'
 import { V2HomeScreen } from '@/features/v2-home/components/V2HomeScreen'
 import { useHomeQi } from '@/features/v2-home/hooks/useHomeQi'
+import { useUpgradeOffer } from '@/features/v2-home/hooks/useUpgradeOffer'
 import { useHomeFreeUse } from '@/features/v2-home/hooks/useHomeFreeUse'
 import { useHomeElementGoal } from '@/features/v2-home/hooks/useHomeElementGoal'
 import { useHomeOpens } from '@/features/v2-home/hooks/useHomeOpens'
@@ -146,6 +147,8 @@ function V2HomeRoute({ status, returning: fromServer }: { status: AuthStatus; re
   const missionGoals = useHomeElementGoal(!!user && !loading.profile)
   // slice 10: FOMO 02 — today's count of members who opened their fortune, read once the member's own card is in
   const opens = useHomeOpens(!!user && !loading.profile && !fortuneLoading && !!fortune)
+  // slice 34: the อัพเกรด -50% pill, the popup's own offer for a member it would move up
+  const upgradeOffer = useUpgradeOffer(loading.profile ? null : profile)
   // slice 11 · FOMO 04 — read once the member is known; a failed read shows no line
   const inAppFriends = useInAppFriends(!!user && !loading.profile)
 
@@ -188,6 +191,7 @@ function V2HomeRoute({ status, returning: fromServer }: { status: AuthStatus; re
       // on an /api/user error the hook settles to phase 'home' with `user: null` (lib/home/loading.ts:27 →
       // loading.profile false), the header un-greyed, and a PAYING member was shown "อัพเกรด".
       membership={profile}
+      upgradeOffer={upgradeOffer}
       qi={qi}
       qiFomo={qiFomo}
       freeToday={freeToday}

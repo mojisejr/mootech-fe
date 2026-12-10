@@ -32,7 +32,8 @@ import { useRouter } from 'next/router'
 import { useCurrentUser } from '@/lib/auth/use-current-user'
 import { checkedInToday, todayBangkok, type Wallet } from '@/features/v2-qi/qi-model'
 import { useTourActive } from '@/features/v2-guide/OnboardingTour'
-import { LIMITED_OFFER_HREF, formatCountdown, parseOffer, type LimitedOffer } from '../limited-offer'
+import { formatCountdown, type LimitedOffer } from '../limited-offer'
+import { readLimitedOffer } from '../read-limited-offer'
 import { track } from '@/lib/analytics/track'
 
 /** slice 26 (D5, เจ้าของ 2026-12-08): ป๊อปอัปบอกว่าขายแพ็กเกจไหน — ชื่อ + รอบ จากข้อเสนอที่ server ส่งมา เช่น "Mumate Pro รายเดือน" */
@@ -112,14 +113,6 @@ async function alreadyCheckedInToday(): Promise<boolean> {
   } catch { return false }
 }
 
-// อ่านไม่ได้ = ไม่มีโปร (ทำงานแบบเดิม — ป๊อปอัปเช็กอิน) ไม่เดาจาก response ครึ่ง ๆ กลาง
-async function fetchLimitedOffer(): Promise<LimitedOffer | null> {
-  try {
-    const res = await fetch(LIMITED_OFFER_HREF)
-    return res.ok ? parseOffer(await res.json().catch(() => null)) : null
-  } catch { return null }
-}
-
 export function PromoPopup() {
   const router = useRouter()
   const { status } = useCurrentUser()
@@ -150,7 +143,7 @@ export function PromoPopup() {
     let alive = true
     const delay = new Promise((resolve) => setTimeout(resolve, 1200))
     // อ่านครั้งเดียว: มีโปร → เด้งโปรก่อน · ไม่มีโปร → เด้งเช็กอินเมื่อยังไม่เช็กอินวันนี้
-    void Promise.all([alreadyCheckedInToday(), delay, fetchLimitedOffer()]).then(([done, , limited]) => {
+    void Promise.all([alreadyCheckedInToday(), delay, readLimitedOffer()]).then(([done, , limited]) => {
       if (!alive) return
       try { window.sessionStorage.setItem(SHOWN_KEY, '1') } catch { /* private mode */ }
       if (limited) {
