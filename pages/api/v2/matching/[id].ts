@@ -13,6 +13,7 @@ import { resolveSessionUserId } from '@/lib/v2/resolve-user'
 import { mergeEngineBirth } from '@/lib/bazi-bridge/engine-birth'
 import { hideMemberPartnerJson } from '@/lib/matching/hide-member-birth'
 import { friendHasNotLookedBack, overallOf } from '@/lib/v2/friend-link'
+import { mayReadMember } from '@/lib/v2/friend-privacy'
 import { sendToFriendGrade } from '@/features/v2-friends/in-app'
 
 type Row = {
@@ -28,6 +29,7 @@ type Row = {
   friend_surname: string | null
   friend_picture_url: string | null
   friend_is_member: boolean | null
+  friend_member_id: string | null
 }
 
 /** dob (Date|string) → 'YYYY-MM-DD' | null */
@@ -65,7 +67,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
              f.name             AS friend_name,
              f.surname          AS friend_surname,
              f.picture_url      AS friend_picture_url,
-             f.is_member        AS friend_is_member
+             f.is_member        AS friend_is_member,
+             f.member_id        AS friend_member_id
         FROM log_matching lm
         JOIN user_matching um   ON lm.matching_id = um.id
         LEFT JOIN "user" u      ON lm.user_id = u.user_id
@@ -95,6 +98,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         ? mergedSelf.time.slice(0, 5)
         : null
     const inApp = row.friend_is_member === true
+    // slice 29: a friend in the app who hid their reading from me, or a block either way → this result is no longer
+    // readable (plan 1.5), and it answers like an id that does not exist.
+    if (inApp && row.friend_member_id && !(await mayReadMember(who.userId, row.friend_member_id))) {
+      return res.status(404).json({ ok: false, error: 'not found' })
+    }
+    // 🔴 FAIL CLOSED (slice 29). The result outlives the friend row: once it is deleted the LEFT JOIN says NULL, and
+    // nothing records whether that friend was a member. Only a row that says is_member = false is sent whole.
+    const hideBirth = row.friend_is_member !== false
     // FOMO 13 (slice 11): a love reading with an in-app friend, grade B or above, that the friend has not
     // answered with a reading of their own since. The row offers to send it through the existing share.
     const sendToFriend =
@@ -112,7 +123,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       // A friend in the app (slice 11): their birth date, time, pillars and chart never reach the other member
       // (owner 2026-12-02, "ซ่อนทั้งหมด"); lib/matching/hide-member-birth keeps only the allowed fields.
       friend: { name: row.friend_name, user_surname: row.friend_surname, picture: row.friend_picture_url, ...(inApp ? { inApp: true } : null) },
-      result: inApp ? hideMemberPartnerJson(row.result) : row.result,
+      result: hideBirth ? hideMemberPartnerJson(row.result, inApp) : row.result,
       type: row.type,
       sendToFriend,
     })

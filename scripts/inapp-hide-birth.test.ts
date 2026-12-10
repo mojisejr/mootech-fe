@@ -71,7 +71,9 @@ describe('every route that answers with a reading applies it', () => {
   it('love result: reads is_member and hides the friend side for a member row', () => {
     const route = src('pages/api/v2/matching/[id].ts')
     expect(route).toContain('f.is_member        AS friend_is_member')
-    expect(route).toContain('result: inApp ? hideMemberPartnerJson(row.result) : row.result,')
+    // slice 29: anything but "this row says typed" is hidden, so a deleted friend row hides too
+    expect(route).toContain('const hideBirth = row.friend_is_member !== false')
+    expect(route).toContain('result: hideBirth ? hideMemberPartnerJson(row.result, inApp) : row.result,')
   })
 
   it('love calculate: the flow marks a member friend and the route hides their side', () => {

@@ -85,6 +85,27 @@ export type QiSpendLine = {
   note: string
 }
 
+/**
+ * Spend lines that grant nothing by themselves (the engine's `credits: 0`): the feature that uses the QI takes it
+ * there. Spending one from the QI guide took the QI and gave nothing, so the guide links to the feature instead and
+ * /api/qi-spend refuses the code (CIEL mumate-home-v3-001 slice 29).
+ */
+export const SPEND_AT_FEATURE: Record<string, string> = {
+  friend_reading: "/v2/friends",
+  phone_reading: "/v2/service/phone-number",
+  honeycomb_reading: "/v2/service/honeycomb",
+  birth_edit: "/v2/settings/edit-birth",
+  streak_restore: "/v2/qi/checkin",
+}
+
+/** Where a spend line's row leads: null = it can be bought on the QI guide; '' = it grants nothing and has no page. PURE */
+export function spendRowHref(line: QiSpendLine): string | null {
+  const href = SPEND_AT_FEATURE[line.code]
+  if (href) return href
+  const g = line.grant as { type?: unknown; credits?: unknown } | null | undefined
+  return g?.type === "credit" && g.credits === 0 ? "" : null
+}
+
 export type QiCatalog = { earn: QiEarnLine[]; spend: QiSpendLine[] }
 
 export type Entitlements = {

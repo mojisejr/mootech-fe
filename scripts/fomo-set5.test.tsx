@@ -111,7 +111,9 @@ describe('16 · what counts as learned', () => {
     const player = src('features/course/CoursePlayer.tsx')
     expect(player).toContain('p.total += playedStep(p.last, info.currentTime)')
     expect(player).toContain('if (!p.done && reachedLearned(p.total, p.duration)) { p.done = true; learnedCb.current?.() }')
-    expect(src('pages/course/[slug]/[ep].tsx')).toContain("onLearned={slug && s.status === 'ok' && s.loggedIn ? () => void recordLearnedEp(slug, meta.ep)")
+    const page = src('pages/course/[slug]/[ep].tsx')
+    expect(page).toContain("slug && s.status === 'ok' && s.loggedIn")
+    expect(page).toContain('onLearned: () => { learned.current = recordLearnedEp(slug, meta.ep) }')
   })
 })
 
@@ -119,7 +121,7 @@ describe('16 · the progress route', () => {
   it('records a free episode once and answers learned, total and the catalog\'s reward', async () => {
     const res = await call('POST', { slug: 'calendar' }, { ep: 2 })
     expect(res.statusCode).toBe(200)
-    expect(res.body).toEqual({ learned: [2], total: 13, reward: 30 })
+    expect(res.body).toEqual({ learned: [2], total: 13, reward: 30, finishedNow: false })
     const ins = h.executes.find((e) => e.text.includes('INSERT INTO course_progress'))!
     expect(ins.text).toContain('ON CONFLICT (user_id, course, ep) DO NOTHING')
     expect(ins.values).toEqual(['me', 'calendar', 2])
@@ -139,6 +141,9 @@ describe('16 · the progress route', () => {
     expect(res.statusCode).toBe(200)
     expect((res.body as { awarded?: boolean; paid?: boolean }).awarded).toBe(true)
     expect((res.body as { paid?: boolean }).paid).toBe(true)
+    expect((res.body as { finishedNow?: boolean }).finishedNow).toBe(true)
+    // slice 29: replaying an episode of the finished course is not finishing it again
+    expect(((await call('POST', { slug: 'calendar' }, { ep: 13 })).body as { finishedNow?: boolean }).finishedNow).toBe(false)
     const earn = h.fetches.find((f) => f.url.endsWith('/api/qi/earn'))!
     expect(earn.body).toEqual({ anonId: 'me', code: 'course_done_calendar', ref: 'calendar' })
     expect(rewardCode('life-matrix')).toBe('course_done_life_matrix')

@@ -48,12 +48,13 @@ export function AnswerBody({ text }: { text: string }) {
         first = false
         if (b.type === "h") return <p key={i} data-testid="chat-answer-heading" className="text-[15px] font-bold text-v3-sapphire"><Runs inl={b.inl} bold="" /></p>
         const ordered = b.type === "ol"
+        const start = b.type === "ol" ? b.start : 1
         return (
           <div key={i} data-testid={ordered ? "chat-answer-ol" : "chat-answer-ul"} role="list" className="divide-y divide-[#E6ECF7] overflow-hidden rounded-[14px] border border-[#E6ECF7]">
             {b.items.map((it, j) => {
               const lb = labelled(it)
               const num = ordered
-                ? <span aria-hidden className="mt-0.5 grid size-6 flex-none place-items-center rounded-full bg-v3-sapphire text-[12px] font-bold text-white">{j + 1}</span>
+                ? <span aria-hidden className="mt-0.5 grid size-6 flex-none place-items-center rounded-full bg-v3-sapphire text-[12px] font-bold text-white">{start + j}</span>
                 : null
               let body: React.ReactNode
               if (lb && lb.label.length <= CHIP_LABEL_MAX) {

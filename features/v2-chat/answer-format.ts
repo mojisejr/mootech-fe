@@ -8,11 +8,13 @@
 export type Inline = { text: string; bold?: boolean }
 export type Block =
   | { type: "p"; lines: Inline[][] }
-  | { type: "ul" | "ol"; items: Inline[][] }
+  | { type: "ul"; items: Inline[][] }
+  /** `start` = the number written in front of the first item, so a list split by a blank line or a sub-list goes on counting */
+  | { type: "ol"; items: Inline[][]; start: number }
   | { type: "h"; inl: Inline[] }
 
 const LIST = /^\s*(?:[*\-•]|\d+[.)])\s+/
-const ORDERED = /^\s*\d+[.)]\s+/
+const ORDERED = /^\s*(\d{1,3})[.)]\s+/
 const HEAD = /^\s*#{1,4}\s+/
 
 /** `**bold**` → bold runs; a lone `*` and an unclosed trailing `**` (mid-stream) are dropped. */
@@ -22,7 +24,8 @@ export function inlines(s: string): Inline[] {
   const closed = parts.length % 2 === 1
   parts.forEach((t, i) => {
     const bold = i % 2 === 1 && (closed || i < parts.length - 1)
-    const clean = t.replace(/(^|\s)\*(?=\S)|(?<=\S)\*(\s|$)/g, "$1$2")
+    // two passes and no lookbehind: WebKit before iOS 16.4 cannot compile one, and the whole chat page failed with it (slice 29)
+    const clean = t.replace(/(^|\s)\*(?=\S)/g, "$1").replace(/(\S)\*(?=\s|$)/g, "$1")
     if (clean) out.push(bold ? { text: clean, bold: true } : { text: clean })
   })
   return out
@@ -31,7 +34,7 @@ export function inlines(s: string): Inline[] {
 export function parseAnswer(text: string): Block[] {
   const blocks: Block[] = []
   let para: Inline[][] = []
-  let list: { type: "ul" | "ol"; items: Inline[][] } | null = null
+  let list: Extract<Block, { type: "ul" | "ol" }> | null = null
   const flushPara = () => {
     if (para.length) blocks.push({ type: "p", lines: para })
     para = []
@@ -46,8 +49,9 @@ export function parseAnswer(text: string): Block[] {
     if (HEAD.test(line)) { flushPara(); flushList(); blocks.push({ type: "h", inl: inlines(line.replace(HEAD, "")) }); continue }
     if (LIST.test(line)) {
       flushPara()
-      const type = ORDERED.test(line) ? "ol" : "ul"
-      if (!list || list.type !== type) { flushList(); list = { type, items: [] } }
+      const n = ORDERED.exec(line)
+      const type = n ? "ol" : "ul"
+      if (!list || list.type !== type) { flushList(); list = n ? { type: "ol", items: [], start: Number(n[1]) } : { type: "ul", items: [] } }
       list.items.push(inlines(line.replace(LIST, "").trim()))
       continue
     }

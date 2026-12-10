@@ -3,12 +3,11 @@
 import Head from 'next/head'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { SkyBackdrop, SkyHeader } from '@/features/v2-profile/components/kit'
 import { useCourse } from '@/features/course/useCourse'
 import { CoursePlayer } from '@/features/course/CoursePlayer'
-import { recordLearnedEp } from '@/features/course/useCourseProgress'
-import { isFinished } from '@/features/course/course-done'
+import { recordLearnedEp, type CourseProgressRead } from '@/features/course/useCourseProgress'
 import { CARD } from '@/features/course/EpisodeList'
 import { COURSES, episodeCover, isCourseSlug } from '@/lib/course/content'
 
@@ -28,6 +27,14 @@ export default function CourseEpisodePage() {
   const cover = slug && meta ? episodeCover(slug, meta.ep) : null
   const [playing, setPlaying] = useState<number | null>(null)
   const isPlaying = playing === epNo
+  // slice 29: the finished screen opens when the clip ENDS, and only after the write that completed the course — it
+  // used to open at 90%, on every replay of a finished course too, over a video the member was still watching
+  const learned = useRef<Promise<CourseProgressRead | null> | null>(null)
+  const openFinished = async () => {
+    const p = await learned.current
+    learned.current = null
+    if (slug && p?.finishedNow) void router.push(`/course/${slug}/done`)
+  }
 
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden bg-white font-ibm">
@@ -65,7 +72,9 @@ export default function CourseEpisodePage() {
                   </button>
                 ) : (
                   // กันกดออกไป YouTube (เอ็ม 2026-10-21 — เผื่อเอาลิงก์ไปส่งต่อ)
-                  <CoursePlayer videoId={ep.videoId} title={meta.title} autoplay={Boolean(cover)} onLearned={slug && s.status === 'ok' && s.loggedIn ? () => void recordLearnedEp(slug, meta.ep).then((p) => { if (isFinished(p)) void router.push(`/course/${slug}/done`) }) : undefined} />
+                  <CoursePlayer key={ep.videoId} videoId={ep.videoId} title={meta.title} autoplay={Boolean(cover)} {...(slug && s.status === 'ok' && s.loggedIn
+                      ? { onLearned: () => { learned.current = recordLearnedEp(slug, meta.ep) }, onEnded: () => void openFinished() }
+                      : {})} />
                 )
               ) : ep && (ep.free || (s.status === 'ok' && s.access)) ? (
                 <div className={(cover ? 'absolute inset-x-0 bottom-0 bg-black/60 ' : 'absolute inset-0 ') + 'grid place-items-center p-6 text-center text-sm text-white/90'}>คลิปบทนี้กำลังจะมา เร็ว ๆ นี้</div>

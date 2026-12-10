@@ -19,7 +19,7 @@ import { SpendConfirmSheet, InsufficientQiSheet } from "./QiSpendSheets"
 import { RedeemCouponCard } from "./RedeemCouponCard"
 import { LineOaCard } from "./LineOaCard"
 import { SkyHeader, SkyScreen } from "@/features/v2-profile/components/kit"
-import { checkedInToday, todayBangkok, type MissionBoard, type QiCatalog, type QiSpendLine, type Referral, type Wallet } from "../qi-model"
+import { checkedInToday, spendRowHref, todayBangkok, type MissionBoard, type QiCatalog, type QiSpendLine, type Referral, type Wallet } from "../qi-model"
 
 const G = "/images/v2/qi/guide"
 // ไอคอนเส้นตามเฟรม (earn: check-circle / sun / send / rocket / user-plus / glyph-5 · spend: sparkles / message / heart / cap / book)
@@ -123,7 +123,7 @@ function Amount({ qi, kind }: { qi: number; kind: "earn" | "spend" }) {
   )
 }
 
-function Row({ icon, iconBg, title, note, right, testId, onClick }: { icon: string; iconBg: string; title: string; note?: string | null; right: React.ReactNode; testId: string; onClick?: () => void }) {
+function Row({ icon, iconBg, title, note, right, testId, onClick, href }: { icon: string; iconBg: string; title: string; note?: string | null; right: React.ReactNode; testId: string; onClick?: () => void; href?: string }) {
   const inner = (
     <>
       <span className="grid size-9 flex-none place-items-center rounded-[12px]" style={{ backgroundColor: iconBg }}>
@@ -137,6 +137,7 @@ function Row({ icon, iconBg, title, note, right, testId, onClick }: { icon: stri
     </>
   )
   const cls = "flex w-full items-center gap-3 px-4 py-[13px] border-t first:border-t-0"
+  if (href) return <Link href={href} data-testid={testId} className={cls} style={{ borderColor: BORDER }}>{inner}</Link>
   return onClick ? (
     <button type="button" onClick={onClick} data-testid={testId} className={cls} style={{ borderColor: BORDER }}>{inner}</button>
   ) : (
@@ -267,7 +268,9 @@ export function QiScreen() {
           <section className="flex flex-col gap-2.5" data-testid="qi-redeem">
             <h2 className="text-[18px] font-bold leading-6 text-v3-navy">ใช้พลังชี่แลกอะไรได้บ้าง</h2>
             <ListCard>
-              {(catalog?.spend ?? []).map((line) => (
+              {(catalog?.spend ?? []).map((line) => {
+                const href = spendRowHref(line)
+                return (
                 <Row
                   key={line.code}
                   testId={`qi-redeem-${line.code}`}
@@ -276,9 +279,10 @@ export function QiScreen() {
                   title={SPEND_COPY[line.code] ?? line.title}
                   note={SPEND_BAHT[line.code] ? `มูลค่า ฿${SPEND_BAHT[line.code].toLocaleString("th-TH")}` : SPEND_NOTE[line.code] ?? null}
                   right={<Amount qi={line.qi} kind="spend" />}
-                  onClick={() => openSpend(line)}
+                  {...(href === null ? { onClick: () => openSpend(line) } : href ? { href } : {})}
                 />
-              ))}
+                )
+              })}
               {!catalog && <div className="h-[64px] w-full animate-pulse bg-v3-ghost-white" />}
             </ListCard>
             {chatQi > 0 && cardQi > 0 ? (

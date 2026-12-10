@@ -74,6 +74,9 @@ export function CompatSelectFriendModal({ onClose, onSelect, onAddNew, friendQuo
             rather than after the effort is spent. Same quiet treatment as the calculation counter. */}
         <QuotaLine quota={friendQuota} label={(n) => `เพิ่มได้อีก ${n} คน`} testId="compat-quota-friend" />
 
+        {/* one scroll for both lists (slice 29): the in-app block kept its full height, so several invited friends
+            squeezed the saved friends to nothing on a small phone */}
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto" data-testid="compat-select-scroll">
         {/* slice 11 — friends in the app: the other side of an invite code, not on the list yet. Name + photo
             only; their birth is read on the server when the reading runs. Linked ones are in the list below. */}
         {onPickInApp && (inApp ?? []).some((f) => !f.linked) && (
@@ -96,7 +99,7 @@ export function CompatSelectFriendModal({ onClose, onSelect, onAddNew, friendQuo
         )}
 
         {/* the friend LIST (ฟีม-ordered addition — not in Figma) */}
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto" data-testid="compat-friend-list">
+        <div className="flex shrink-0 flex-col gap-2" data-testid="compat-friend-list">
           {friends === null ? (
             <p data-testid="compat-friend-loading" className="py-8 text-center text-[14px] font-medium text-v3-text-muted">กำลังโหลดรายชื่อ…</p>
           ) : friends.length === 0 ? (
@@ -123,6 +126,7 @@ export function CompatSelectFriendModal({ onClose, onSelect, onAddNew, friendQuo
               )
             })
           )}
+        </div>
         </div>
       </div>
     </div>

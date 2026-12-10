@@ -96,6 +96,17 @@ describe('/api/profile — เพศถึงตารางที่ตัว�
     expect(sent).toEqual({ birth: '1995-06-15', birthTime: null, timeUnknown: true, anonId: ME })
   })
 
+  it('3b · OTHER never replaces the gender the chart is computed from, on GET or on save (slice 29)', async () => {
+    legacyGender = 'FEMALE'
+    engine({ gender: 'OTHER', birthDate: '1995-06-15' })
+    await handler(call('GET'), mockRes() as never)
+    engine({ gender: 'OTHER' })
+    await handler(call('PATCH', { gender: 'OTHER' }), mockRes() as never)
+    expect(updates()).toHaveLength(0)
+    expect(cacheClears()).toHaveLength(0)
+    expect(legacyGender).toBe('FEMALE')
+  })
+
   it('4 · a refused save is not mirrored: engine 409 → nothing reaches legacy `user`', async () => {
     engine(null, 409)
     const res = mockRes()
