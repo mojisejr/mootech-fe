@@ -11,7 +11,7 @@ import { listRanWithMe } from '@/lib/v2/friend-link'
 import { blockedSql } from '@/lib/v2/friend-privacy'
 import { listPairs, requestsOpen, type FriendPair } from '@/lib/v2/friend-share'
 import { lookBackHref } from '@/features/v2-friends/in-app'
-import { shareLine } from '@/features/v2-friends/share'
+import { shareLine, type FriendShare } from '@/features/v2-friends/share'
 import type { RequestKind } from '@/features/v2-notifications/centre'
 
 const rowsOf = (r: unknown): Array<Record<string, unknown>> =>
@@ -31,6 +31,8 @@ export type CentreItem = {
   name?: string
   pairId?: string
   source?: string
+  /** what I chose to share, while I wait for their answer */
+  share?: FriendShare
 }
 
 /** ISO of a timestamp column ('YYYY-MM-DD HH:mm:ss' Bangkok from legacy rows, or a Date/ISO). */
@@ -67,7 +69,7 @@ export function requestItems(pairs: readonly FriendPair[], now: Date): CentreIte
       waiting: { title: `ตอบรับคุณ${who}แล้ว`, body: 'จะเป็นเพื่อนกันเมื่อเขาตอบรับ' },
       declined: { title: `ไม่รับคำขอจากคุณ${who}แล้ว`, body: 'เขาจะไม่รู้ว่าคุณกดไม่รับ' },
     }[p.state]
-    out.push({ ...base, ...words, id: `req-${p.pairId}`, kind: KIND[p.state], pairId: p.pairId, source, url: '' })
+    out.push({ ...base, ...words, id: `req-${p.pairId}`, kind: KIND[p.state], pairId: p.pairId, source, url: '', ...(p.state === 'waiting' ? { share: p.share } : null) })
   }
   return out
 }

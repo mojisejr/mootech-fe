@@ -1,6 +1,8 @@
 // features/v2-notifications/centre.ts — the notification centre's grouping, tabs and times (slice 18). PURE
 // Figma noti-01 (55726:3541): tabs ทั้งหมด · เพื่อน N · ปฏิทิน N; day headings วันนี้ / เมื่อวาน; time on the right
 // ("2 ชม." for recent, HH:mm otherwise); unread rows on #F6FAFF. Bangkok days, whatever the reader's timezone.
+import { parseShare, type FriendShare } from '@/features/v2-friends/share'
+
 /** slice 33 — a friend request: asked, both accepted, I accepted and they have not yet, I declined */
 export type RequestKind = 'friend_request' | 'friend_accepted' | 'friend_waiting' | 'friend_declined'
 const REQUEST_KINDS: readonly string[] = ['friend_request', 'friend_accepted', 'friend_waiting', 'friend_declined']
@@ -19,6 +21,7 @@ export type CentreView = {
   /** slice 33 — the invite pair a request is about, and where it came from */
   pairId?: string
   source?: string
+  share?: FriendShare
 }
 export type Tab = 'all' | 'friend' | 'calendar'
 
@@ -33,7 +36,7 @@ export function parseCentre(raw: unknown): { items: CentreView[]; readAt: string
     const r = x as Record<string, unknown>
     return {
       id: s(r.id), group: r.group === 'calendar' ? 'calendar' : 'friend', kind: s(r.kind) as CentreView['kind'],
-      title: s(r.title), body: s(r.body), url: s(r.url), at: s(r.at), pictureUrl: s(r.pictureUrl), name: s(r.name), pairId: s(r.pairId), source: s(r.source),
+      title: s(r.title), body: s(r.body), url: s(r.url), at: s(r.at), pictureUrl: s(r.pictureUrl), name: s(r.name), pairId: s(r.pairId), source: s(r.source), share: parseShare(r.share) ?? undefined,
     } as CentreView
   }).filter((i) => i.id && i.title && !Number.isNaN(new Date(i.at).getTime()))
   return { items, readAt: typeof o.readAt === 'string' ? o.readAt : null }

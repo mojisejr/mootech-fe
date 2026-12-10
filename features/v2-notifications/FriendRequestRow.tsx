@@ -2,6 +2,7 @@
 // Figma noti-01 / noti-03 (55726:3541, 55726:3613): the row's own buttons, 36 high r999 px16 13 bold:
 //   asked      ยอมรับ #1455A4/#E1FF00 · ไม่รับ #F0F2F4/#5A6673
 //   friends    ดูดวงของเขา #EAF3FF/#1455A4
+//   waiting    แก้ไขหรือยกเลิก: until they answer, I may change my choice or take it back
 //   declined   the row fades and stays, with a way back for a slip of the finger
 import { useState } from 'react'
 import { FriendShareSheet } from '@/features/v2-friends/components/FriendShareSheet'
@@ -40,7 +41,6 @@ export function FriendRequestActions({ item, onChanged }: { item: CentreView; on
 
   return (
     <>
-      {item.kind !== 'friend_waiting' && (
         <span className="mt-2 flex flex-wrap items-center gap-2">
           {item.kind === 'friend_request' && (
             <>
@@ -54,13 +54,15 @@ export function FriendRequestActions({ item, onChanged }: { item: CentreView; on
           {item.kind === 'friend_declined' && (
             <button type="button" disabled={busy} onClick={() => { setError(null); setOpen(true) }} data-testid={`notif-undo-${item.id}`} className="min-h-9 text-[12px] font-medium text-[#1455A4] underline">เปลี่ยนใจ รับเป็นเพื่อน</button>
           )}
+          {item.kind === 'friend_waiting' && (
+            <button type="button" disabled={busy} onClick={() => { setError(null); setOpen(true) }} data-testid={`notif-change-${item.id}`} className="min-h-9 text-[12px] font-medium text-[#1455A4] underline">แก้ไขหรือยกเลิก</button>
+          )}
         </span>
-      )}
       {error && !open ? <span role="alert" className="mt-1 block text-[12px] text-v3-error">{error}</span> : null}
       {open && (
-        <FriendShareSheet name={item.name ?? ''} pictureUrl={item.pictureUrl} source={item.source} initial={ALL} mode="answer" busy={busy} error={error}
+        <FriendShareSheet name={item.name ?? ''} pictureUrl={item.pictureUrl} source={item.source} initial={item.share ?? ALL} mode="answer" busy={busy} error={error}
           onClose={() => setOpen(false)} onAccept={(share) => void answer({ action: 'accept', share })}
-          onDecline={item.kind === 'friend_request' ? () => void answer({ action: 'decline' }) : undefined} />
+          onDecline={item.kind !== 'friend_declined' ? () => void answer({ action: 'decline' }) : undefined} />
       )}
     </>
   )

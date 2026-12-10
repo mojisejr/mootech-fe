@@ -106,7 +106,8 @@ describe.skipIf(!URL_)('friend requests, on postgres', () => {
     expect((await post(b, { pairId: pair, action: 'accept', share: { element: true, birthday: false, match: true } })).body).toEqual({ ok: true, state: 'friends' })
     expect(await names(a)).toEqual(['มานพ'])
     expect(await names(b)).toEqual(['แพรวา'])
-    expect((await listInAppFriends(b))[0].friendRowId).not.toBeNull() // in the list of the one who finished it
+    expect((await listInAppFriends(b))[0].friendRowId).not.toBeNull() // in both lists, whoever answered last
+    expect((await listInAppFriends(a))[0].friendRowId).not.toBeNull()
     expect((await listCentre(b)).items.find((i) => i.pairId === pair)).toMatchObject({ kind: 'friend_accepted', body: 'แชร์ธาตุและความเข้ากันให้เขาเห็น' })
     expect(await state(a, pairAC)).toBe('pending') // the other pair is untouched
   })
@@ -131,6 +132,9 @@ describe.skipIf(!URL_)('friend requests, on postgres', () => {
     expect(await names(a)).toEqual(['มานพ'])
     expect(await names(b)).toEqual(['แพรวา'])
     expect(await state(a, pair)).toBe('linked')
+    const row = (await listInAppFriends(a))[0].friendRowId!
+    await post(a, { friendId: row, action: 'share', share: { element: true, birthday: false, match: true } })
+    expect(await state(a, pair)).toBe('linked') // choosing what to share is not a new friendship
     expect((await post(a, { pairId: pair, action: 'decline' })).statusCode).toBe(409)
     expect((await listCentre(a)).items.find((i) => i.id === `join-${pair}`)).toMatchObject({ kind: 'friend_joined' })
   })
@@ -175,6 +179,40 @@ describe.skipIf(!URL_)('friend requests, on postgres', () => {
     expect((await post(a, { friendId: randomUUID(), action: 'share', share: SHARE_ALL })).statusCode).toBe(404)
     await h.db.execute(sql`INSERT INTO friend_block (user_id, member_id) VALUES (${b}, ${a})`)
     expect(await answerRequest(a, pair, true, SHARE_ALL)).toEqual({ ok: false, reason: 'not-found' })
+  })
+
+  it('a friend who shares nothing is still in my list, where I choose what they see', async () => {
+    await post(b, { pairId: pair, action: 'accept', share: { element: false, birthday: false, match: false } })
+    await post(a, { pairId: pair, action: 'accept', share: SHARE_ALL })
+    const list = (await call(friendsRoute, a, {})).body
+    expect(list[0]).toMatchObject({ private: true, birth_dm: '', can_choose_share: true })
+    expect((await post(a, { friendId: list[0].id, action: 'share', share: { element: true, birthday: false, match: false } })).statusCode).toBe(200)
+  })
+
+  it('until they answer, an acceptance can be taken back', async () => {
+    await post(a, { pairId: pair, action: 'accept', share: { element: true, birthday: false, match: false } })
+    expect((await listCentre(a)).items.find((i) => i.pairId === pair)!.share).toEqual({ element: true, birthday: false, match: false })
+    await post(a, { pairId: pair, action: 'decline' })
+    await post(b, { pairId: pair, action: 'accept', share: SHARE_ALL })
+    expect(await names(a)).toEqual([])
+    expect(await names(b)).toEqual([])
+  })
+
+  it('opened for one member first: the other side cannot become their friend without them', async () => {
+    vi.stubEnv('NEXTAUTH_URL', PROD)
+    vi.stubEnv('IN_APP_FRIENDS_OPEN', 'on')
+    vi.stubEnv('FRIEND_REQUESTS_OPEN', b)
+    expect(await names(a)).toEqual(['วันเพ็ญ']) // c is not on the list: as before. b is: asked first
+    expect((await linkInAppFriend(a, pair)).ok).toBe(false)
+    expect(await state(b, pair)).toBe('pending')
+  })
+
+  it('more than 100 invites: an old request can still be answered', async () => {
+    const friend = await member('คนแรก', '1990-01-01')
+    const old = await invite(a, friend)
+    await h.db.execute(sql`UPDATE bazi_referral_redemption SET created_at = '2020-01-01' WHERE id::text = ${old}`)
+    for (let i = 0; i < 101; i++) await invite(a, await member(`คน${i}`, '1990-01-01'))
+    expect((await post(a, { pairId: old, action: 'accept', share: SHARE_ALL })).body).toEqual({ ok: true, state: 'waiting' })
   })
 
   it('production, never set: nothing of it runs, with the table absent', async () => {

@@ -48,8 +48,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const out = await answerRequest(who.userId, pairId, action === 'accept', share ?? SHARE_ALL)
     if (!out.ok) return res.status(out.reason === 'not-found' ? 404 : 409).json({ ok: false, reason: out.reason })
-    // Both have accepted: they belong in my list. Best effort — a full list must not undo the answer.
-    if (out.state === 'friends') await linkInAppFriend(who.userId, pairId).catch(() => undefined)
+    // Both have accepted: each belongs in the other's list, where what is shared can be changed. Best effort — a full
+    // list must not undo the answer. One after the other: the database pool may be a single connection.
+    if (out.state === 'friends') {
+      for (const id of [who.userId, out.memberId]) await linkInAppFriend(id, pairId).catch(() => undefined)
+    }
     return res.status(200).json({ ok: true, state: out.state })
   } catch (e) {
     console.error('[v2][friends][requests] failed:', e instanceof Error ? e.name : 'unknown')

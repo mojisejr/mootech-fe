@@ -24,7 +24,7 @@ import { db } from '@/lib/db'
 import { mergeEngineBirth } from '@/lib/bazi-bridge/engine-birth'
 import { createFriend, type FriendRowJson } from '@/lib/v2/friend-store'
 import { FRIEND_ACTIVITY_KIND } from '@/features/v2-friends/in-app'
-import { blockedSql, hidSql, mayPairWith, pairHidSql } from '@/lib/v2/friend-privacy'
+import { blockedSql, hidSwitchSql, mayPairWith, pairHidSql } from '@/lib/v2/friend-privacy'
 import { pairOpenSql } from '@/lib/v2/friend-share'
 import { releaseOpen } from '@/lib/release/parts'
 
@@ -64,8 +64,8 @@ export type InAppFriend = {
   friendRowId: string | null
 }
 
-/** `forPair`: the picker's list, only friends whose match is open to me. Off for linking a row, which a friend who keeps
- *  only the match to themselves still allows (slice 33). */
+/** `forPair`: the picker's list, only friends whose match is open to me. Off for linking a row: a friend who shares little
+ *  is still a friend, and the row is where I choose what they see of me (slice 33; declined pairs never get here). */
 export async function listInAppFriends(userId: string, forPair = true): Promise<InAppFriend[]> {
   if (!releaseOpen('inAppFriends', userId)) return [] // slice 30: closed on production until opened; linkInAppFriend reads this list too
   const rows = rowsOf(await db.execute(sql`
@@ -75,7 +75,7 @@ export async function listInAppFriends(userId: string, forPair = true): Promise<
              ORDER BY f.create_at LIMIT 1) AS friend_row_id
       FROM (${partnersSql(userId)}) p
       JOIN "user" u ON u.user_id = p.id
-     WHERE NOT ${forPair ? pairHidSql(sql`u.user_id`, userId) : hidSql(sql`u.user_id`, userId)} -- slice 19: a friend who hid their reading from me cannot be picked
+     WHERE NOT ${forPair ? pairHidSql(sql`u.user_id`, userId) : hidSwitchSql(sql`u.user_id`, userId)} -- slice 19: a friend who hid their reading from me cannot be picked
      ORDER BY u.name NULLS LAST`))
   return rows.map((r) => ({
     memberId: str(r.user_id),

@@ -25,7 +25,10 @@ export async function memberOfRow(userId: string, rowId: string): Promise<string
 
 /** SQL: true when `owner` hid their reading from `viewer`, or declined them, or shares nothing with them (slice 33). */
 export const hidSql = (owner: unknown, viewer: unknown) =>
-  sql`(EXISTS (SELECT 1 FROM friend_privacy fp WHERE fp.user_id = ${owner} AND fp.member_id = ${viewer}) OR ${refusedSql(owner, viewer)})`
+  sql`(${hidSwitchSql(owner, viewer)} OR ${refusedSql(owner, viewer)})`
+/** SQL: true when `owner` pressed ซ่อนดวงของฉัน for `viewer`, and only that. */
+export const hidSwitchSql = (owner: unknown, viewer: unknown) =>
+  sql`EXISTS (SELECT 1 FROM friend_privacy fp WHERE fp.user_id = ${owner} AND fp.member_id = ${viewer})`
 /** SQL: true when `owner`'s match is not open to `viewer`: hidden as above, or that one choice is off (slice 33). */
 export const pairHidSql = (owner: unknown, viewer: unknown) => sql`(${hidSql(owner, viewer)} OR ${matchOffSql(owner, viewer)})`
 /** SQL: true when either side blocked the other. */
@@ -48,7 +51,7 @@ export type RowPrivacy = { theyHid: boolean; iHid: boolean; blocked: boolean; sh
 /** For each of MY member rows: did they hide from me (theyHid), did I hide from them (iHid), is either blocked. */
 export async function privacyOfMyRows(userId: string): Promise<Map<string, RowPrivacy>> {
   const [answer, shares] = await Promise.all([db.execute(sql`
-    SELECT f.id, (${hidSql(sql`f.member_id`, userId)}) AS they_hid, (EXISTS (SELECT 1 FROM friend_privacy fp WHERE fp.user_id = ${userId} AND fp.member_id = f.member_id)) AS i_hid,
+    SELECT f.id, (${hidSql(sql`f.member_id`, userId)}) AS they_hid, (${hidSwitchSql(userId, sql`f.member_id`)}) AS i_hid,
            (${blockedSql(userId, sql`f.member_id`)}) AS blocked
       FROM member_with_friend f
      WHERE f.user_id = ${userId} AND f.is_member AND f.member_id <> ''`), sharesTowardMe(userId)])

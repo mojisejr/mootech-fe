@@ -13,7 +13,7 @@
 //                      member has already chosen keeps being honoured, whoever is looking. To close it, set 'off'.
 import { sql, type SQL } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { releaseOpen, releaseSet } from '@/lib/release/parts'
+import { releaseAudience, releaseOpen, releaseSet } from '@/lib/release/parts'
 import type { FriendShare } from '@/features/v2-friends/share'
 
 const rowsOf = (r: unknown): Array<Record<string, unknown>> =>
@@ -53,8 +53,11 @@ const linkedSql = (a: unknown, b: unknown): SQL =>
 /** SQL: may `viewer` and their invite-code partner `other` be friends in the app, as far as requests go? */
 export function pairOpenSql(viewer: string, other: unknown): SQL {
   if (!shareRecorded()) return sql`true`
-  if (!requestsOpen(viewer)) return sql`NOT ${declinedSql(viewer, other)}`
-  return sql`(NOT ${declinedSql(viewer, other)} AND (${linkedSql(viewer, other)}
+  const audience = releaseAudience('friendRequests')
+  // Closed for me. A pair I share with a member it IS open for still waits for both: they are asked, so I may not go ahead alone.
+  const unasked = requestsOpen(viewer) ? NEVER
+    : Array.isArray(audience) && audience.length > 0 ? sql`${other} NOT IN (${sql.join(audience.map((id) => sql`${id}`), sql`, `)})` : sql`true`
+  return sql`(NOT ${declinedSql(viewer, other)} AND (${unasked} OR ${linkedSql(viewer, other)}
               OR (SELECT count(*) FROM friend_share fs WHERE fs.accepted
                    AND ((fs.user_id = ${viewer} AND fs.member_id = ${other}) OR (fs.user_id = ${other} AND fs.member_id = ${viewer}))) = 2))`
 }
@@ -91,7 +94,8 @@ export type RequestState = 'pending' | 'waiting' | 'friends' | 'declined' | 'lin
  *  the other side has not; it is the same whether they declined or have not answered, so a decline is never told. */
 export function requestState(p: { mine: boolean | null; theirs: boolean | null; linked: boolean }): RequestState {
   if (p.mine === false) return 'declined'
-  if (p.mine === true) return p.theirs === true || (p.linked && p.theirs === null) ? 'friends' : 'waiting'
+  if (p.linked && p.theirs === null) return 'linked' // friends already; choosing what to share later is not a new friendship
+  if (p.mine === true) return p.theirs === true ? 'friends' : 'waiting'
   return p.linked ? 'linked' : 'pending'
 }
 
@@ -109,8 +113,8 @@ export type FriendPair = {
   decidedAt: unknown
 }
 
-/** Every invite-code partner of mine with where the request stands. Empty while requests are closed for me. */
-export async function listPairs(userId: string): Promise<FriendPair[]> {
+/** Every invite-code partner of mine with where the request stands, or only the pair named. Empty while closed for me. */
+export async function listPairs(userId: string, pairId?: string): Promise<FriendPair[]> {
   if (!requestsOpen(userId)) return []
   const rows = rowsOf(await db.execute(sql`
     SELECT p.id, p.pair_id, p.invited_by_me, p.created_at, u.name, u.picture_url,
@@ -126,7 +130,8 @@ export async function listPairs(userId: string): Promise<FriendPair[]> {
       LEFT JOIN friend_share t ON t.user_id = p.id AND t.member_id = ${userId}
      WHERE p.id <> ${userId}
        AND NOT EXISTS (SELECT 1 FROM friend_block fb WHERE (fb.user_id = ${userId} AND fb.member_id = p.id) OR (fb.user_id = p.id AND fb.member_id = ${userId}))
-     ORDER BY p.created_at DESC
+       ${pairId ? sql`AND p.pair_id = ${pairId}` : sql``}
+     ORDER BY (s.accepted IS NULL) DESC, p.created_at DESC -- the unanswered first, so a limit never hides one
      LIMIT 100`))
   const str = (v: unknown) => (typeof v === 'string' ? v : '')
   const bool = (v: unknown) => (typeof v === 'boolean' ? v : null)
@@ -146,14 +151,14 @@ export async function listPairs(userId: string): Promise<FriendPair[]> {
   })
 }
 
-export type AnswerOutcome = { ok: true; state: RequestState } | { ok: false; reason: 'not-found' | 'already-friends' }
+export type AnswerOutcome = { ok: true; state: RequestState; /** server side only */ memberId: string } | { ok: false; reason: 'not-found' | 'already-friends' }
 
 /**
  * Accept or decline one request. The pair is looked up among the SESSION member's own, so a typed id reaches nobody.
  * Declining somebody who is already a friend is not this: hide, remove and block in the manage sheet are.
  */
 export async function answerRequest(userId: string, pairId: string, accept: boolean, share: FriendShare): Promise<AnswerOutcome> {
-  const pair = (await listPairs(userId)).find((p) => p.pairId === pairId)
+  const pair = (await listPairs(userId, pairId))[0]
   if (!pair) return { ok: false, reason: 'not-found' }
   if (!accept && (pair.state === 'friends' || pair.state === 'linked')) return { ok: false, reason: 'already-friends' }
   await db.execute(sql`
@@ -162,6 +167,6 @@ export async function answerRequest(userId: string, pairId: string, accept: bool
     ON CONFLICT (user_id, member_id) DO UPDATE
        SET accepted = EXCLUDED.accepted, share_element = EXCLUDED.share_element, share_birthday = EXCLUDED.share_birthday,
            share_match = EXCLUDED.share_match, decided_at = now()`)
-  const after = (await listPairs(userId)).find((p) => p.pairId === pairId)
-  return { ok: true, state: after?.state ?? (accept ? 'waiting' : 'declined') }
+  const after = (await listPairs(userId, pairId))[0]
+  return { ok: true, state: after?.state ?? (accept ? 'waiting' : 'declined'), memberId: pair.memberId }
 }

@@ -72,7 +72,7 @@ describe('the rules', () => {
     const link = src('lib/v2/friend-link.ts')
     expect(link).toContain('if (viewerId && !(await mayPairWith(viewerId, memberId))) return null')
     expect(link).toContain('AND NOT ${blockedSql(userId, sql`p.id`)}')
-    expect(link).toContain('WHERE NOT ${forPair ? pairHidSql(sql`u.user_id`, userId) : hidSql(sql`u.user_id`, userId)}')
+    expect(link).toContain('WHERE NOT ${forPair ? pairHidSql(sql`u.user_id`, userId) : hidSwitchSql(sql`u.user_id`, userId)}')
     const reading = src('pages/api/v2/friends/reading.ts')
     expect(reading).toContain("if (!(await mayReadMember(userId, row.memberId))) return 'private'")
     expect(reading).toContain("res.status(403).json({ error: 'private', reason: 'private' })")

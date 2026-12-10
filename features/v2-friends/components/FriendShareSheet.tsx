@@ -3,7 +3,7 @@
 // rows on #F9F4F0 r16 p14 gap12, 15px, switch 42x26; footnote 12 #8C97A3; button h58 r999 #1455A4 / #E1FF00 18 bold;
 // ไม่รับคำขอนี้ 15. One sheet for both moments: answering a request, and changing the choice later.
 import Image from 'next/image'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { SheetShell } from '@/features/v2-profile/components/kit'
 import { SHARE_ROWS, flipShare, type FriendShare } from '../share'
 import { Portal } from './Portal'
@@ -22,6 +22,12 @@ export function FriendShareSheet({ name, pictureUrl, source, initial, mode, busy
   onDecline?: () => void
 }) {
   const [share, setShare] = useState<FriendShare>(initial)
+  // Escape closes it, as the manage sheet does
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [busy, onClose])
   const pic = (pictureUrl ?? '').trim()
   return (
     <Portal>
