@@ -25,6 +25,7 @@ import { mergeEngineBirth } from '@/lib/bazi-bridge/engine-birth'
 import { createFriend, type FriendRowJson } from '@/lib/v2/friend-store'
 import { FRIEND_ACTIVITY_KIND } from '@/features/v2-friends/in-app'
 import { blockedSql, hidSql, mayReadMember } from '@/lib/v2/friend-privacy'
+import { releaseOpen } from '@/lib/release/parts'
 
 const rowsOf = (r: unknown): Array<Record<string, unknown>> =>
   Array.isArray(r) ? (r as Array<Record<string, unknown>>) : ((r as { rows?: Array<Record<string, unknown>> })?.rows ?? [])
@@ -62,6 +63,7 @@ export type InAppFriend = {
 }
 
 export async function listInAppFriends(userId: string): Promise<InAppFriend[]> {
+  if (!releaseOpen('inAppFriends', userId)) return [] // slice 30: closed on production until opened; linkInAppFriend reads this list too
   const rows = rowsOf(await db.execute(sql`
     SELECT u.user_id, p.pair_id, u.name, u.surname, u.picture_url,
            (SELECT f.id FROM member_with_friend f
@@ -108,6 +110,7 @@ export function overallOf(raw: unknown): { percent: number | null; grade: string
 
 /** Partners whose latest ดูดวงคู่รัก on me I have not answered with my own run since. Newest first. */
 export async function listRanWithMe(userId: string): Promise<RanWithMe[]> {
+  if (!releaseOpen('inAppFriends', userId)) return []
   const rows = rowsOf(await db.execute(sql`
     SELECT DISTINCT ON (um.user_id)
            um.user_id AS by_id, p.pair_id, um.create_at, lm.result, u.name, u.picture_url
@@ -235,6 +238,7 @@ export async function friendHasNotLookedBack(userId: string, matchingId: string)
  */
 export async function listFriendsOpenedToday(userId: string, day: string): Promise<Array<{ name: string; pictureUrl: string }>> {
   if (!userId || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return []
+  if (!releaseOpen('inAppFriends', userId)) return []
   const rows = rowsOf(await db.execute(sql`
     SELECT u.name, u.picture_url
       FROM (${partnersSql(userId)}) p

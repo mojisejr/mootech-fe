@@ -122,7 +122,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     res.status(400).json({ error: 'id is required' })
     return
   }
-  const enabled = friendReadingEnabled(process.env.FRIEND_READING_ENABLED)
+  const enabled = friendReadingEnabled(process.env.FRIEND_READING_ENABLED, memberId)
 
   if (req.method === 'GET') {
     try {

@@ -12,10 +12,6 @@
     {
       "path": "/api/cron/manifest-morning",
       "schedule": "* * * * *"
-    },
-    {
-      "path": "/api/cron/daily-fortune",
-      "schedule": "* * * * *"
     }
   ],
   "functions": {

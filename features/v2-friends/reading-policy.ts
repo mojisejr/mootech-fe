@@ -53,6 +53,9 @@ export function friendReadingPlan(input: ReadingPlanInput): ReadingPlan {
 /** สวิตช์เปิดฟีเจอร์ (env FRIEND_READING_ENABLED) — ปิดเป็นค่าตั้งต้น: production ไม่ตั้งค่า = ปิดจนกว่าจะปล่อย (slice 13)
  *  เปิดเฉพาะค่าที่ตั้งใจจริง (on/true/1/yes) — พิมพ์ผิดแล้วต้องปิด ไม่ใช่เผลอเปิดของที่คิดเงิน */
 const ON_VALUES = new Set(['on', 'true', '1', 'yes'])
-export function friendReadingEnabled(raw: string | undefined): boolean {
-  return raw !== undefined && ON_VALUES.has(raw.trim().toLowerCase())
+/** slice 30: ใส่ user_id คั่นด้วยจุลภาคแทน = เปิดเฉพาะสมาชิกเหล่านั้น (ใช้ตรวจบน production ก่อนเปิดให้ทุกคน) */
+export function friendReadingEnabled(raw: string | undefined, memberId = ''): boolean {
+  if (raw === undefined) return false
+  if (ON_VALUES.has(raw.trim().toLowerCase())) return true
+  return memberId !== '' && raw.split(',').some((id) => id.trim() === memberId)
 }

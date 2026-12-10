@@ -6,6 +6,7 @@
 // ไม่ล้าง last_sent_date ตอนเปลี่ยนเวลา — ส่ง 07:00 ไปแล้วแล้วเปลี่ยนเป็น 07:30 ต้องไม่โดนส่งซ้ำในวันเดียวกัน
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { resolveRouteMember } from '@/lib/v2/resolve-user'
+import { releaseOpen } from '@/lib/release/parts'
 import {
   DEFAULT_DAILY_REMINDER_TIME,
   normalizeDailyReminderTime,
@@ -28,6 +29,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return
   }
   const userId = who.userId
+  // slice 30: ยังไม่เปิดบน production — ไม่เสนอเวลาที่จะไม่มีพุชส่งจริง
+  if (!releaseOpen('dailyFortunePush', userId)) return void res.status(404).json({ ok: false, error: 'not open' })
 
   try {
     if (req.method === 'POST') {

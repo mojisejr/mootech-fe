@@ -5,6 +5,7 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { resolveRouteMember } from '@/lib/v2/resolve-user'
+import { releaseOpen } from '@/lib/release/parts'
 import { CALENDAR_PUSH_DEFAULTS } from '@/lib/push/calendar-days'
 
 const rowsOf = (r: unknown): Array<Record<string, unknown>> =>
@@ -17,6 +18,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
   const who = await resolveRouteMember(req, res)
   if (!who.ok) return res.status(who.status).json(who.body)
+  if (!releaseOpen('calendarPush', who.userId)) return res.status(404).json({ error: 'not open' }) // slice 30
   res.setHeader('Cache-Control', 'private, no-store')
   try {
     if (req.method === 'PUT') {
