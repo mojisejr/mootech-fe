@@ -79,7 +79,8 @@ function Section({ title, tiles, tone, testId }: { title: string; tiles: readonl
 export function ServiceHubScreen({ teamPreview = false }: { teamPreview?: boolean }) {
   const tier = useClientTier(teamPreview)
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden bg-white font-ibm">
+    // clip, not hidden alone — see V2HomeScreen: with <Reveal> inside, `hidden` makes a second vertical scroller
+    <div className="relative min-h-screen w-full overflow-x-hidden overflow-x-clip bg-white font-ibm">
       <Head>
         <title>เมนูแนะนำ · MuMate</title>
       </Head>

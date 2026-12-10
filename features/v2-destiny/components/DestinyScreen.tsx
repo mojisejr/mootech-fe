@@ -11,6 +11,7 @@
 import Head from "next/head"
 import Image from "next/image"
 import Link from "next/link"
+import { backLinkClick } from "@/features/v2-shell/go-back"
 import { useEffect, useRef, useState } from "react"
 import { getDestinyCache, setDestinyCache } from "@/features/v2-destiny/destiny-cache"
 import {
@@ -1071,13 +1072,8 @@ export function DestinyScreen({ previewData }: { previewData?: DestinyData } = {
           href="/v2/account"
           aria-label="ย้อนกลับ"
           data-testid="destiny-back"
-          onClick={(e) => {
-            // ย้อนไปหน้าก่อนหน้าจริง (เข้า destiny มาจาก /v2/account) — ไม่กระโดดไปหน้าแรก. href คง fallback เปิดตรง/รีเฟรช
-            if (typeof window !== "undefined" && window.history.length > 1) {
-              e.preventDefault()
-              window.history.back()
-            }
-          }}
+          // ย้อนไปหน้าก่อนหน้าจริง (เข้า destiny มาจาก /v2/account) — ไม่กระโดดไปหน้าแรก. href คง fallback เปิดตรง/รีเฟรช
+          onClick={backLinkClick("/v2/account")}
           className="grid h-9 w-9 flex-none place-items-center rounded-full text-v3-navy hover:bg-black/5"
         >
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden>

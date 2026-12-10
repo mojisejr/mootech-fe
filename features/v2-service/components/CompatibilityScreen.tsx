@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react'
 import Head from 'next/head'
 import Image from 'next/image'
 import Link from 'next/link'
+import { backLinkClick } from "@/features/v2-shell/go-back"
 import { SHOP_HREF } from '@/features/v2-shop/upgrade-cta'
 import { useRouter } from 'next/router'
 import { Menubar } from '@/features/v2-shell/components/Menubar'
@@ -531,7 +532,7 @@ export function CompatibilityScreen({ config }: { config: CompatibilityConfig })
         {/* header — back · title · shared TopBar bell(→ full notifications) + avatar(→ โปรไฟล์)
             #3 (2026-09-13): avatar ต้องพาไปโปรไฟล์ (/v2/account) เหมือนจอผลลัพธ์/บริการอื่น — เดิมเปิดเมนูออกจากระบบ */}
         <header className="flex items-center gap-2 py-2">
-          <Link href="/v2/service" aria-label="ย้อนกลับ" onClick={(e) => { if (typeof window !== "undefined" && window.history.length > 1) { e.preventDefault(); window.history.back() } }} className="grid size-8 shrink-0 place-items-center rounded-full text-v3-navy"><BackChevron /></Link>
+          <Link href="/v2/service" aria-label="ย้อนกลับ" onClick={backLinkClick("/v2/service")} className="grid size-8 shrink-0 place-items-center rounded-full text-v3-navy"><BackChevron /></Link>
           <h1 data-testid="compat-title" className="min-w-0 flex-1 truncate text-[24px] font-bold leading-8 text-v3-navy">{c.title}</h1>
           <TopBarBell variant="solid" href="/v2/calendar/notifications" />
           <TopBarAvatar variant="sapphire" href="/v2/account" />

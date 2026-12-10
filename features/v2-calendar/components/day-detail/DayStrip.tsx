@@ -20,6 +20,9 @@
 //
 // Neighbours are computed from the date directly instead of through generateMonthDays, so this file no
 // longer imports the fixture generator at all — the fake data cannot come back by accident.
+// Every link here REPLACES the history entry: moving along the strip stays on the one day screen, so back leaves it
+// for the page before. As pushes, each tapped day was an entry, and back went to the previous DAY — a screen that
+// looks the same, so members read it as a dead button (owner, 2026-12-10).
 import Link from 'next/link'
 import { SELECTED } from '../grade-colors'
 
@@ -67,7 +70,7 @@ function ArrowButton({ href, dir, label }: { href?: string; dir: 'l' | 'r'; labe
   )
   const cls = 'grid size-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-v3-mate-teal to-v3-mate-purple text-white'
   return href ? (
-    <Link href={`/v2/calendar/${href}`} aria-label={label} className={cls}>{glyph}</Link>
+    <Link replace href={`/v2/calendar/${href}`} aria-label={label} className={cls}>{glyph}</Link>
   ) : (
     <span aria-hidden className={`${cls} opacity-40`}>{glyph}</span>
   )
@@ -77,6 +80,7 @@ function DayCard({ iso, selected }: { iso: string; selected: boolean }) {
   const day = Number(iso.slice(8))
   return (
     <Link
+      replace
       href={`/v2/calendar/${iso}`}
       data-testid="day-strip-card"
       data-date={iso}

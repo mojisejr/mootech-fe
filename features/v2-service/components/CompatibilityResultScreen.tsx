@@ -10,6 +10,7 @@
 import { useRef, useState } from 'react'
 import Head from 'next/head'
 import Link from 'next/link'
+import { backLinkClick } from '@/features/v2-shell/go-back'
 import { VipGate } from '@/features/v2-shell/components/VipGate'
 import { SectionCard } from '@/features/v2-calendar/components/day-detail/SectionCard'
 import { LoadingScreen } from '@/features/v2-shell/components/LoadingScreen'
@@ -141,12 +142,7 @@ export function CompatibilityResultScreen({ matchingId }: { matchingId: string }
           <Link
             href={backHref}
             aria-label="ย้อนกลับ"
-            onClick={(e) => {
-              if (typeof window !== 'undefined' && window.history.length > 1) {
-                e.preventDefault()
-                window.history.back()
-              }
-            }}
+            onClick={backLinkClick(backHref)}
             className="grid size-8 shrink-0 place-items-center rounded-full text-v3-navy"
           ><BackChevron /></Link>
           <h1 data-testid="compat-result-title" className="min-w-0 flex-1 text-[24px] font-bold leading-8 text-v3-navy">ผลดวงสมพงศ์</h1>
