@@ -29,6 +29,7 @@ const h = vi.hoisted(() => ({
   calcOk: true,
   essenceOk: true,
   essence: null as unknown,
+  share: null as null | { element: boolean; birthday: boolean; match: boolean },
   spendStatus: 200,
   walletQi: 120,
   calls: [] as Array<{ url: string; method: string; body: unknown }>,
@@ -74,6 +75,10 @@ vi.mock('@/lib/chart/engine-chart', async (importOriginal) => {
 })
 
 vi.mock('@/lib/v2/friend-privacy', () => ({ mayReadMember: async () => true })) // slice 19: hide/block is tested in friends-page-figma
+vi.mock('@/lib/v2/friend-share', () => { // slice 33: what a friend shares is tested in friend-requests
+  const all = { element: true, birthday: true, match: true }
+  return { SHARE_ALL: all, shareOf: async () => h.share ?? all }
+})
 vi.mock('@/lib/v2/resolve-user', () => ({
   resolveRouteMember: vi.fn(async (req: { cookies?: Record<string, string> }) =>
     h.session
@@ -184,6 +189,7 @@ beforeEach(() => {
   h.calcOk = true
   h.essenceOk = true
   h.essence = null
+  h.share = null
   h.spendStatus = 200
   h.walletQi = 120
   h.calls.length = 0
@@ -479,6 +485,22 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
     expect(engineCalls('/api/qi/spend')).toEqual([])
     // ดวงยังคำนวณจากวันเกิดจริงของเพื่อน (ตาราง user) ไม่ใช่ช่องว่างในแถวรายชื่อ
     expect(engineCalls('/api/reading/reading-essence')[0].body).toMatchObject({ birthDate: '1988-02-29', gender: 'male' })
+  })
+
+  it('🔴 FR13 (slice 33) เพื่อนในแอปปิดวันเกิด → ไม่ส่งวันเดือน · ปิดธาตุ → 403 ไม่คำนวณ · ปิดความเข้ากัน → pairOpen false', async () => {
+    h.friendRow = friend({ memberId: 'friend-account', dob: '', time: '', gender: null })
+    h.userRow = { name: 'มานพ', dob: '1988-02-29', time: '07:15', gender: 'MALE', placeName: '', isRememberTime: true, pictureUrl: null }
+    h.slots.pair = true
+    h.share = { element: true, birthday: false, match: false }
+    const open = await call('POST', { body: { id: 'f1' } })
+    expect(open.status).toBe(200)
+    expect((open.body as Body).birth).toEqual({ dayMonth: '' })
+    expect(JSON.stringify(open.body)).not.toContain('29 ก.พ.')
+    expect(((await call('GET', { id: 'f1' })).body as Body).pairOpen).toBe(false)
+    h.calls = []
+    h.share = { element: false, birthday: true, match: false }
+    expect((await call('POST', { body: { id: 'f1' } })).status).toBe(403)
+    expect(h.calls).toEqual([])
   })
 
   it('FR10 เพื่อนในแอปที่ไม่ใช่คู่ชวน → คิดราคาตามกติกาปกติ แต่ยังไม่เห็นผังดวง', async () => {

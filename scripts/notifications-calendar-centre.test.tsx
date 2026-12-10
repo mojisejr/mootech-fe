@@ -169,6 +169,7 @@ describe('18 · the centre', () => {
     expect(isUnread(items[1], null)).toBe(true)
   })
   it('the server list: own rows only, friends who ran a reading, members who joined with your code', async () => {
+    vi.stubEnv('FRIEND_REQUESTS_OPEN', 'off') // slice 33: closed, the list is what it was
     h.ran = [{ memberId: 'x', pairId: 'p1', name: 'แพรวา สุขใจ', pictureUrl: '', percent: 82.4, grade: 'B+', at: '2026-07-14 10:24:00' }]
     const out = await listCentre('me')
     expect(out.items).toEqual([expect.objectContaining({ id: 'ran-p1', group: 'friend', title: 'คุณแพรวาดูดวงคู่กับคุณ', body: 'ความเข้ากัน 82% แตะเพื่อดูกลับ', url: '/v2/service/compatibility/love?with=p1' })])
@@ -255,6 +256,7 @@ describe('17 · caution push follow-ups (owner, 2026-12-03)', () => {
 
 describe('18 · a blocked member is not listed (owner, 2026-12-03)', () => {
   it('the joined-with-your-code list excludes a block either way', async () => {
+    vi.stubEnv('FRIEND_REQUESTS_OPEN', 'off')
     await listCentre('me')
     const joined = h.executes.find((e) => e.text.includes('WHERE r.referrer_anon_id = ?'))!
     expect(joined.text).toContain('NOT EXISTS (SELECT 1 FROM friend_block fb WHERE (fb.user_id = ? AND fb.member_id = r.referee_anon_id) OR (fb.user_id = r.referee_anon_id AND fb.member_id = ?))')

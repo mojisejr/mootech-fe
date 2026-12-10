@@ -22,6 +22,7 @@ import { Menubar } from "@/features/v2-shell/components/Menubar"
 import { SheetShell, SkyHeader, SkyScreen } from "@/features/v2-profile/components/kit"
 import type { MissionBoard, Referral } from "@/features/v2-qi/qi-model"
 import { ElementGoalCard } from "./ElementGoalCard"
+import { ManageShareSheet } from "./ManageShareSheet"
 import { Portal } from "./Portal"
 import { filterFriends, friendBirthText, friendInitial, friendName, parseFriendRows, type FriendRow } from "../friends-model"
 import { ELEMENT_STYLE, byElement, elementCounts, isPrivate, matchPill, parseMatches, sortFriends, type ElementTh, type FriendMatchView, type FriendSort } from "../friend-match"
@@ -72,6 +73,8 @@ export function FriendsListScreen() {
   const [sort, setSort] = useState<FriendSort>('recent')
   const [pending, setPending] = useState<'block' | 'report' | null>(null)
   const [acting, setActing] = useState(false)
+  // slice 33 — the friend whose เลือกสิ่งที่แชร์ sheet is open
+  const [sharing, setSharing] = useState<FriendRow | null>(null)
 
   // Idempotent effect (alive guard, no latch): รายชื่อวาดทันทีที่มา ไม่รอกระเป๋า/เป้า (engine ช้ากว่า) —
   // เป้ากับจำนวนชวนมาเป็นของประดับ โหลดพลาดก็แค่ไม่โชว์ ไม่ทำให้รายชื่อหาย
@@ -388,6 +391,13 @@ export function FriendsListScreen() {
                   <span className="block text-[12px] text-[#8C97A3]">{manage.i_hid ? 'เขาจะเห็นธาตุและดวงของคุณอีกครั้ง' : 'ยังเป็นเพื่อนกันอยู่ แต่เขาจะไม่เห็นธาตุและดวงของคุณ'}</span>
                 </button>
               )}
+              {manage.is_member && manage.can_choose_share && (
+                <button type="button" onClick={() => { setSharing(manage); closeManage() }} disabled={acting} data-testid="friends-manage-share"
+                  className="block w-full border-t border-[#E6E1DD] px-4 py-3.5 text-left">
+                  <span className="block text-[15px] font-medium text-[#22303F]">เลือกสิ่งที่แชร์</span>
+                  <span className="block text-[12px] text-[#8C97A3]">ธาตุ วันเดือนเกิด และความเข้ากันของคุณ</span>
+                </button>
+              )}
               <button type="button" onClick={() => setConfirming(true)} data-testid="friends-manage-delete"
                 className={`block w-full px-4 py-3.5 text-left ${manage.is_member ? 'border-t border-[#E6E1DD]' : ''}`}>
                 <span className="block text-[15px] font-medium text-[#22303F]">ลบออกจากรายชื่อเพื่อน</span>
@@ -421,6 +431,11 @@ export function FriendsListScreen() {
           )}
         </SheetShell>
         </Portal>
+      )}
+
+      {sharing && (
+        <ManageShareSheet friendId={sharing.id} name={sharing.name || friendName(sharing)} pictureUrl={sharing.picture_url}
+          onClose={() => setSharing(null)} onSaved={() => { setSharing(null); setToast("บันทึกแล้ว") }} onFailed={() => { setSharing(null); setToast("เปิดไม่สำเร็จ ลองใหม่อีกครั้ง") }} />
       )}
 
       {toast && (

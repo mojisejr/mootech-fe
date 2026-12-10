@@ -3,13 +3,16 @@
 //   ปฏิทิน  member_notification — each good-day / caution-day push sent (slice 17)
 //   เพื่อน   a friend in the app ran a love reading on the member and the member has not looked back (04/06's data)
 //            a member who signed up with this member's invite code (the in-app friend link of slice 11)
-// Friend requests with ยอมรับ / ไม่รับ are not here: they wait on the team's PDPA decision (noti-02).
+//            a friend request and its answer, while that part is open (slice 33; lib/v2/friend-share)
 // Unread = newer than the member's last อ่านทั้งหมด (notification_read). Names are first names; no id or birth leaves.
 import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { listRanWithMe } from '@/lib/v2/friend-link'
 import { blockedSql } from '@/lib/v2/friend-privacy'
+import { listPairs, requestsOpen, type FriendPair } from '@/lib/v2/friend-share'
 import { lookBackHref } from '@/features/v2-friends/in-app'
+import { shareLine, type FriendShare } from '@/features/v2-friends/share'
+import type { RequestKind } from '@/features/v2-notifications/centre'
 
 const rowsOf = (r: unknown): Array<Record<string, unknown>> =>
   Array.isArray(r) ? (r as Array<Record<string, unknown>>) : ((r as { rows?: Array<Record<string, unknown>> })?.rows ?? [])
@@ -19,13 +22,17 @@ const first = (name: string) => name.trim().split(/\s+/)[0] || ''
 export type CentreItem = {
   id: string
   group: 'friend' | 'calendar'
-  kind: 'good_day' | 'caution_day' | 'friend_ran' | 'friend_joined'
+  kind: 'good_day' | 'caution_day' | 'friend_ran' | 'friend_joined' | RequestKind
   title: string
   body: string
   url: string
   at: string
   pictureUrl?: string
   name?: string
+  pairId?: string
+  source?: string
+  /** what I chose to share, while I wait for their answer */
+  share?: FriendShare
 }
 
 /** ISO of a timestamp column ('YYYY-MM-DD HH:mm:ss' Bangkok from legacy rows, or a Date/ISO). */
@@ -37,22 +44,54 @@ export function isoOf(v: unknown): string {
   return Number.isNaN(d.getTime()) ? '' : d.toISOString()
 }
 
+const DAYS_30 = 30 * 86400e3
+const KIND: Record<Exclude<FriendPair['state'], 'linked'>, RequestKind> = { pending: 'friend_request', friends: 'friend_accepted', waiting: 'friend_waiting', declined: 'friend_declined' }
+
+/** The centre's rows for the member's invite pairs. An unanswered request stays however old; an answer stays 30 days. */
+export function requestItems(pairs: readonly FriendPair[], now: Date): CentreItem[] {
+  const out: CentreItem[] = []
+  for (const p of pairs) {
+    const who = first(p.name)
+    if (!who) continue
+    const at = p.state === 'pending' || p.state === 'linked' ? isoOf(p.joinedAt) : isoOf(p.decidedAt)
+    if (p.state !== 'pending' && now.getTime() - new Date(at).getTime() > DAYS_30) continue
+    const base = { group: 'friend' as const, name: who, pictureUrl: p.pictureUrl, at }
+    if (p.state === 'linked') { // friends since before requests: the row they already had, for whoever invited
+      if (p.invitedByMe) out.push({ ...base, id: `join-${p.pairId}`, kind: 'friend_joined', title: `คุณ${who}เป็นเพื่อนกับคุณแล้ว`, body: 'สมัครด้วยโค้ดของคุณ', url: '/v2/friends' })
+      continue
+    }
+    const source = p.invitedByMe ? 'สมัครสมาชิกด้วยโค้ดชวนเพื่อนของคุณ' : 'คุณสมัครสมาชิกด้วยโค้ดของเขา'
+    const words = {
+      pending: p.invitedByMe
+        ? { title: `คุณ${who}ขอเป็นเพื่อนกับคุณ`, body: 'สมัครด้วยโค้ดของคุณ' }
+        : { title: `คุณ${who}ชวนคุณเป็นเพื่อน`, body: 'คุณสมัครด้วยโค้ดของเขา' },
+      friends: { title: `เป็นเพื่อนกับคุณ${who}แล้ว`, body: shareLine(p.share) },
+      waiting: { title: `ตอบรับคุณ${who}แล้ว`, body: 'จะเป็นเพื่อนกันเมื่อเขาตอบรับ' },
+      declined: { title: `ไม่รับคำขอจากคุณ${who}แล้ว`, body: 'เขาจะไม่รู้ว่าคุณกดไม่รับ' },
+    }[p.state]
+    out.push({ ...base, ...words, id: `req-${p.pairId}`, kind: KIND[p.state], pairId: p.pairId, source, url: '', ...(p.state === 'waiting' ? { share: p.share } : null) })
+  }
+  return out
+}
+
 export async function listCentre(userId: string): Promise<{ items: CentreItem[]; readAt: string | null }> {
-  const [cal, ran, joined, read] = await Promise.all([
+  const asking = requestsOpen(userId) // slice 33: while open, a sign-up is a request, not yet a friend
+  const [cal, ran, joined, read, pairs] = await Promise.all([
     db.execute(sql`
       SELECT id, kind, title, body, url, created_at FROM member_notification
        WHERE user_id = ${userId} AND created_at > now() - interval '30 days'
        ORDER BY created_at DESC LIMIT 50`).then(rowsOf),
     listRanWithMe(userId),
-    db.execute(sql`
+    asking ? Promise.resolve([]) : db.execute(sql`
       SELECT r.id::text AS id, u.name, u.picture_url, r.created_at FROM bazi_referral_redemption r
         JOIN "user" u ON u.user_id = r.referee_anon_id
        WHERE r.referrer_anon_id = ${userId} AND r.created_at > now() - interval '30 days'
          AND NOT ${blockedSql(userId, sql`r.referee_anon_id`)} -- a member either side blocked is not listed (owner, 2026-12-03)
        ORDER BY r.created_at DESC LIMIT 20`).then(rowsOf),
     db.execute(sql`SELECT read_at FROM notification_read WHERE user_id = ${userId} LIMIT 1`).then(rowsOf),
+    listPairs(userId),
   ])
-  const items: CentreItem[] = []
+  const items: CentreItem[] = requestItems(pairs, new Date())
   for (const r of cal) {
     const kind = r.kind === 'caution_day' ? 'caution_day' : 'good_day'
     items.push({ id: `n-${str(r.id)}`, group: 'calendar', kind, title: str(r.title), body: str(r.body), url: str(r.url) || '/v2/calendar', at: isoOf(r.created_at) })

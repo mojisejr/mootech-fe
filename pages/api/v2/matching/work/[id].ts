@@ -13,7 +13,7 @@ import { db } from '@/lib/db'
 import { workComparison, workComparisonCandidate, memberWithFriend } from '@/lib/db/schema'
 import { resolveSessionUserId } from '@/lib/v2/resolve-user'
 import { buildWorkResult, trimWorkResponse } from '@/features/v2-service/work-comparison'
-import { mayReadMember } from '@/lib/v2/friend-privacy'
+import { mayPairWith } from '@/lib/v2/friend-privacy'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
@@ -92,7 +92,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // the others were paid for and stay. Nobody left → the same answer as an id that does not exist.
     const unreadable = new Set<number>()
     for (const p of people) {
-      if (p.isMember === true && p.memberId && !(await mayReadMember(who.userId, p.memberId))) unreadable.add(p.slot)
+      if (p.isMember === true && p.memberId && !(await mayPairWith(who.userId, p.memberId))) unreadable.add(p.slot)
     }
     const entries = built.entries.filter((e) => !unreadable.has(e.slot))
     if (entries.length === 0) return res.status(404).json({ ok: false, error: 'not found' })

@@ -37,6 +37,8 @@ export type FriendReadingQuote = {
   friend: { id: string; name: string; pictureUrl: string | null }
   /** เพื่อนในแอป (บัญชีสมาชิก) — ไม่เห็นผังดวง ปีเกิด เวลาเกิด */
   inApp?: boolean
+  /** slice 33: false = เพื่อนไม่ได้เปิดให้ดูความเข้ากัน */
+  pairOpen?: boolean
   /** false = สวิตช์ปิด: ไม่มีปุ่มดูดวง (plan = null) */
   available?: boolean
   hasBirthTime: boolean | null
@@ -350,7 +352,7 @@ export function FriendFortuneScreen({ friendId }: { friendId: string }) {
         </Portal>
       )}
       {/* slice 19 — Figma friends-02-detail: the match card, the pair readings and the invite card */}
-      {quote && <FriendPairSection friendId={friendId} name={quote.friend.name} />}
+      {quote && quote.pairOpen !== false && <FriendPairSection friendId={friendId} name={quote.friend.name} />}
     </SkyScreen>
   )
 }

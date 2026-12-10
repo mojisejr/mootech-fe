@@ -1288,6 +1288,16 @@ export const friendReport = pgTable("friend_report", {
 	reason: text("reason").default('').notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [index("idx_friend_report_time").on(table.createdAt.desc())]);
+// 0047 — friend requests (slice 33): one member's answer to one friend, and what that friend may see.
+export const friendShare = pgTable("friend_share", {
+	userId: varchar("user_id", { length: 36 }).notNull(),
+	memberId: varchar("member_id", { length: 36 }).notNull(),
+	accepted: boolean("accepted").notNull(),
+	shareElement: boolean("share_element").default(true).notNull(),
+	shareBirthday: boolean("share_birthday").default(true).notNull(),
+	shareMatch: boolean("share_match").default(true).notNull(),
+	decidedAt: timestamp("decided_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [primaryKey({ columns: [table.userId, table.memberId] }), index("idx_friend_share_member").on(table.memberId)]);
 
 // book_order (#3 ซินแสนุ้ย 2026-09-15) — ออเดอร์หนังสือ "Your Life Code" (ฟอร์มในแอป + จ่าย PromptPay).
 // ฟิลด์ตามฟอร์มจริง forms.gle/Lf5f7HUdoj3TvKVk9. รูปแบบ PDF/PHYSICAL (เล่มโชว์ที่อยู่จัดส่ง). status:

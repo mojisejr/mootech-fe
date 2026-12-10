@@ -41,12 +41,15 @@ export async function listFriendMatches(userId: string): Promise<FriendMatch[]> 
     .map((r) => ({ friendId: String(r.friend_id ?? ''), ...matchOf(r.result) }))
     .filter((m) => m.friendId && (m.percent !== null || m.elementTh !== null))
   // slice 19: a member friend who hid their reading from me → ส่วนตัว (no percent, no element); my own choice rides along
-  const privacy = await privacyOfMyRows(userId).catch(() => new Map<string, { theyHid: boolean; iHid: boolean; blocked: boolean }>())
+  // slice 33: unreadable → the route answers 503 and the list shows no percent; it used to show them all
+  const privacy = await privacyOfMyRows(userId)
   const out: FriendMatch[] = found.map((m) => {
     const pv = privacy.get(m.friendId)
     if (!pv) return m
     if (pv.theyHid) return { friendId: m.friendId, percent: null, grade: null, elementTh: null, private: true, iHid: pv.iHid }
-    return { ...m, iHid: pv.iHid }
+    // slice 33: what they chose to share with me
+    const match = pv.share?.match === false ? { percent: null, grade: null } : null
+    return { ...m, ...match, ...(pv.share?.element === false ? { elementTh: null } : null), iHid: pv.iHid }
   })
   for (const [id, pv] of Array.from(privacy.entries())) {
     if (!out.some((m) => m.friendId === id) && (pv.theyHid || pv.iHid)) out.push({ friendId: id, percent: null, grade: null, elementTh: null, private: pv.theyHid, iHid: pv.iHid })
