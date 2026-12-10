@@ -26,6 +26,7 @@ import { validateCard } from '@/features/v2-shop/card-rules'
 import { payReady } from '@/features/v2-shop/pay-ready'
 import { formatSatang } from '@/features/v2-shop/usePackagePrice'
 import { PLANS, planNameForTier } from '@/features/v2-shop/packages'
+import { validForLine } from '@/features/v2-shop/valid-for'
 import { payDestination, tokenizationFailedDestination, type PayBody, type PayLane } from '@/features/v2-shop/pay-destination'
 import { gatewayLabel } from '@/features/v2-shop/gateway-label'
 
@@ -171,18 +172,17 @@ export default function V2CheckoutPage({ teamPreview }: { teamPreview: boolean }
         {co.quote && (
           <OrderSummaryCard
             planName={planName}
-            validUntilText="1 ปีนับจากวันที่ชำระเงิน"
-            {...(courseOffer
-              ? {
-                  validLine: courseOffer.plusLabel
-                    ? `เรียนได้ตลอดชีพ · แถม Mumate + ${courseOffer.plusLabel} นับจากวันที่ชำระเงิน`
-                    : 'เรียนได้ตลอดชีพ',
-                }
+            validLine={courseOffer
+              ? courseOffer.plusLabel
+                ? `เรียนได้ตลอดชีพ · แถม Mumate + ${courseOffer.plusLabel} นับจากวันที่ชำระเงิน`
+                : 'เรียนได้ตลอดชีพ'
               : qiQty !== null
-              ? { validLine: 'ชี่เข้าบัญชีทันทีหลังชำระเงินสำเร็จ' }
-              : sinsaeLabel
-                ? { validLine: 'ชำระแล้วทักไลน์เพื่อยืนยันวันเวลากับซินแส (คนจริง)' }
-                : {})}
+                ? 'ชี่เข้าบัญชีทันทีหลังชำระเงินสำเร็จ'
+                : sinsaeLabel
+                  ? 'ชำระแล้วทักไลน์เพื่อยืนยันวันเวลากับซินแส (คนจริง)'
+                  : plan
+                    ? validForLine(co.quote.expire)
+                    : null}
             quote={co.quote}
             onChangePlan={() => router.push('/v2/shop')}
             discount={{ state: co.codeState, value: co.code, onChange: co.setCode, onApply: co.applyCode, onClear: co.clearCode, errorText: co.codeError, busy: co.busy }}

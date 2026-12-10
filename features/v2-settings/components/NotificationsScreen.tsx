@@ -132,7 +132,8 @@ export function NotificationsScreen() {
   // ประชุม 24 พ.ย. ข้อ 6: เวลาส่ง + สิทธิ์ของ "ดวงประจำวัน" (Plus/Pro ทุกวัน · ฟรี 7 วันจากวันสมัคร) — null = ยังไม่โหลด/โหลดไม่ได้
   const [fortune, setFortune] = useState<{ hour: number; minute: number; access: DailyReminderAccess } | null>(null)
   const [savingTime, setSavingTime] = useState(false)
-  // slice 17: the two calendar switches; null until read (rows show off and cannot be toggled until then)
+  // slice 17: the two calendar switches; null until read — and their group is not shown until then, so a push that is
+  // not open (slice 30: the route answers 404) is never offered
   const [cal, setCal] = useState<{ goodDay: boolean; cautionDay: boolean } | null>(null)
   useEffect(() => {
     let alive = true
@@ -307,7 +308,7 @@ export function NotificationsScreen() {
               </div>
             </section>
 
-            {GROUPS.map((g) => (
+            {GROUPS.filter((g) => cal !== null || g.items.every((it) => it.src !== 'calendar')).map((g) => (
               <section key={g.testId} className={CARD} data-testid={g.testId}>
                 <p className="mb-1 text-[13px] font-black text-v3-navy">{g.title}</p>
                 <div className="flex flex-col divide-y divide-v3-border-card">
@@ -335,12 +336,12 @@ export function NotificationsScreen() {
                           />
                         </div>
                         {/* ตั้งเวลาส่ง "ดวงประจำวัน" — โชว์เมื่อเปิดสวิตช์อยู่ · ผู้ใช้ฟรีหมดช่วง 7 วัน → ทางไปอัปเกรด */}
-                        {daily && isOn(it) && (
+                        {daily && fortune && isOn(it) && (
                           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 pl-0">
                             <label className="flex items-center gap-2 text-[12px] font-medium text-v3-text-body">
                               เวลาส่ง
                               <select
-                                value={fortune ? hhmm(fortune.hour, fortune.minute) : '07:00'}
+                                value={hhmm(fortune.hour, fortune.minute)}
                                 disabled={savingTime || !master}
                                 onChange={(e) => void saveFortuneTime(e.target.value)}
                                 data-testid="notif-daily-time"
@@ -349,7 +350,7 @@ export function NotificationsScreen() {
                                 {options.map((t) => <option key={t} value={t}>{t} น.</option>)}
                               </select>
                             </label>
-                            {fortune?.access.reason === 'trial_over' && (
+                            {fortune.access.reason === 'trial_over' && (
                               <Link href="/v2/shop" data-testid="notif-daily-upgrade" className="text-[12px] font-bold text-v3-cyan">
                                 อัปเกรดเพื่อรับดวงรายวันต่อ →
                               </Link>

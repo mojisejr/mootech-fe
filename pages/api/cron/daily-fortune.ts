@@ -18,6 +18,7 @@ import { buildDailyFortunePayload } from '@/lib/push/payload'
 import { bkkDateOf } from '@/lib/v2/daily-fortune-access'
 import { dailyFortunePrefOn, resolveDailyReminderAccess } from '@/lib/v2/daily-fortune-reminder'
 import { avoidDayFor } from '@/lib/push/avoid-day'
+import { releaseAudience, type ReleasePart } from '@/lib/release/parts'
 
 // Staging-only test switch (plan slice 10). When DAILY_FORTUNE_TEST_ONLY_USER_IDS is set (comma-separated user
 // ids), ONLY those members are ever claimed, and `?any_time=1` claims them now whatever their set time and even if
@@ -28,6 +29,17 @@ export function testOnlyUserIds(env: Partial<NodeJS.ProcessEnv> = process.env): 
   if (!raw) return null
   const ids = raw.split(',').map((x) => x.trim()).filter(Boolean)
   return ids.length ? ids : null
+}
+
+/**
+ * Whom a push may be claimed for: null = every member, a list = only these, [] = nobody (slice 30 — a push is closed on
+ * production until the owner opens it, and can be opened for named members first). The staging test list narrows it more.
+ */
+export function pushOnly(part: ReleasePart, env: Partial<NodeJS.ProcessEnv> = process.env): string[] | null {
+  const audience = releaseAudience(part, env)
+  const test = testOnlyUserIds(env)
+  if (audience === 'everyone') return test
+  return test ? audience.filter((id) => test.includes(id)) : audience
 }
 
 // เวลาไทย = UTC+7 (ไม่มี DST). คืน { hour, minute, date } ตามเวลาไทย ณ ขณะนั้น
@@ -46,8 +58,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const { hour, minute, date } = bangkokNow(now)
 
   // atomic claim+mark: mark last_sent_date = วันนี้ และคืน user_id ที่ถึงคิว (กันส่งซ้ำในวันเดียว / cron overlap)
-  const only = testOnlyUserIds()
-  const anyTime = only !== null && req.query.any_time === '1'
+  const only = pushOnly('dailyFortunePush')
+  if (only !== null && only.length === 0) return res.status(200).json({ ok: true, skipped: 'not open' })
+  const anyTime = testOnlyUserIds() !== null && req.query.any_time === '1'
   const onlyClause = only ? sql`AND user_id IN (${sql.join(only.map((id) => sql`${id}`), sql`, `)})` : sql``
   const claimed = (await db.execute(anyTime
     ? sql`

@@ -29,7 +29,7 @@ const quote = (over: Partial<Quote> = {}): Quote => ({
 const discount = { state: 'default' as const, value: '', onChange: vi.fn(), onApply: vi.fn(), onClear: vi.fn() }
 
 const renderCard = (q: Quote, d = discount) =>
-  render(<OrderSummaryCard planName="Mumate Pro · รายปี" validUntilText="14 ก.ค. 2570" quote={q} onChangePlan={vi.fn()} discount={d} />)
+  render(<OrderSummaryCard planName="Mumate Pro · รายปี" validLine="ใช้งานได้ 1 ปีนับจากวันที่ชำระเงิน" quote={q} onChangePlan={vi.fn()} discount={d} />)
 
 describe('#363 the summary prints the quote — it does not recompute it', () => {
   it('every amount is the server\'s number, rendered through the one formatter', () => {
@@ -96,7 +96,7 @@ describe('#363 the promise audit — per LINE, not per word', () => {
       expect(line, `"${line}" implies another instalment`).not.toMatch(/วันนี้|งวด|ครั้งต่อไป|อัตโนมัติ/)
     }
     // and the replacements are actually on screen, so "no bad line" cannot be satisfied by rendering nothing
-    expect(document.body.textContent).toContain('ใช้ได้ถึง 14 ก.ค. 2570')
+    expect(document.body.textContent).toContain('ใช้งานได้ 1 ปีนับจากวันที่ชำระเงิน')
     expect(document.body.textContent).toContain('ยอดชำระ')
   })
 })

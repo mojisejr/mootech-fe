@@ -64,6 +64,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   return res.status(200).json({
     quoteId,
     packageCode: priced.packageCode,
+    // slice 30 — the package's own length ("1M", "1Y"), so the screen never states one of its own
+    expire: priced.expire,
     listSatang: priced.listSatang,
     discountSatang: priced.discountSatang,
     amountSatang: priced.amountSatang,

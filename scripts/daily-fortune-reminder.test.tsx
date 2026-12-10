@@ -341,9 +341,11 @@ describe('payload + sw notificationclick', () => {
     expect(sw).not.toMatch(/return \(existing as WindowClient\)\.focus\(\)/)
   })
 
-  it('vercel.json ลงทะเบียน cron + maxDuration', () => {
+  // slice 30: the push is closed on production until the owner opens it, so nothing schedules it yet. Opening it adds
+  // this entry back together with its row in mumate-infra cron.tsv (bin/cron-check.sh compares the two).
+  it('vercel.json has the route maxDuration and no schedule for it yet', () => {
     const v = JSON.parse(readFileSync(join(process.cwd(), 'vercel.json'), 'utf8')) as { crons: { path: string }[]; functions: Record<string, unknown> }
-    expect(v.crons.map((c) => c.path)).toContain('/api/cron/daily-fortune')
+    expect(v.crons.map((c) => c.path)).not.toContain('/api/cron/daily-fortune')
     expect(v.functions['pages/api/cron/daily-fortune.ts']).toEqual({ maxDuration: 60 })
   })
 })

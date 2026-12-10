@@ -1,0 +1,46 @@
+// lib/release/parts.ts — the parts of a release that stay closed on production until the owner opens them
+// (CIEL mumate-home-v3-001 slice 30; owner, 2026-12-10: close it, check it on production, then open it).
+//
+// Each part has one env key on the server, read per request:
+//   unset            closed on production, open on staging and on a developer's machine (the same rule as lib/taisui/live)
+//   on / 1 / true    open for everyone, production too
+//   off / 0 / false  closed everywhere
+//   id,id,…          open only for these members (user_id) — how a part is checked on production before it opens
+// Anything else names nobody, so a typo closes a part rather than opening it.
+import { PRODUCTION_HOST } from '@/lib/taisui/live'
+
+type Env = Partial<Record<string, string>>
+const SETTING = {
+  /** friends in the app: the picker's list, who read a compatibility with me, who opened today, and linking one */
+  inAppFriends: (env: Env) => env.IN_APP_FRIENDS_OPEN,
+  /** the morning push, and the time a member sets for it */
+  dailyFortunePush: (env: Env) => env.DAILY_FORTUNE_PUSH_OPEN,
+  /** the good-day and caution-day pushes, and their two switches */
+  calendarPush: (env: Env) => env.CALENDAR_PUSH_OPEN,
+}
+export type ReleasePart = keyof typeof SETTING
+
+const ON = new Set(['on', '1', 'true', 'yes'])
+const OFF = new Set(['off', '0', 'false', 'no'])
+
+function onProduction(env: Env): boolean {
+  try {
+    if (env.NEXTAUTH_URL) return new URL(env.NEXTAUTH_URL).host === PRODUCTION_HOST
+  } catch { /* unreadable: decided below */ }
+  return env.NODE_ENV === 'production' // a built server that does not say where it is stays closed
+}
+
+/** Who a part is open for: 'everyone', or the listed members (an empty list is nobody). */
+export function releaseAudience(part: ReleasePart, env: Env = process.env): 'everyone' | string[] {
+  const raw = SETTING[part](env)?.trim() ?? ''
+  if (!raw) return onProduction(env) ? [] : 'everyone'
+  if (ON.has(raw.toLowerCase())) return 'everyone'
+  if (OFF.has(raw.toLowerCase())) return []
+  return raw.split(',').map((x) => x.trim()).filter(Boolean)
+}
+
+/** Is this part open for this member? */
+export function releaseOpen(part: ReleasePart, memberId: string, env: Env = process.env): boolean {
+  const who = releaseAudience(part, env)
+  return who === 'everyone' || (memberId !== '' && who.includes(memberId))
+}

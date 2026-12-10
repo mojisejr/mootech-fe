@@ -16,7 +16,7 @@ import { createDbRepo } from '@/lib/push/repo'
 import { sendPush } from '@/lib/push/send'
 import { isAuthorized } from '@/lib/push/authorize'
 import { bkkDateOf } from '@/lib/v2/daily-fortune-access'
-import { testOnlyUserIds } from './daily-fortune'
+import { pushOnly, testOnlyUserIds } from './daily-fortune'
 import {
   CALENDAR_PUSH_TIME, addDaysIso, cautionDayNotice, cautionDayTeaser, goodDayNotice, morningPushCoversCaution, readMemberDay,
   recordNotification, type CalendarPushKind,
@@ -34,8 +34,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const now = new Date()
   const today = bkkDateOf(now)
   const hour = new Date(now.getTime() + 7 * 3600e3).getUTCHours()
-  const only = testOnlyUserIds()
-  const anyTime = only !== null && req.query.any_time === '1'
+  const only = pushOnly('calendarPush')
+  if (only !== null && only.length === 0) return res.status(200).json({ ok: true, skipped: 'not open' })
+  const anyTime = testOnlyUserIds() !== null && req.query.any_time === '1'
   if (!anyTime && hour !== CALENDAR_PUSH_TIME[kind].hour) return res.status(200).json({ ok: true, skipped: 'not this hour', hour })
 
   const onlyClause = only ? sql`AND ps.user_id IN (${sql.join(only.map((id) => sql`${id}`), sql`, `)})` : sql``
