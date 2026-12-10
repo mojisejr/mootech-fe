@@ -6,18 +6,21 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { playedStep, reachedLearned } from "./course-progress"
 
-type Props = { videoId: string; title: string; autoplay?: boolean; /** FOMO 16: called once when 90% of the video has been played */ onLearned?: () => void }
+type Props = { videoId: string; title: string; autoplay?: boolean; /** FOMO 16: called once when 90% of the video has been played */ onLearned?: () => void; /** slice 29: called each time the video plays to its end */ onEnded?: () => void }
 
 const fmt = (s: number) => {
   const t = Math.max(0, Math.floor(s))
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`
 }
 
-export function CoursePlayer({ videoId, title, autoplay = false, onLearned }: Props) {
+export function CoursePlayer({ videoId, title, autoplay = false, onLearned, onEnded }: Props) {
   // FOMO 16 (slice 12): seconds actually played — a jump of more than 2 s between reports is a seek, not watching
   const played = useRef({ last: 0, total: 0, duration: 0, done: false })
   const learnedCb = useRef(onLearned)
   learnedCb.current = onLearned
+  const endedCb = useRef(onEnded)
+  endedCb.current = onEnded
+  const wasEnded = useRef(false)
   const frame = useRef<HTMLIFrameElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const [playing, setPlaying] = useState(autoplay)
@@ -50,7 +53,11 @@ export function CoursePlayer({ videoId, title, autoplay = false, onLearned }: Pr
       if (!p.done && reachedLearned(p.total, p.duration)) { p.done = true; learnedCb.current?.() }
       if (typeof info.playerState === "number") {
         setPlaying(info.playerState === 1 || info.playerState === 3)
-        setEnded(info.playerState === 0)
+        const over = info.playerState === 0
+        setEnded(over)
+        // YouTube repeats the state it is in; only the change into "ended" counts
+        if (over && !wasEnded.current) endedCb.current?.()
+        wasEnded.current = over
       }
     }
     window.addEventListener("message", onMsg)

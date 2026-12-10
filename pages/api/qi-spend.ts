@@ -5,6 +5,7 @@
 import type { NextApiRequest, NextApiResponse } from "next"
 import { resolveRouteMember } from '@/lib/v2/resolve-user'
 import { baziFetch } from '@/lib/bazi/fetch'
+import { SPEND_AT_FEATURE } from '@/features/v2-qi/qi-model'
 
 const CODE_RE = /^[a-z0-9_]{1,64}$/i
 
@@ -22,6 +23,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const code = String((req.body ?? {}).code ?? "")
   if (!CODE_RE.test(code)) {
     res.status(400).json({ error: "code is required" })
+    return
+  }
+  // slice 29: these take QI and grant nothing here; the feature's own route charges them
+  if (Object.hasOwn(SPEND_AT_FEATURE, code.toLowerCase())) {
+    res.status(400).json({ error: "รายการนี้ใช้ QI ที่หน้าของบริการโดยตรง — ยังไม่มีการหัก QI" })
     return
   }
   const base = process.env.BAZI_BASE_URL || "http://localhost:3000"

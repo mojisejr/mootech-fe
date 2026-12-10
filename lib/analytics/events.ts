@@ -49,6 +49,13 @@ export const ANALYTICS_EVENTS = {
   /** ป๊อปอัป "Limited time": offer = รหัสแพ็กเกจ (V2_PRO_MONTHLY ฯลฯ) · action = buy | later | close */
   promo_offer_view: ['offer'],
   promo_offer_click: ['offer', 'action'],
+  /** home v3 slice 28 (GA ก่อนปล่อย, เจ้าของ 2026-12-10) — กด "ซื้อเลย" บนป๊อปอัปโปร แยกเป็น event ของตัวเองให้ตั้งเป็น key event ได้
+   *  (promo_offer_click รวมปิด/ไว้ทีหลังด้วย) · การซื้อจริงนับจากโค้ดส่วนลดในฐานข้อมูล ไม่ใช่ GA (หน้าจ่ายเงินไม่มี GTM) */
+  promo_offer_buy: ['offer'],
+  /** หน้าแรก v3: กดส่วนไหนของหน้า — area = ชื่อส่วน (header/fortune_card/shortcuts/…) ไม่ใช่ข้อมูลผู้ใช้ */
+  home_click: ['area'],
+  /** เปิดดูดวงเพื่อนสำเร็จ — basis = referral | unlocked (ดูซ้ำฟรี) | included | qi · friend = in_app | typed */
+  friend_reading_open: ['basis', 'friend'],
   taisui_wall: ['shown'],
   taisui_save_birth: ['result'],
   taisui_packet_way: ['to'],

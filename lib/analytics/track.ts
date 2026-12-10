@@ -58,6 +58,13 @@ export function track(name: AnalyticsEventName, params: TrackParams = {}): Track
   if (!analyticsAllowed(document.cookie)) return 'blocked-consent'
   const w = window as DataLayerWindow
   w.dataLayer = w.dataLayer ?? []
-  w.dataLayer.push({ event: name, ...params })
+  w.dataLayer.push({ event: name, ...CLEARED_PARAMS, ...params })
   return 'pushed'
 }
+
+/** GTM's data model keeps every key ever pushed, and the one GA4 tag (slice 28) forwards every declared key —
+ *  so a key from an EARLIER event (offer on a popup view) would ride along on a later one (home_click). Each push
+ *  therefore sets every declared key to undefined first; GA4 drops undefined parameters. */
+export const CLEARED_PARAMS: Readonly<Record<string, undefined>> = Object.freeze(
+  Object.fromEntries((Object.values(ANALYTICS_EVENTS) as readonly (readonly string[])[]).flat().map((k) => [k, undefined])),
+)

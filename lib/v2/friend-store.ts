@@ -240,7 +240,9 @@ export async function updateFriendProfile(input: UpdateFriendProfileInput): Prom
       placeName: '',
       updateAt,
     })
-    .where(and(eq(memberWithFriend.id, input.friendId), eq(memberWithFriend.userId, input.userId)))
+    // is_member = false (slice 29): a friend in the app owns their own profile, so their row is neither edited nor read
+    // back here. No screen offers it; the request answers like a friend_id that does not exist.
+    .where(and(eq(memberWithFriend.id, input.friendId), eq(memberWithFriend.userId, input.userId), eq(memberWithFriend.isMember, false)))
     .returning()
   if (!row) return { ok: false, reason: 'not-found' }
   return { ok: true, row: friendRowToJson(row) }

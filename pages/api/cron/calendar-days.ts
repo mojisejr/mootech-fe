@@ -21,6 +21,7 @@ import {
   CALENDAR_PUSH_TIME, addDaysIso, cautionDayNotice, cautionDayTeaser, goodDayNotice, morningPushCoversCaution, readMemberDay,
   recordNotification, type CalendarPushKind,
 } from '@/lib/push/calendar-days'
+import { withPushUtm } from '@/lib/push/payload'
 
 const isKind = (v: unknown): v is CalendarPushKind => v === 'good_day' || v === 'caution_day'
 
@@ -69,7 +70,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (kind === 'caution_day' && await morningPushCoversCaution(row.userId, now)) { coveredByMorning += 1; continue }
       const subs = await repo.loadSubscriptions(row.userId)
       if (subs.length === 0) { noDevice += 1; continue }
-      const payload = kind === 'caution_day' ? cautionDayTeaser(notice) : notice
+      // slice 28 (GA): only the push's link carries utm; the notification centre keeps the plain link (recordNotification below)
+      const shown = kind === 'caution_day' ? cautionDayTeaser(notice) : notice
+      const payload = { ...shown, url: withPushUtm(shown.url, kind) }
       let delivered = false
       for (const sub of subs) {
         const outcome = await sendPush(sub, payload)

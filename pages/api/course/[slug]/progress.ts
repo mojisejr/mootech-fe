@@ -1,6 +1,7 @@
 // /api/course/<slug>/progress — this member's lessons learned on a course (FOMO 16, CIEL mumate-home-v3-001 slice 12).
 //   GET            → { learned: number[], total, reward: number | null, paid?: boolean }   (paid only once complete)
-//   POST { ep }    → records that episode as learned (the player calls it at 90% or the end), then answers as GET;
+//   POST { ep }    → records that episode as learned (the player calls it at 90% or the end), then answers as GET
+//                    with finishedNow: true when this very write completed the course;
 //                    when that makes the course complete, the server pays the engine's course_done_<slug> once.
 // Signed-in members only. An episode the member may not watch (a paid episode without access) is refused, so the
 // count and the reward can only come from episodes actually opened.
@@ -31,10 +32,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         const { access } = await courseAccessFor(slug, who.userId)
         if (!access) return res.status(403).json({ error: 'no access' })
       }
+      // slice 29: `finishedNow` is true only on the write that completes the course, so replaying an episode of a
+      // finished course never opens the finished screen over the video
+      const before = new Set(await readLearned(who.userId, slug)).size
       await recordLearned(who.userId, slug, ep)
       const learned = await readLearned(who.userId, slug)
+      const finishedNow = before < total && new Set(learned).size >= total
       if (new Set(learned).size >= total) paid = await payCourseReward(who.userId, slug)
-      return res.status(200).json({ learned, total, reward: await rewardAmount(slug), ...(paid ? { awarded: paid.awarded, paid: rewardPaid(paid) } : null) })
+      return res.status(200).json({ learned, total, reward: await rewardAmount(slug), finishedNow, ...(paid ? { awarded: paid.awarded, paid: rewardPaid(paid) } : null) })
     }
     const learned = await readLearned(who.userId, slug)
     res.setHeader('Cache-Control', 'private, no-store')

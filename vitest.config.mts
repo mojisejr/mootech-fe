@@ -351,6 +351,8 @@ export default defineConfig({
       'scripts/home-v3-week-strip.test.tsx', // หน้าหลัก v3 ชิ้นที่ 5: แถบ 7 วันบนการ์ดดวง (2026-11-30)
       'scripts/home-v3-card-fit.test.tsx', // หน้าหลัก v3 ชิ้นที่ 25: การ์ดดวงพอดีจอแรก แบบ D (2026-12-07)
       'scripts/home-v3-release-fixes.test.ts', // home v3 slice 26 — D1 ตัดป้ายผังดวงสำหรับเพื่อนในแอป · D5 ชื่อแพ็กเกจบนป๊อปอัป
+      'scripts/home-v3-ga.test.tsx', // home v3 slice 28 — GA ก่อนปล่อย: ชื่อหน้า · ล้างค่าค้าง · home_click · utm พุช
+      'scripts/release-review-fixes.test.tsx', // mumate-home-v3-001 slice 29 — fixes from the pre-release review
       'scripts/home-v3-fomo-qi.test.tsx', // หน้าหลัก v3 ชิ้นที่ 3: +N ฟรี บนชิป QI กับแถบเช็คอินต่อเนื่อง (2026-11-30)
       'scripts/home-v3-fomo-free.test.tsx', // หน้าหลัก v3 ชิ้นที่ 4: แถบส้มเซียมซีฟรีกับป้ายฟรีวันนี้ (2026-11-30)
       'scripts/home-v3-share.test.tsx', // หน้าหลัก v3 ชิ้นที่ 6: แชร์ให้เพื่อนบนการ์ดดวง (2026-11-30)

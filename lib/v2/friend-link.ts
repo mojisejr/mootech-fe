@@ -118,6 +118,7 @@ export async function listRanWithMe(userId: string): Promise<RanWithMe[]> {
       JOIN log_matching lm ON lm.matching_id = um.id
       JOIN "user" u ON u.user_id = um.user_id
      WHERE um.matching_type = 'LOVE'
+       AND NOT (${hidSql(sql`um.user_id`, userId)})
        AND NOT EXISTS (
              SELECT 1 FROM user_matching um2
                JOIN member_with_friend f2 ON f2.id = um2.friend_id AND f2.user_id = um2.user_id

@@ -24,6 +24,7 @@ import { ZODIAC_TABLE } from "@/lib/personalization/zodiac"
 import { formatThaiDateAbbr } from "@/lib/v2/thai-date"
 import { FRIEND_READING_CODE, FRIEND_READING_QI, type AllowanceTier, type ReadingBasis } from "../reading-policy"
 import { proseParts } from "../reading-text"
+import { track } from "@/lib/analytics/track"
 import { friendInitial } from "../friends-model"
 import { Portal } from "./Portal"
 import { FRIENDS_COMPAT_HREF } from "./FriendsListScreen"
@@ -181,6 +182,9 @@ export function FriendFortuneScreen({ friendId }: { friendId: string }) {
       }
       setResult(j as FriendReadingResult)
       setConfirming(false)
+      // slice 28 (GA): เปิดดูดวงเพื่อนสำเร็จ — ใช้สิทธิ์แบบไหน และเป็นเพื่อนในแอปหรือที่กรอกเอง (ไม่มีชื่อ/วันเกิด/ไอดี)
+      const basis = (j as FriendReadingResult).charge?.basis
+      if (basis) track("friend_reading_open", { basis, friend: j.inApp ? "in_app" : "typed" })
     } catch {
       setReadError({ kind: "failed" })
     } finally {

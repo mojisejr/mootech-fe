@@ -17,6 +17,7 @@ import AppErrorBoundary from "@/components/app-error-boundary";
 import "@/lib/pwa/use-install-prompt";
 import Script from "next/script";
 import Head from "next/head";
+import { fallbackTitle } from "@/lib/page-title";
 import { useEffect } from "react";
 
 export default function App({ Component, pageProps: { session, ...pageProps } }: AppProps) {
@@ -70,6 +71,8 @@ export default function App({ Component, pageProps: { session, ...pageProps } }:
           name="viewport"
           content="width=device-width, initial-scale=1, viewport-fit=cover"
         />
+        {/* slice 28: ชื่อหน้าสำรอง — หน้าที่ตั้ง <title> เองชนะ (next/head เก็บอันหลังสุด) · กัน "(not set)" ใน GA */}
+        <title>{fallbackTitle(pathname)}</title>
       </Head>
 
       {/* Analytics (CIEL mootech-ga4-instrumentation-001). Three things happen BEFORE the GTM loader, in

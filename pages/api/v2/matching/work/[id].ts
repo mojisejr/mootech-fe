@@ -13,6 +13,7 @@ import { db } from '@/lib/db'
 import { workComparison, workComparisonCandidate, memberWithFriend } from '@/lib/db/schema'
 import { resolveSessionUserId } from '@/lib/v2/resolve-user'
 import { buildWorkResult, trimWorkResponse } from '@/features/v2-service/work-comparison'
+import { mayReadMember } from '@/lib/v2/friend-privacy'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
@@ -49,6 +50,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         surname: memberWithFriend.surname,
         pictureUrl: memberWithFriend.pictureUrl,
         isMember: memberWithFriend.isMember,
+        memberId: memberWithFriend.memberId,
       })
       .from(workComparisonCandidate)
       .leftJoin(memberWithFriend, eq(memberWithFriend.id, workComparisonCandidate.friendId))
@@ -75,6 +77,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         pictureUrl: p.pictureUrl,
         timeKnown: p.timeKnown,
         inApp: p.isMember === true,
+        // slice 29, fail closed: a friend row that is gone (null) may have been a member's, so no chart is sent
+        chartHidden: p.isMember !== false,
       })),
     )
     if (!built.ok) {
@@ -83,6 +87,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       console.error('[v2][matching/work] join refused for', id, built.reason, built.detail)
       return res.status(500).json({ ok: false, error: 'stored result does not line up with its people' })
     }
+
+    // slice 29: a candidate who hid their reading from me, or a block either way, leaves the comparison (plan 1.5);
+    // the others were paid for and stay. Nobody left → the same answer as an id that does not exist.
+    const unreadable = new Set<number>()
+    for (const p of people) {
+      if (p.isMember === true && p.memberId && !(await mayReadMember(who.userId, p.memberId))) unreadable.add(p.slot)
+    }
+    const entries = built.entries.filter((e) => !unreadable.has(e.slot))
+    if (entries.length === 0) return res.status(404).json({ ok: false, error: 'not found' })
 
     return res.status(200).json({
       ok: true,
@@ -93,7 +106,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       relationship: built.relationship ?? null,
       selfChart: built.selfChart ?? null,
       selfProfile: built.selfProfile ?? null,
-      entries: built.entries,
+      entries,
       rankingComplete: built.rankingComplete,
     })
   } catch (e) {

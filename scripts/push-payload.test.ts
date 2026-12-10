@@ -7,6 +7,6 @@ describe('buildReminderPayload', () => {
     const p = buildReminderPayload({ date: '2026-08-19', yamLabel: 'ยามรุ่ง', window: '06:00-07:00' })
     expect(p.title).toContain('ยามรุ่ง') // ชื่อยาม
     expect(p.body).toContain('06:00-07:00') // เวลา
-    expect(p.url).toBe('/v2/calendar/2026-08-19') // กด → เปิดหน้าวันนั้น
+    expect(p.url).toBe('/v2/calendar/2026-08-19?utm_source=push&utm_medium=web_push&utm_campaign=yam_reminder') // กด → เปิดหน้าวันนั้น (slice 28: + utm)
   })
 })

@@ -216,6 +216,8 @@ export type WorkPerson = {
   timeKnown: boolean
   /** a friend in the app (slice 11): their chart — birth date, time, pillars — is never sent (owner 2026-12-02) */
   inApp?: boolean
+  /** the friend row is gone, so nothing says whether they were a member: their chart is not sent (slice 29) */
+  chartHidden?: boolean
 }
 
 export type WorkEntry = {
@@ -319,7 +321,7 @@ export function buildWorkResult(comparison: WorkComparison | null, people: WorkP
         elementInteraction: c.elementInteraction,
         roles: r.roles,
         facets: c.facets ?? [],
-        chart: bySlot.get(c.index)!.inApp ? undefined : comparison?.charts?.candidates?.[c.index],
+        chart: bySlot.get(c.index)!.inApp || bySlot.get(c.index)!.chartHidden ? undefined : comparison?.charts?.candidates?.[c.index],
         rolesComplete: r.complete,
         rolesMissing: r.missing,
       }

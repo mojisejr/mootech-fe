@@ -71,7 +71,7 @@ describe('the screen', () => {
 
 describe('the wiring', () => {
   it('the last learned episode opens the finished screen; a finished course re-asks the engine on GET', () => {
-    expect(src('pages/course/[slug]/[ep].tsx')).toContain('if (isFinished(p)) void router.push(`/course/${slug}/done`)')
+    expect(src('pages/course/[slug]/[ep].tsx')).toContain('if (slug && p?.finishedNow) void router.push(`/course/${slug}/done`)')
     const route = src('pages/api/course/[slug]/progress.ts')
     expect(route).toContain('const done = complete ? await payCourseReward(who.userId, slug) : null')
     expect(route).toContain('...(complete ? { paid: rewardPaid(done) } : null)')

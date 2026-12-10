@@ -25,8 +25,11 @@ import { baziFetch } from '@/lib/bazi/fetch'
 type EngineProfile = { birthDate?: string | null; birthTime?: string | null; timeUnknown?: boolean | null; [k: string]: unknown }
 type LegacyBirth = { birth: string; birthTime: string | null; timeUnknown: boolean }
 
-/** ค่าที่ engine รับสำหรับเพศ (src/app/api/profile/route.ts) */
-const GENDERS = new Set(["MALE", "FEMALE", "OTHER"])
+/**
+ * เพศที่คำนวณดวงได้ — ไม่รวม OTHER ที่ engine รับด้วย (slice 29): ตัวคำนวณถือค่าที่ไม่ใช่ FEMALE เป็นชายทั้งหมด และจอเดิมบอกว่า
+ * "อื่น ๆ" แค่ปรับสำนวน ถ้าซิงก์ OTHER ลงไป คนที่เคยระบุว่าหญิงจะถูกคำนวณเป็นชายตั้งแต่เปิดแอป และไม่มีที่ไหนเก็บค่าเดิมไว้ให้คืน
+ */
+const CHART_GENDERS = new Set(["MALE", "FEMALE"])
 
 const rowsOf = (r: unknown): Record<string, unknown>[] => (Array.isArray(r) ? r : ((r as { rows?: Record<string, unknown>[] })?.rows ?? []))
 
@@ -64,7 +67,7 @@ async function legacyGender(userId: string): Promise<string> {
 async function syncLegacyGender(userId: string, gender: unknown): Promise<boolean> {
   if (typeof gender !== "string") return false
   const value = gender.toUpperCase()
-  if (!GENDERS.has(value)) return false
+  if (!CHART_GENDERS.has(value)) return false
   try {
     if ((await legacyGender(userId)) === value) return false
     await db.execute(sql`UPDATE "user" SET gender = ${value} WHERE user_id = ${userId}`)
