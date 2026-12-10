@@ -21,6 +21,8 @@ import { db } from '@/lib/db'
 import { memberWithFriend, user } from '@/lib/db/schema'
 import { baziFetch } from '@/lib/bazi/fetch'
 import { mayReadMember } from '@/lib/v2/friend-privacy'
+import { SHARE_ALL, shareOf } from '@/lib/v2/friend-share'
+import type { FriendShare } from '@/features/v2-friends/share'
 import { mergeEngineBirth } from '@/lib/bazi-bridge/engine-birth'
 import { toBaziInput, userRowToFeCalcInput, type FeCalcInput, type UserBirthRow } from '@/lib/bazi-bridge/input'
 import { resolveRouteMember } from '@/lib/v2/resolve-user'
@@ -39,7 +41,7 @@ const ID_RE = /^[A-Za-z0-9-]{1,64}$/
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 /** memberId !== '' = เพื่อนในแอป (บัญชีสมาชิก) · '' = เพื่อนที่ผู้ใช้กรอกวันเกิดเอง */
-type FriendView = { id: string; name: string; pictureUrl: string | null; memberId: string; fe: FeCalcInput }
+type FriendView = { id: string; name: string; pictureUrl: string | null; memberId: string; fe: FeCalcInput; share: FriendShare }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 
@@ -52,11 +54,15 @@ async function loadFriend(userId: string, id: string): Promise<FriendView | 'pri
   if (!row) return null
   let birth: UserBirthRow = { name: row.name, dob: row.dob, time: row.time, gender: row.gender, place_name: row.placeName, is_remember_time: row.isRememberTime }
   let pictureUrl: string | null = row.pictureUrl
+  let share: FriendShare = SHARE_ALL
   // เพื่อนที่เป็นสมาชิก (member_id ชี้บัญชี user) → วันเกิดจริงอยู่ที่ตาราง user (GET /api/member-with-friend ก็อ่านทางนี้)
   // และใช้ของโปรไฟล์ engine ทับเหมือนหน้าดวงของเจ้าตัว (mergeEngineBirth) — ชะตาตรงกับที่เพื่อนเห็นของตัวเอง
   if (row.memberId !== '') {
     // slice 19: a friend who hid their reading from this member, or a block either way → ส่วนตัว, nothing read
     if (!(await mayReadMember(userId, row.memberId))) return 'private'
+    // slice 33: what this friend chose to share. Their element and character off → there is no reading to give
+    share = await shareOf(row.memberId, userId)
+    if (!share.element) return 'private'
     const [u] = await db
       .select({ name: user.name, dob: user.dob, time: user.time, gender: user.gender, placeName: user.placeName, isRememberTime: user.isRememberTime, pictureUrl: user.pictureUrl })
       .from(user)
@@ -68,7 +74,7 @@ async function loadFriend(userId: string, id: string): Promise<FriendView | 'pri
     }
   }
   const name = `${str(row.name)}${str(row.surname) ? ` ${str(row.surname)}` : ''}`.trim() || 'เพื่อน'
-  return { id: row.id, name, pictureUrl, memberId: row.memberId, fe: userRowToFeCalcInput(birth) }
+  return { id: row.id, name, pictureUrl, memberId: row.memberId, fe: userRowToFeCalcInput(birth), share }
 }
 
 async function tierOf(userId: string): Promise<AllowanceTier> {
@@ -139,6 +145,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const base = {
         friend: publicFriend(friend),
         inApp,
+        pairOpen: friend.share.match, // slice 33: false → the screen offers no match with them
         // เพื่อนในแอป: ไม่บอกแม้แต่ว่ามีเวลาเกิดหรือไม่ (เวลาเกิดไม่ใช่ของที่เพื่อนเห็น)
         hasBirthTime: inApp ? null : toBaziInput(friend.fe).hasBirthTime,
         canCompute: ISO_DATE_RE.test(str(friend.fe.dob).trim().slice(0, 10)),
@@ -263,7 +270,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         ok: true,
         inApp: true,
         friend: publicFriend(friend),
-        birth: { dayMonth: birthDayMonth(dob) },
+        birth: { dayMonth: friend.share.birthday ? birthDayMonth(dob) : '' },
         element: chartR.value.pillars.day?.stemElement ?? null,
         // slice 26 (D1): ป้าย "**ดิถี 庚 (ทอง) · แข็ง**" และป้ายอื่นที่บอกก้าน/กิ่งคือผังดวง — เพื่อนในแอปไม่เห็น
         reading: readingForInAppFriend(essenceR.value),

@@ -24,7 +24,8 @@ import { db } from '@/lib/db'
 import { mergeEngineBirth } from '@/lib/bazi-bridge/engine-birth'
 import { createFriend, type FriendRowJson } from '@/lib/v2/friend-store'
 import { FRIEND_ACTIVITY_KIND } from '@/features/v2-friends/in-app'
-import { blockedSql, hidSql, mayReadMember } from '@/lib/v2/friend-privacy'
+import { blockedSql, hidSql, mayPairWith, pairHidSql } from '@/lib/v2/friend-privacy'
+import { pairOpenSql } from '@/lib/v2/friend-share'
 import { releaseOpen } from '@/lib/release/parts'
 
 const rowsOf = (r: unknown): Array<Record<string, unknown>> =>
@@ -48,6 +49,7 @@ function partnersSql(userId: string) {
     JOIN "user" u ON u.user_id = p.id
     WHERE p.id <> ${userId}
       AND NOT ${blockedSql(userId, sql`p.id`)} -- slice 19: a block hides the pair both ways
+      AND ${pairOpenSql(userId, sql`p.id`)} -- slice 33: a declined pair, or one not accepted by both yet, is not friends
     ORDER BY p.id, p.created_at`
 }
 
@@ -62,7 +64,9 @@ export type InAppFriend = {
   friendRowId: string | null
 }
 
-export async function listInAppFriends(userId: string): Promise<InAppFriend[]> {
+/** `forPair`: the picker's list, only friends whose match is open to me. Off for linking a row, which a friend who keeps
+ *  only the match to themselves still allows (slice 33). */
+export async function listInAppFriends(userId: string, forPair = true): Promise<InAppFriend[]> {
   if (!releaseOpen('inAppFriends', userId)) return [] // slice 30: closed on production until opened; linkInAppFriend reads this list too
   const rows = rowsOf(await db.execute(sql`
     SELECT u.user_id, p.pair_id, u.name, u.surname, u.picture_url,
@@ -71,7 +75,7 @@ export async function listInAppFriends(userId: string): Promise<InAppFriend[]> {
              ORDER BY f.create_at LIMIT 1) AS friend_row_id
       FROM (${partnersSql(userId)}) p
       JOIN "user" u ON u.user_id = p.id
-     WHERE NOT ${hidSql(sql`u.user_id`, userId)} -- slice 19: a friend who hid their reading from me cannot be picked
+     WHERE NOT ${forPair ? pairHidSql(sql`u.user_id`, userId) : hidSql(sql`u.user_id`, userId)} -- slice 19: a friend who hid their reading from me cannot be picked
      ORDER BY u.name NULLS LAST`))
   return rows.map((r) => ({
     memberId: str(r.user_id),
@@ -121,7 +125,7 @@ export async function listRanWithMe(userId: string): Promise<RanWithMe[]> {
       JOIN log_matching lm ON lm.matching_id = um.id
       JOIN "user" u ON u.user_id = um.user_id
      WHERE um.matching_type = 'LOVE'
-       AND NOT (${hidSql(sql`um.user_id`, userId)})
+       AND NOT ${pairHidSql(sql`um.user_id`, userId)}
        AND NOT EXISTS (
              SELECT 1 FROM user_matching um2
                JOIN member_with_friend f2 ON f2.id = um2.friend_id AND f2.user_id = um2.user_id
@@ -150,7 +154,7 @@ export type LinkOutcome =
  * looked up among the SESSION user's own pairs, so an id typed into the request cannot link a stranger.
  */
 export async function linkInAppFriend(userId: string, pairId: string, now?: Date): Promise<LinkOutcome> {
-  const friends = await listInAppFriends(userId)
+  const friends = await listInAppFriends(userId, false)
   const hit = friends.find((f) => f.pairId === pairId)
   if (!hit) return { ok: false, reason: 'not-a-friend' }
   const memberId = hit.memberId
@@ -195,7 +199,7 @@ export async function linkInAppFriend(userId: string, pairId: string, now?: Date
 export async function memberFriendBirth(memberId: string, viewerId?: string): Promise<{ name: string; gender: string; dob: string; time: string } | null> {
   if (!memberId) return null
   // slice 19: a friend who hid their reading from the viewer, or a block either way, gives no birth to read
-  if (viewerId && !(await mayReadMember(viewerId, memberId))) return null
+  if (viewerId && !(await mayPairWith(viewerId, memberId))) return null
   const [u] = rowsOf(await db.execute(sql`
     SELECT name, dob, "time", is_remember_time, gender, place_name FROM "user" WHERE user_id = ${memberId} LIMIT 1`))
   if (!u) return null

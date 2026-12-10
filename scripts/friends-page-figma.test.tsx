@@ -47,7 +47,7 @@ async function call(body: unknown) {
   return res
 }
 beforeEach(() => { h.executes = []; h.rows = []; h.member = 'm1' })
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
 describe('the rules', () => {
   it('a hidden reading or a block either way stops a read', async () => {
@@ -62,16 +62,17 @@ describe('the rules', () => {
     expect(q).toContain('(fb.user_id = ? AND fb.member_id = ?) OR (fb.user_id = ? AND fb.member_id = ?)')
   })
   it('my member rows carry theyHid / iHid / blocked', async () => {
+    vi.stubEnv('NEXTAUTH_URL', 'https://bazichart.mumate.co') // slice 33 closed: the friend_share table is not read
     h.rows = [{ id: 'r1', they_hid: true, i_hid: false, blocked: false }]
-    expect((await privacyOfMyRows('me')).get('r1')).toEqual({ theyHid: true, iHid: false, blocked: false })
+    expect((await privacyOfMyRows('me')).get('r1')).toEqual({ theyHid: true, iHid: false, blocked: false, share: null })
   })
   it('every reading path checks the viewer: pair, colleague, friend chart, the in-app picker', () => {
     expect(src('lib/matching/calculate-flow.ts')).toContain('await memberFriendBirth(friend.memberId, params.userId)')
     expect(src('lib/matching/work-compare-flow.ts')).toContain('await memberFriendBirth(f.memberId, params.userId)')
     const link = src('lib/v2/friend-link.ts')
-    expect(link).toContain('if (viewerId && !(await mayReadMember(viewerId, memberId))) return null')
+    expect(link).toContain('if (viewerId && !(await mayPairWith(viewerId, memberId))) return null')
     expect(link).toContain('AND NOT ${blockedSql(userId, sql`p.id`)}')
-    expect(link).toContain('WHERE NOT ${hidSql(sql`u.user_id`, userId)}')
+    expect(link).toContain('WHERE NOT ${forPair ? pairHidSql(sql`u.user_id`, userId) : hidSql(sql`u.user_id`, userId)}')
     const reading = src('pages/api/v2/friends/reading.ts')
     expect(reading).toContain("if (!(await mayReadMember(userId, row.memberId))) return 'private'")
     expect(reading).toContain("res.status(403).json({ error: 'private', reason: 'private' })")
@@ -79,7 +80,7 @@ describe('the rules', () => {
   it('the list: blocked rows dropped, private flag, day and month only', () => {
     const list = src('pages/api/member-with-friend/index.ts')
     expect(list).toContain("if (raw.memberId !== '' && pv?.blocked) continue")
-    expect(list).toContain("birth_dm: pv?.theyHid ? '' : birthDayMonth(friend.dob),")
+    expect(list).toContain("birth_dm: privacy === null || pv?.theyHid || pv?.share?.birthday === false ? '' : birthDayMonth(friend.dob),")
     expect(birthDayMonth('1995-08-26')).toBe('26 ส.ค.')
     expect(birthDayMonth(new Date('1990-01-05T00:00:00Z'))).toBe('5 ม.ค.')
     expect(birthDayMonth('x')).toBe('')

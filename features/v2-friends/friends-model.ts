@@ -26,6 +26,8 @@ export type FriendRow = {
   i_hid?: boolean
   /** slice 19 — an in-app friend's birth as day and month only ('26 ส.ค.'), '' when hidden */
   birth_dm?: string
+  /** slice 33 — friend requests are open for me: the manage sheet offers เลือกสิ่งที่แชร์ */
+  can_choose_share?: boolean
 }
 
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null)
@@ -53,6 +55,7 @@ export function parseFriendRows(json: unknown): FriendRow[] | null {
       private: r.private === true,
       i_hid: r.i_hid === true,
       birth_dm: str(r.birth_dm) ?? '',
+      can_choose_share: r.can_choose_share === true,
     })
   }
   return out

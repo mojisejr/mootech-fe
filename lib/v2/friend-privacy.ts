@@ -8,6 +8,8 @@
 // The client always names a friend by MY member_with_friend row id; the member's user_id never leaves the server.
 import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
+import { matchOffSql, refusedSql, sharesTowardMe } from '@/lib/v2/friend-share'
+import type { FriendShare } from '@/features/v2-friends/share'
 
 const rowsOf = (r: unknown): Array<Record<string, unknown>> =>
   Array.isArray(r) ? (r as Array<Record<string, unknown>>) : ((r as { rows?: Array<Record<string, unknown>> })?.rows ?? [])
@@ -21,9 +23,11 @@ export async function memberOfRow(userId: string, rowId: string): Promise<string
   return r && typeof r.member_id === 'string' && r.member_id ? r.member_id : null
 }
 
-/** SQL: true when `owner` hid their reading from `viewer`. */
+/** SQL: true when `owner` hid their reading from `viewer`, or declined them, or shares nothing with them (slice 33). */
 export const hidSql = (owner: unknown, viewer: unknown) =>
-  sql`EXISTS (SELECT 1 FROM friend_privacy fp WHERE fp.user_id = ${owner} AND fp.member_id = ${viewer})`
+  sql`(EXISTS (SELECT 1 FROM friend_privacy fp WHERE fp.user_id = ${owner} AND fp.member_id = ${viewer}) OR ${refusedSql(owner, viewer)})`
+/** SQL: true when `owner`'s match is not open to `viewer`: hidden as above, or that one choice is off (slice 33). */
+export const pairHidSql = (owner: unknown, viewer: unknown) => sql`(${hidSql(owner, viewer)} OR ${matchOffSql(owner, viewer)})`
 /** SQL: true when either side blocked the other. */
 export const blockedSql = (a: unknown, b: unknown) =>
   sql`EXISTS (SELECT 1 FROM friend_block fb WHERE (fb.user_id = ${a} AND fb.member_id = ${b}) OR (fb.user_id = ${b} AND fb.member_id = ${a}))`
@@ -34,14 +38,21 @@ export async function mayReadMember(viewer: string, memberId: string): Promise<b
   return !(r?.hid === true || r?.blocked === true)
 }
 
+/** May `viewer` read a match with `memberId`? As above, and not when that choice is off (slice 33). */
+export async function mayPairWith(viewer: string, memberId: string): Promise<boolean> {
+  const [r] = rowsOf(await db.execute(sql`SELECT (${pairHidSql(memberId, viewer)}) AS hid, (${blockedSql(viewer, memberId)}) AS blocked`))
+  return !(r?.hid === true || r?.blocked === true)
+}
+
+export type RowPrivacy = { theyHid: boolean; iHid: boolean; blocked: boolean; share: FriendShare | null }
 /** For each of MY member rows: did they hide from me (theyHid), did I hide from them (iHid), is either blocked. */
-export async function privacyOfMyRows(userId: string): Promise<Map<string, { theyHid: boolean; iHid: boolean; blocked: boolean }>> {
-  const rows = rowsOf(await db.execute(sql`
-    SELECT f.id, (${hidSql(sql`f.member_id`, userId)}) AS they_hid, (${hidSql(userId, sql`f.member_id`)}) AS i_hid,
+export async function privacyOfMyRows(userId: string): Promise<Map<string, RowPrivacy>> {
+  const [answer, shares] = await Promise.all([db.execute(sql`
+    SELECT f.id, (${hidSql(sql`f.member_id`, userId)}) AS they_hid, (EXISTS (SELECT 1 FROM friend_privacy fp WHERE fp.user_id = ${userId} AND fp.member_id = f.member_id)) AS i_hid,
            (${blockedSql(userId, sql`f.member_id`)}) AS blocked
       FROM member_with_friend f
-     WHERE f.user_id = ${userId} AND f.is_member AND f.member_id <> ''`))
-  return new Map(rows.map((r) => [String(r.id), { theyHid: r.they_hid === true, iHid: r.i_hid === true, blocked: r.blocked === true }]))
+     WHERE f.user_id = ${userId} AND f.is_member AND f.member_id <> ''`), sharesTowardMe(userId)])
+  return new Map(rowsOf(answer).map((r) => [String(r.id), { theyHid: r.they_hid === true, iHid: r.i_hid === true, blocked: r.blocked === true, share: shares.get(String(r.id)) ?? null }]))
 }
 
 export async function setHidden(userId: string, memberId: string, hidden: boolean): Promise<void> {

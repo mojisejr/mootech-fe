@@ -13,7 +13,7 @@ import { resolveSessionUserId } from '@/lib/v2/resolve-user'
 import { mergeEngineBirth } from '@/lib/bazi-bridge/engine-birth'
 import { hideMemberPartnerJson } from '@/lib/matching/hide-member-birth'
 import { friendHasNotLookedBack, overallOf } from '@/lib/v2/friend-link'
-import { mayReadMember } from '@/lib/v2/friend-privacy'
+import { mayPairWith } from '@/lib/v2/friend-privacy'
 import { sendToFriendGrade } from '@/features/v2-friends/in-app'
 
 type Row = {
@@ -100,7 +100,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const inApp = row.friend_is_member === true
     // slice 29: a friend in the app who hid their reading from me, or a block either way → this result is no longer
     // readable (plan 1.5), and it answers like an id that does not exist.
-    if (inApp && row.friend_member_id && !(await mayReadMember(who.userId, row.friend_member_id))) {
+    if (inApp && row.friend_member_id && !(await mayPairWith(who.userId, row.friend_member_id))) {
       return res.status(404).json({ ok: false, error: 'not found' })
     }
     // 🔴 FAIL CLOSED (slice 29). The result outlives the friend row: once it is deleted the LEFT JOIN says NULL, and

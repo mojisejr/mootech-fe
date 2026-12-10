@@ -71,6 +71,7 @@ vi.mock('@/lib/bazi/fetch', () => ({
 vi.mock('@/lib/v2/friend-privacy', async (orig) => ({
   ...(await orig<typeof import('@/lib/v2/friend-privacy')>()),
   mayReadMember: async (_viewer: string, member: string) => !h.hidden.includes(member),
+  mayPairWith: async (_viewer: string, member: string) => !h.hidden.includes(member), // slice 33
 }))
 
 import { inlines, parseAnswer } from '@/features/v2-chat/answer-format'

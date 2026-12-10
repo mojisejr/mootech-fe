@@ -17,6 +17,8 @@ const SETTING = {
   dailyFortunePush: (env: Env) => env.DAILY_FORTUNE_PUSH_OPEN,
   /** the good-day and caution-day pushes, and their two switches */
   calendarPush: (env: Env) => env.CALENDAR_PUSH_OPEN,
+  /** friend requests: accepting one, and choosing what that friend sees (slice 33; lib/v2/friend-share) */
+  friendRequests: (env: Env) => env.FRIEND_REQUESTS_OPEN,
 }
 export type ReleasePart = keyof typeof SETTING
 
@@ -37,6 +39,11 @@ export function releaseAudience(part: ReleasePart, env: Env = process.env): 'eve
   if (ON.has(raw.toLowerCase())) return 'everyone'
   if (OFF.has(raw.toLowerCase())) return []
   return raw.split(',').map((x) => x.trim()).filter(Boolean)
+}
+
+/** Has this part ever been set here? False only where it is unset on production: there, nothing of it runs at all. */
+export function releaseSet(part: ReleasePart, env: Env = process.env): boolean {
+  return (SETTING[part](env)?.trim() ?? '') !== '' || !onProduction(env)
 }
 
 /** Is this part open for this member? */

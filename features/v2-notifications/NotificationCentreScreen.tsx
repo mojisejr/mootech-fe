@@ -3,13 +3,14 @@
 // selected #1455A4 bold white · others #EAF3FF medium #1455A4); day headings (13 bold #8C97A3); cards (white,
 // border #E6E1DD, r18, dividers #EEF0F2); rows px16 py14 gap12: 40px avatar (friend) or r14 tile with an emoji
 // (calendar), title 14 medium #22303F, sub 12 #8C97A3, time 11 #B4BCC4; unread rows #F6FAFF.
-// Friend requests with ยอมรับ / ไม่รับ are not built (they wait on the team's PDPA decision).
+// slice 33: a friend request carries its own buttons (FriendRequestRow) and is not a link; a declined one fades.
 import Head from 'next/head'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { SkyBackdrop, SkyHeader } from '@/features/v2-profile/components/kit'
-import { CALENDAR_ICON, byTab, groupByDay, isUnread, parseCentre, tabCounts, timeLabel, type CentreView, type Tab } from './centre'
+import { CALENDAR_ICON, byTab, groupByDay, isRequest, isUnread, parseCentre, tabCounts, timeLabel, type CentreView, type Tab } from './centre'
+import { FriendRequestActions } from './FriendRequestRow'
 
 function Icon({ item }: { item: CentreView }) {
   if (item.group === 'calendar') {
@@ -97,6 +98,20 @@ export function NotificationCentreScreen() {
             <ul className="overflow-hidden rounded-[18px] border border-[#E6E1DD] bg-white">
               {g.items.map((i, n) => (
                 <li key={i.id} className={n > 0 ? 'border-t border-[#EEF0F2]' : ''}>
+                  {isRequest(i) ? (
+                  <div data-testid={`notif-item-${i.id}`} data-unread={isUnread(i, data!.readAt) ? 'true' : 'false'}
+                    className={`flex items-start gap-3 px-4 py-3.5 ${isUnread(i, data!.readAt) ? 'bg-[#F6FAFF]' : 'bg-white'}`}>
+                    <span className={i.kind === 'friend_declined' ? 'opacity-50' : ''}><Icon item={i} /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className={`block ${i.kind === 'friend_declined' ? 'opacity-50' : ''}`}>
+                        <span className="block text-[14px] font-medium leading-5 text-[#22303F]">{i.title}</span>
+                        <span className="mt-[3px] block text-[12px] leading-[18px] text-[#8C97A3]">{i.body}</span>
+                      </span>
+                      <FriendRequestActions item={i} onChanged={load} />
+                    </span>
+                    <span className="flex-none text-[11px] text-[#B4BCC4]">{timeLabel(i.at, now)}</span>
+                  </div>
+                  ) : (
                   <Link href={i.url} data-testid={`notif-item-${i.id}`} data-unread={isUnread(i, data!.readAt) ? 'true' : 'false'}
                     className={`flex items-start gap-3 px-4 py-3.5 ${isUnread(i, data!.readAt) ? 'bg-[#F6FAFF]' : 'bg-white'}`}>
                     <Icon item={i} />
@@ -106,6 +121,7 @@ export function NotificationCentreScreen() {
                     </span>
                     <span className="flex-none text-[11px] text-[#B4BCC4]">{timeLabel(i.at, now)}</span>
                   </Link>
+                  )}
                 </li>
               ))}
             </ul>
