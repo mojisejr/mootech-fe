@@ -7,6 +7,7 @@
 // ให้ลิสต์ตรงความจริงเสมอ) เหมือนที่ QiScreen เคยทำ
 import Image from 'next/image'
 import Link from 'next/link'
+import { backLinkClick } from '@/features/v2-shell/go-back'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -38,13 +39,8 @@ export function BackButton({
       aria-label="ย้อนกลับ"
       data-testid={testId}
       className={className}
-      onClick={(e) => {
-        // มีหน้าก่อนหน้าในแท็บนี้ → กลับหน้านั้น (ไม่ใช่กระโดดไป fallback/หน้าแรก)
-        if (typeof window !== 'undefined' && window.history.length > 1) {
-          e.preventDefault()
-          window.history.back()
-        }
-      }}
+      // มีหน้าก่อนหน้าในแท็บนี้ → กลับหน้านั้น (ไม่ใช่กระโดดไป fallback/หน้าแรก)
+      onClick={backLinkClick(fallbackHref)}
     >
       <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden>
         <path d="M12.5 4.5 7 10l5.5 5.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />

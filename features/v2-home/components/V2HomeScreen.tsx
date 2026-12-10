@@ -164,8 +164,12 @@ export function V2HomeScreen({ greeting, mascotCharacter, fortune, fortuneLoadin
   const goal = elementGoal(missionGoals, qiFomo?.elementBonusReceived)
   const strip = stripMessage(freeToday, qiFomo?.streak, goal)
   return (
+    // overflow-x-CLIP, not hidden alone: hidden also makes this box a vertical scroller (CSS turns the other axis to
+    // auto). While a <Reveal> below waits 18px down, the box then has 18px of its own to scroll, so on an iPhone a
+    // swipe moved that instead of the page — home felt stuck just after it opened (owner, 2026-12-10). `hidden` stays
+    // for browsers that do not know `clip`.
     // page bg = Figma Home 333:6545 fill #F9F4F0 (v3-lemon-chiffon) — the CONTINUOUS ground the whole scroll sits on
-    <div className="relative min-h-screen w-full overflow-x-hidden bg-v3-lemon-chiffon font-ibm" onClick={trackHomeClick}>
+    <div className="relative min-h-screen w-full overflow-x-hidden overflow-x-clip bg-v3-lemon-chiffon font-ibm" onClick={trackHomeClick}>
       {/* ── BG CONTINUITY: BG01 hero at the top, gradient-faded INTO bg-cream. Below the fade there is
           only the page colour, so there is no seam anywhere across the ~2229px scroll. ── */}
       {/* Figma "BG01 1": 393×365, fade rgba(249,244,240,0) @69.178% → #F9F4F0 */}

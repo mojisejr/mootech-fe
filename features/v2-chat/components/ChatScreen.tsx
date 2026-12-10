@@ -16,6 +16,7 @@
 // best-effort transcription ด้านล่างไว้ รอ designer ยืนยันสตริงจริง (ประเด็นเดียวกับป้ายธาตุ
 // ใน duang-chan-spec.md)
 import Link from "next/link"
+import { goBack as leaveBack } from "@/features/v2-shell/go-back"
 import Image from "next/image"
 import { useRouter } from "next/router"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -147,8 +148,7 @@ export function ChatScreen() {
   // A2: ปุ่มออกจาก chat กลับ "หน้าที่มา" (เช่นเปิด chat จากปฏิทิน → กลับปฏิทิน) ไม่ใช่เด้งหน้าแรกเสมอ.
   // มี history ในแอป → back; เปิด chat ตรง ๆ (ไม่มี history) → fallback /v2.
   const goBack = () => {
-    if (typeof window !== "undefined" && window.history.length > 1) router.back()
-    else void router.push("/v2")
+    if (!leaveBack("/v2")) void router.push("/v2")
   }
   useEffect(() => {
     try { const v = localStorage.getItem(PERSONA_KEY); if (v === "mi" || v === "mu") setPersona(v) } catch { /* ignore */ }

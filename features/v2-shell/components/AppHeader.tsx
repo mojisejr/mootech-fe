@@ -39,6 +39,7 @@ import { TopBarAvatar } from './TopBarAvatar'
 import { SHOP_HREF } from '@/features/v2-shop/upgrade-cta'
 import { ACCOUNT_HREF } from '@/features/v2-account/account-cta'
 import { headerBadge, type MembershipLike } from '../header-badge'
+import { backLinkClick } from '../go-back'
 
 export type AppHeaderProps = {
   /** left: the page title (Heading/H1 24/32 navy — Figma) */
@@ -146,12 +147,7 @@ function BackLink({ href }: { href: string }) {
       href={href}
       aria-label="ย้อนกลับ"
       data-testid="header-back"
-      onClick={(e) => {
-        if (typeof window !== "undefined" && window.history.length > 1) {
-          e.preventDefault()
-          window.history.back()
-        }
-      }}
+      onClick={backLinkClick(href)}
       className="-ml-1 grid size-9 shrink-0 place-items-center rounded-full text-v3-navy"
     >
       <svg viewBox="0 0 20 20" className="size-6" fill="none" aria-hidden>
