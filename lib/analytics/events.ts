@@ -46,7 +46,7 @@ export const ANALYTICS_EVENTS = {
   home_shortcut_set: ['slot', 'target'],
   /** ชิป QI บนหน้าหลัก — นับการกดอย่างเดียว ไม่ส่งยอดชี */
   home_qi_chip_click: [],
-  /** ป๊อปอัป "Limited time": offer = รหัสแพ็กเกจ (V2_PRO_MONTHLY ฯลฯ) · action = buy | later | close */
+  /** ป๊อปอัป "Limited time": offer = รหัสแพ็กเกจ (V2_PRO_MONTHLY ฯลฯ) · action = buy | later | close · home_pill = ป้ายอัพเกรดบนหน้าหลัก (slice 34) */
   promo_offer_view: ['offer'],
   promo_offer_click: ['offer', 'action'],
   /** home v3 slice 28 (GA ก่อนปล่อย, เจ้าของ 2026-12-10) — กด "ซื้อเลย" บนป๊อปอัปโปร แยกเป็น event ของตัวเองให้ตั้งเป็น key event ได้

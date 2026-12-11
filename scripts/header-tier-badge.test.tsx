@@ -275,6 +275,7 @@ describe('#384 every screen that renders the shared header passes a membership',
         'pages/v2/calendar/notifications.tsx',
         'pages/v2/shop/checkout.tsx', // #363 — the checkout screen, added while this tooth was already in place
         'scripts/header-tier-badge.test.tsx', // this file renders one to assert on it
+        'scripts/home-upgrade-pill.test.tsx', // home v3 slice 34 asserts on the Limited time pill
         'scripts/upgrade-cta-destinations.test.tsx', // #359 asserts the pill is a link
       ].sort(),
     )
