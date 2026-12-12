@@ -2,25 +2,33 @@
 // ปิดไว้จนกว่าเจ้าของจะตั้ง env ทั้งสองตัว: LIMITED_OFFER_PACKAGE (รหัสแพ็กใน payment_package) + LIMITED_OFFER_CODE (รหัสส่วนลด)
 // ราคามาจาก priceFor — ตัวคิดเดียวกับหน้า checkout (list/discount/amount) จึงไม่มีทางป๊อปอัปบอกราคาหนึ่งแล้วหน้าจ่ายอีกแบบ
 // โค้ดใช้ไม่ได้ (หมดอายุ/หยุด/ไม่ตรงแพ็ก) หรือไม่มีส่วนลด → { offer: null } = ป๊อปอัปทำงานแบบเดิม (ไม่มีข้อความ "ลดราคา" ปลอม)
-// ไม่มีข้อมูลส่วนตัวใด ๆ ใน response → cache สั้น ๆ ที่ edge ได้
+// slice 31: the answer is now per member (lib/v2/limited-offer-member): only for a member the part is open for
+// (LIMITED_OFFER_OPEN), whom it would move up, and who has not used the code. So nothing may cache it for another.
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { priceFor } from '@/lib/discount/preview-flow'
 import { limitedOfferConfig, limitedOfferFrom } from '@/features/v2-home/limited-offer'
+import { releaseOpen } from '@/lib/release/parts'
+import { resolveOptionalRouteMember } from '@/lib/v2/resolve-user'
+import { offerIsForMember } from '@/lib/v2/limited-offer-member'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
     res.status(405).json({ error: 'Method not allowed' })
     return
   }
-  res.setHeader('Cache-Control', 'public, s-maxage=120, stale-while-revalidate=300')
+  res.setHeader('Cache-Control', 'private, no-store')
+  const none = () => res.status(200).json({ offer: null })
   const cfg = limitedOfferConfig(process.env.LIMITED_OFFER_PACKAGE, process.env.LIMITED_OFFER_CODE)
-  if (!cfg) {
-    res.status(200).json({ offer: null })
-    return
-  }
+  if (!cfg) return void none()
   try {
-    const priced = await priceFor(cfg.pkg, cfg.code, new Date())
-    res.status(200).json({ offer: priced.ok ? limitedOfferFrom(priced, cfg.pkg, cfg.code) : null })
+    const userId = await resolveOptionalRouteMember(req, res)
+    if (!userId || !releaseOpen('limitedOffer', userId)) return void none()
+    const now = new Date()
+    const priced = await priceFor(cfg.pkg, cfg.code, now)
+    const offer = priced.ok ? limitedOfferFrom(priced, cfg.pkg, cfg.code) : null
+    if (!priced.ok || !offer) return void none()
+    if (!(await offerIsForMember(userId, offer.tier, priced.code?.id ?? null, now))) return void none()
+    res.status(200).json({ offer })
   } catch {
     res.status(502).json({ error: 'limited offer unreachable' })
   }

@@ -34,13 +34,20 @@ const TIER_NAME: Record<string, string> = { PRO: 'Mumate Pro', PLUS: 'Mumate+' }
 
 type Priced = { tierCode: string; expire: string; listSatang: number; discountSatang: number; amountSatang: number; code: { endsAt?: unknown } | null }
 
+/** The code's end as ISO text, or null. priceFor hands over the database row, whose end is a Date: reading only
+ *  text dropped it, so the popup never showed its countdown (found on staging, slice 31). */
+function endIso(v: unknown): string | null {
+  const t = v instanceof Date ? v.getTime() : typeof v === 'string' ? Date.parse(v) : NaN
+  return Number.isFinite(t) ? new Date(t).toISOString() : null
+}
+
 /** ผลจาก priceFor → ข้อเสนอ หรือ null เมื่อไม่ใช่ข้อเสนอจริง (ไม่มีส่วนลด / ราคาเพี้ยน / ไม่ใช่แพ็กสมาชิก) */
 export function limitedOfferFrom(p: Priced, pkg: string, code: string): LimitedOffer | null {
   const list = p.listSatang / 100
   const price = p.amountSatang / 100
   const name = TIER_NAME[p.tierCode]
   if (!name || !(list > 0) || !(price > 0) || !(price < list)) return null
-  const endsAt = typeof p.code?.endsAt === 'string' && Number.isFinite(Date.parse(p.code.endsAt)) ? p.code.endsAt : null
+  const endsAt = endIso(p.code?.endsAt)
   const q = new URLSearchParams({ package_code: pkg, code })
   return {
     packageCode: pkg,

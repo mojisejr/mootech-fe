@@ -19,6 +19,9 @@ const SETTING = {
   calendarPush: (env: Env) => env.CALENDAR_PUSH_OPEN,
   /** friend requests: accepting one, and choosing what that friend sees (slice 33; lib/v2/friend-share) */
   friendRequests: (env: Env) => env.FRIEND_REQUESTS_OPEN,
+  /** the Limited time offer: home's popup and the อัพเกรด pill (slice 31). The offer itself is still
+   *  LIMITED_OFFER_PACKAGE + LIMITED_OFFER_CODE; this says who may be shown it. */
+  limitedOffer: (env: Env) => env.LIMITED_OFFER_OPEN,
 }
 export type ReleasePart = keyof typeof SETTING
 

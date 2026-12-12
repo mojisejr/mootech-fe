@@ -88,18 +88,23 @@ export function useCheckout(packageCode: string, initialCode?: string | null): C
 
   // โหลดราคาฐานก่อน แล้วถ้ามีโค้ดพรีฟิลจาก URL ค่อย auto-apply (ครั้งเดียว) — โค้ดพังก็ยังเห็นราคา 1,590
   const autoApplied = useRef(false)
+  // 🔴 slice 31: a link's code is not tried yet → the page is still LOADING. The full-price quote arrives first, and
+  // a member who tapped PromptPay in that moment paid the full price for a popup that said ฿99. Derived during
+  // render, not set by the effect, so no render ever sits between "full price shown" and "code being tried".
+  const seed = initialCode?.trim() ?? ''
+  const [triedSeed, setTriedSeed] = useState('')
   useEffect(() => {
     let alive = true
-    const seed = initialCode?.trim()
     void (async () => {
       await price(null)
       if (alive && seed && !autoApplied.current) { autoApplied.current = true; await price(seed) }
+      if (alive && seed) setTriedSeed(seed)
     })()
     return () => { alive = false }
-  }, [price, initialCode])
+  }, [price, seed])
 
   return {
-    quote, loading, fatal, code, codeState, codeError, busy,
+    quote, loading: loading || (seed !== '' && triedSeed !== seed), fatal, code, codeState, codeError, busy,
     setCode: (v: string) => { setCode(v); if (codeState === 'error') { setCodeState('default'); setCodeError(undefined) } },
     applyCode: () => { void price(code.trim()) },
     // ✕ — re-price WITHOUT the code. Never a local subtraction (see the header).
