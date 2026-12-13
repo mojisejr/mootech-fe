@@ -108,7 +108,7 @@ describe('จอดูดวงเพื่อน', () => {
     fireEvent.click(await waitFor(() => screen.getByTestId('friend-fortune-read')))
     await waitFor(() => expect(screen.getByTestId('friend-fortune-result')).toBeTruthy())
     expect(posts().length).toBe(1)
-    expect(JSON.parse(String(posts()[0][1]?.body))).toEqual({ id: 'f1' })
+    expect(JSON.parse(String(posts()[0][1]?.body))).toEqual({ id: 'f1', priceQi: 0 }) // slice 31: the price the screen showed
     expect(screen.getByTestId('friend-fortune-result-name').textContent).toBe('สมศรี')
     expect(screen.getByTestId('friend-fortune-personality').textContent).toContain('ใจความบุคลิก')
     expect(screen.getByTestId('friend-fortune-habit').textContent).toContain('ใจความนิสัย')

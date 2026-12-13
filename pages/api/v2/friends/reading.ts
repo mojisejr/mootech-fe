@@ -6,7 +6,7 @@
 //   POST /api/v2/friends/reading { id }                       → คำนวณดวง → เปิดเพื่อนคนนี้ (สิทธิ์ฟรี/หัก 30 ชีครั้งเดียว) → ดวง
 //
 //   401/409 ตัวตน · 403 เพื่อนตั้งเป็นส่วนตัว · 404 ไม่ใช่เพื่อนของเรา · 422 วันเกิดใช้คำนวณไม่ได้ · 402 ชีไม่พอ
-//   409 plan_changed (สิทธิ์ฟรีหมดระหว่างทาง — จอถามราคาใหม่ ไม่หักโดยไม่ได้ยืนยัน) · 502 engine ล้ม
+//   409 plan_changed (สิทธิ์ฟรีหมดระหว่างทาง หรือราคาเกินที่จอบอก (body.priceQi) — จอถามราคาใหม่ ไม่หักโดยไม่ได้ยืนยัน) · 502 engine ล้ม
 //   503 สวิตช์ปิด (feature_off) หรือตารางยังไม่พร้อม (slots_unavailable) — ไม่หักชี
 //
 // 🔴 ลำดับ "คำนวณก่อน แล้วค่อยหัก": ไม่มีทางเสียชีแล้วดวงไม่ออก (engine ล้ม = ไม่หัก) และไม่มีทางได้ดวง
@@ -206,6 +206,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (e instanceof FriendSlotStoreUnavailable) return void slotsDown(res)
       throw e
     }
+    // 🔴 slice 31: charge no more than the screen showed. The plan is worked out again here, and between the quote
+    // and this tap another tab may have used the last free reading: the member saw "free" and would have paid 30 QI.
+    // A screen that says nothing about the price is treated as having shown a free reading.
+    const shownQi = Number((req.body as { priceQi?: unknown } | undefined)?.priceQi)
+    if (p.plan.priceQi > (Number.isFinite(shownQi) ? shownQi : 0)) {
+      res.status(409).json({ error: 'plan changed', code: 'plan_changed' })
+      return
+    }
 
     // 1) คำนวณก่อน — ถ้าส่วนใดล้ม = ไม่หักชี ไม่ส่งดวง
     const [chartR, essenceR] = await Promise.allSettled([computeFriendChart({ ...friend.fe, dob }, BASE), postFriendEssence(rawInput, BASE)])
@@ -241,7 +249,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         spend = (await baziFetch(`${BASE}/api/qi/spend`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ anonId: memberId, code: FRIEND_READING_CODE, ref: `friend:${id}` }),
+          // once (slice 31): a spend whose answer was lost is not taken again when the member taps again — the engine
+          // hands back the standing spend for this ref. An older engine ignores the key.
+          body: JSON.stringify({ anonId: memberId, code: FRIEND_READING_CODE, ref: `friend:${id}`, once: true }),
         })) as unknown as Response
       } catch {
         spend = null

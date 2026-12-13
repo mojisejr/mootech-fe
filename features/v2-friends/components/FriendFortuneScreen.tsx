@@ -157,7 +157,9 @@ export function FriendFortuneScreen({ friendId }: { friendId: string }) {
       const r = await fetch("/api/v2/friends/reading", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: friendId }),
+        // slice 31: the price this screen showed. The server charges no more than this; if its plan has moved on
+        // (another tab used the last free reading) it answers plan_changed and the screen asks again
+        body: JSON.stringify({ id: friendId, priceQi: quote?.plan?.priceQi ?? 0 }),
       })
       const j = (await r.json().catch(() => null)) as (Partial<FriendReadingResult> & { balance?: unknown }) | null
       if (r.status === 402) {
@@ -192,7 +194,7 @@ export function FriendFortuneScreen({ friendId }: { friendId: string }) {
     } finally {
       setBusy(false)
     }
-  }, [friendId])
+  }, [friendId, quote])
 
   const onPrimary = () => {
     if (!quote?.plan || busy) return
