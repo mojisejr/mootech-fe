@@ -97,6 +97,9 @@ function hiddenNow(): boolean {
 function shownThisSession(): boolean {
   try { return window.sessionStorage.getItem(SHOWN_KEY) === '1' } catch { return false }
 }
+function markShown(): void {
+  try { window.sessionStorage.setItem(SHOWN_KEY, '1') } catch { /* private mode */ }
+}
 function noticeDismissed(): boolean {
   try {
     return window.localStorage.getItem(NOTICE_HIDE_KEY) === '1' || window.sessionStorage.getItem(NOTICE_CLOSED_KEY) === '1'
@@ -139,19 +142,25 @@ export function PromoPopup() {
       return () => clearTimeout(t)
     }
     if (status !== 'authed') return
-    if (hiddenNow() || shownThisSession()) return
+    if (shownThisSession()) return
+    // slice 31: "ไม่แสดงอีกใน 7 วัน" is a button on the check-in popup only, so it hides the check-in popup only.
+    // It used to hide the Limited time offer too, for a week, from a member who had never seen the offer.
+    const checkinHidden = hiddenNow()
     let alive = true
     const delay = new Promise((resolve) => setTimeout(resolve, 1200))
     // อ่านครั้งเดียว: มีโปร → เด้งโปรก่อน · ไม่มีโปร → เด้งเช็กอินเมื่อยังไม่เช็กอินวันนี้
-    void Promise.all([alreadyCheckedInToday(), delay, readLimitedOffer()]).then(([done, , limited]) => {
+    void Promise.all([checkinHidden ? Promise.resolve(true) : alreadyCheckedInToday(), delay, readLimitedOffer()]).then(([done, , limited]) => {
       if (!alive) return
-      try { window.sessionStorage.setItem(SHOWN_KEY, '1') } catch { /* private mode */ }
       if (limited) {
+        // slice 31: the offer counts as seen when the member closes it, not when it pops up (as the maintenance
+        // notice does). On a promote day the new service worker reloads the page seconds after it opens, and the
+        // offer was gone for the rest of the session before anybody had read it.
         setOffer(limited)
         setOpen('limited')
         track('promo_offer_view', { offer: limited.packageCode })
         return
       }
+      markShown()
       if (!done) setOpen('checkin')
     })
     return () => { alive = false }
@@ -161,6 +170,7 @@ export function PromoPopup() {
     if (open === 'notice') {
       try { window.sessionStorage.setItem(NOTICE_CLOSED_KEY, '1') } catch { /* private mode */ }
     }
+    if (open === 'limited') markShown()
     if (open === 'limited' && offer) track('promo_offer_click', { offer: offer.packageCode, action: 'close' })
     setOpen(null)
   }
@@ -177,11 +187,13 @@ export function PromoPopup() {
     if (!offer) return
     track('promo_offer_click', { offer: offer.packageCode, action: 'buy' })
     track('promo_offer_buy', { offer: offer.packageCode })
+    markShown()
     setOpen(null)
     void router.push(offer.href)
   }
   const laterOffer = () => {
     if (offer) track('promo_offer_click', { offer: offer.packageCode, action: 'later' })
+    markShown()
     setOpen(null)
   }
 

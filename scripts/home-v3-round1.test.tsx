@@ -379,6 +379,41 @@ describe('H3 ป๊อปอัปโปรบนหน้าแรก', () => {
     expect(screen.getByTestId('promo-offer-countdown').textContent).toBe('01:01:59')
   })
 
+  it('🔴 slice 31: "ไม่แสดงอีกใน 7 วัน" of the check-in popup does not hide the offer; with no offer it still hides check-in', async () => {
+    window.sessionStorage.clear()
+    window.localStorage.setItem('mumate:promo-hidden-until', String(AFTER_NOTICE.getTime() + 3 * 864e5))
+    try {
+      const a = render(<PromoPopup />)
+      await settle()
+      expect(screen.getByTestId('promo-offer-card')).toBeTruthy()
+      a.unmount()
+      window.sessionStorage.clear()
+      offer = null
+      render(<PromoPopup />)
+      await settle()
+      expect(screen.queryByTestId('promo-offer-card')).toBeNull()
+      expect(screen.queryByTestId('promo-popup-scrim')).toBeNull()
+    } finally {
+      window.localStorage.removeItem('mumate:promo-hidden-until')
+    }
+  })
+
+  it('🔴 slice 31: the offer counts as seen when closed, not when shown — a reload before closing shows it again', async () => {
+    window.sessionStorage.clear()
+    const a = render(<PromoPopup />)
+    await settle()
+    expect(screen.getByTestId('promo-offer-card')).toBeTruthy()
+    a.unmount() // the service worker reloads the page on a promote day
+    const b = render(<PromoPopup />)
+    await settle()
+    expect(screen.getByTestId('promo-offer-card')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('promo-offer-later'))
+    b.unmount()
+    render(<PromoPopup />)
+    await settle()
+    expect(screen.queryByTestId('promo-offer-card')).toBeNull()
+  })
+
   it('"ซื้อเลย" → ไป href ของ offer + track buy · "ไว้ก่อน" → ปิด + track later', async () => {
     const a = render(<PromoPopup />)
     await settle()
