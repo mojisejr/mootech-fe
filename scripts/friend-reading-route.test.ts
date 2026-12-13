@@ -12,6 +12,8 @@
 //   FR9 คู่ชวนกันเข้าแอป → ฟรี ไม่เขียนแถว ไม่นับสิทธิ์
 //   FR10 เพื่อนในแอป → ไม่มีผังดวง เสา ปีเกิด เวลาเกิดใน response
 //   FR11 สวิตช์ปิด (ค่าตั้งต้น) → GET ไม่มีราคา · POST 503 ไม่แตะ DB/engine
+//   FR13 (slice 31) a reservation another tap is still paying for is not an opening: 409 plan_changed, no reading,
+//        no spend · a reservation left by a dead request is a paid opening again (30 QI, spend sent with once)
 //   FR12 (slice 26 · D1, slice 27) เพื่อนในแอป → ป้ายตัวหนาทุกป้าย (รวมป้ายไทยล้วน เช่น **มะโรง×จอ**) ถูกตัดจากทุกช่อง · เพื่อนที่กรอกเองได้ป้ายครบ
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
@@ -23,7 +25,9 @@ const h = vi.hoisted(() => ({
   wheres: [] as unknown[],
   membership: { isPaid: false, tier: null as string | null },
   slots: {
-    rows: [] as Array<{ friend_id: string; basis: string }>, down: false, includedOk: true, claimOk: true, writeThrows: false, pair: false,
+    rows: [] as Array<{ friend_id: string; basis: string; pending?: boolean; stale?: boolean }>, down: false, includedOk: true, claimOk: true, writeThrows: false, pair: false,
+    /** what another request left on the friend when this one's claim loses (slice 31) */
+    raceRow: null as null | { friend_id: string; basis: string; pending?: boolean },
     taken: [] as string[], claimed: [] as string[], released: [] as string[], settled: [] as Array<[string, number]>,
   },
   calcOk: true,
@@ -100,7 +104,13 @@ vi.mock('@/lib/v2/friend-reading-slots', async (importOriginal) => {
     ...actual,
     friendUnlockState: vi.fn(async (_userId: string, friendId: string) => {
       if (h.slots.down) throw new actual.FriendSlotStoreUnavailable()
-      return { unlocked: h.slots.rows.some((r) => r.friend_id === friendId), includedUsed: h.slots.rows.filter((r) => r.basis === 'included').length }
+      const mine = h.slots.rows.find((r) => r.friend_id === friendId)
+      return {
+        unlocked: !!mine && !mine.pending && !mine.stale,
+        pending: !!mine?.pending,
+        stale: !!mine?.stale,
+        includedUsed: h.slots.rows.filter((r) => r.basis === 'included').length,
+      }
     }),
     takeIncluded: vi.fn(async (_userId: string, friendId: string) => {
       if (h.slots.writeThrows) throw new actual.FriendSlotStoreUnavailable()
@@ -112,11 +122,18 @@ vi.mock('@/lib/v2/friend-reading-slots', async (importOriginal) => {
     claimPaid: vi.fn(async (_userId: string, friendId: string) => {
       if (h.slots.writeThrows) throw new actual.FriendSlotStoreUnavailable()
       h.slots.claimed.push(friendId)
-      if (!h.slots.claimOk) return false
-      h.slots.rows.push({ friend_id: friendId, basis: 'qi' })
+      if (!h.slots.claimOk) {
+        if (h.slots.raceRow) h.slots.rows.push(h.slots.raceRow)
+        return false
+      }
+      h.slots.rows = h.slots.rows.filter((r) => !(r.friend_id === friendId && r.stale)) // a dead reservation is taken over
+      h.slots.rows.push({ friend_id: friendId, basis: 'qi', pending: true })
       return true
     }),
-    settlePaid: vi.fn(async (_userId: string, friendId: string, qi: number) => { h.slots.settled.push([friendId, qi]) }),
+    settlePaid: vi.fn(async (_userId: string, friendId: string, qi: number) => {
+      h.slots.settled.push([friendId, qi])
+      for (const r of h.slots.rows) if (r.friend_id === friendId) r.pending = false
+    }),
     releasePaid: vi.fn(async (_userId: string, friendId: string) => {
       h.slots.released.push(friendId)
       h.slots.rows = h.slots.rows.filter((r) => r.friend_id !== friendId)
@@ -184,7 +201,7 @@ beforeEach(() => {
   h.userRow = undefined
   h.wheres.length = 0
   h.membership = { isPaid: false, tier: null }
-  h.slots = { rows: [], down: false, includedOk: true, claimOk: true, writeThrows: false, pair: false, taken: [], claimed: [], released: [], settled: [] }
+  h.slots = { rows: [], down: false, includedOk: true, claimOk: true, writeThrows: false, pair: false, raceRow: null, taken: [], claimed: [], released: [], settled: [] }
   process.env.FRIEND_READING_ENABLED = 'on'
   h.calcOk = true
   h.essenceOk = true
@@ -384,10 +401,50 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
 
   it('🔴 FR8 จองแถวไม่ได้ (อีกคำขอเปิดไปแล้ว) → ไม่ยิง spend ซ้ำ ดวงออกแบบดูซ้ำฟรี', async () => {
     h.slots.claimOk = false
+    h.slots.raceRow = { friend_id: 'f1', basis: 'qi' } // the other request paid and settled
     const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect(out.status).toBe(200)
     expect((out.body as Body).charge).toEqual({ basis: 'unlocked', qi: 0 })
     expect(engineCalls('/api/qi/spend')).toEqual([])
+  })
+
+  it('🔴 FR13 slice 31: two taps at once — the claim loses to a payment still running → 409, no reading, no spend', async () => {
+    h.slots.claimOk = false
+    h.slots.raceRow = { friend_id: 'f1', basis: 'qi', pending: true }
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
+    expect(out.status).toBe(409)
+    expect((out.body as { code?: string }).code).toBe('plan_changed')
+    expect(out.body).not.toHaveProperty('reading')
+    expect(engineCalls('/api/qi/spend')).toEqual([])
+  })
+
+  it('🔴 FR13 slice 31: a tap while this friend is already being paid for → 409 before any work, even for a Plus member with free readings left', async () => {
+    h.membership = { isPaid: true, tier: 'PLUS' }
+    h.slots.rows = [{ friend_id: 'f1', basis: 'qi', pending: true }]
+    const quote = await call('GET', { id: 'f1' })
+    expect((quote.body as { plan: { basis: string; priceQi: number } }).plan).toMatchObject({ basis: 'qi', priceQi: FRIEND_READING_QI })
+    for (const priceQi of [0, 30]) {
+      const out = await call('POST', { body: { id: 'f1', priceQi } })
+      expect(out.status).toBe(409)
+      expect((out.body as { code?: string }).code).toBe('plan_changed')
+    }
+    expect(engineCalls('/api/reading/reading-essence')).toEqual([])
+    expect(engineCalls('/api/qi/spend')).toEqual([])
+    expect(h.slots.claimed).toEqual([])
+    expect(h.slots.taken).toEqual([])
+  })
+
+  it('🔴 FR13 slice 31: a reservation left by a dead request is paid for again, with once, and then opens', async () => {
+    h.membership = { isPaid: true, tier: 'PLUS' }
+    h.slots.rows = [{ friend_id: 'f1', basis: 'qi', stale: true }]
+    const quote = await call('GET', { id: 'f1' })
+    expect((quote.body as { plan: { basis: string; priceQi: number } }).plan).toMatchObject({ basis: 'qi', priceQi: FRIEND_READING_QI })
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
+    expect(out.status).toBe(200)
+    expect((out.body as Body).charge).toEqual({ basis: 'qi', qi: 30 })
+    expect(h.slots.taken).toEqual([]) // not re-planned onto the free allowance
+    expect(engineCalls('/api/qi/spend').map((c) => (c.body as { once?: unknown }).once)).toEqual([true])
+    expect(h.slots.settled).toEqual([['f1', 30]])
   })
 
   it('🔴 FR2 engine คำนวณล้ม (public-calc ล้ม) → 502 ไม่จอง ไม่หัก', async () => {

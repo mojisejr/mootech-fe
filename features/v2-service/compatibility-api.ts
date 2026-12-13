@@ -236,7 +236,8 @@ import type { CompatCalcErrorReason } from './hooks/useCompatibilityResult'
 
 export type UpdateFriendResult =
   | { ok: true }
-  | { ok: false; reason: CompatCalcErrorReason; error?: unknown }
+  /** opened (slice 31): this friend's reading is opened, so their birth can no longer be changed */
+  | { ok: false; reason: CompatCalcErrorReason | 'opened'; error?: unknown }
 
 // PURE classification of the status-aware update result → a reason μุน can turn into copy. Kept out of the
 // hook so it unit-tests without React: network (no response) → 'network'; any error status → 'system';
@@ -248,5 +249,6 @@ export function mapUpdateFriendResult(res: ApiResult): UpdateFriendResult {
     return { ok: true }
   }
   if (res.kind === 'network') return { ok: false, reason: 'network', error: res.error }
+  if (res.status === 409 && (res.data as { reason?: unknown } | null)?.reason === 'opened') return { ok: false, reason: 'opened', error: res.data }
   return { ok: false, reason: 'system', error: res.data } // any error status → system (no quota on edit)
 }

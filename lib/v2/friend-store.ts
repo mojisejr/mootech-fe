@@ -45,6 +45,8 @@ import { db } from '@/lib/db'
 import { memberWithFriend } from '@/lib/db/schema'
 import { AI_CODE, bkkTimestamp } from '@/lib/usage-core'
 import { evaluateMemberWithFriendUsage, resolveMembership } from '@/lib/usage'
+import { toBaziInput, userRowToFeCalcInput } from '@/lib/bazi-bridge/input'
+import { friendOpened } from '@/lib/v2/friend-reading-slots'
 
 type FriendRow = typeof memberWithFriend.$inferSelect
 
@@ -222,10 +224,44 @@ export async function createFriend(input: CreateFriendInput): Promise<CreateFrie
 
 export type UpdateFriendProfileInput = FriendFields & { userId: string; friendId: string; now?: Date }
 
-export type UpdateFriendProfileOutcome = { ok: true; row: FriendRowJson } | { ok: false; reason: 'not-found' }
+export type UpdateFriendProfileOutcome =
+  | { ok: true; row: FriendRowJson }
+  | { ok: false; reason: 'not-found' }
+  | { ok: false; reason: 'opened' }
+
+/** What a friend's reading is worked out from: the date, the time when the member knows it, and the gender. The
+ *  name and the place are not part of it (place is written '' on every edit and was not chosen by the member). */
+function birthKey(r: { dob?: string | null; time?: string | null; isRememberTime?: boolean | null; gender?: string | null }): string {
+  const fe = userRowToFeCalcInput({ dob: r.dob, time: r.time, is_remember_time: r.isRememberTime, gender: r.gender })
+  const raw = toBaziInput(fe).rawInput
+  return [String(raw.birthDate).slice(0, 10), raw.birthTime, raw.gender].join('|')
+}
 
 export async function updateFriendProfile(input: UpdateFriendProfileInput): Promise<UpdateFriendProfileOutcome> {
   const updateAt = bkkTimestamp(input.now ?? new Date())
+  // 🔴 slice 31 (owner 2026-12-13): once a friend's reading is opened (free allowance or 30 QI), their birth is locked.
+  // Editing it would make the one opening read somebody else, again and again. The name stays editable; to read
+  // another person the member adds a new friend. Only an edit that changes the reading's birth is refused.
+  const touchesBirth = input.dob !== undefined || input.time !== undefined || input.gender !== undefined || input.isRememberTime !== undefined
+  let opened = false
+  if (touchesBirth) {
+    const [cur] = await db
+      .select({ dob: memberWithFriend.dob, time: memberWithFriend.time, isRememberTime: memberWithFriend.isRememberTime, gender: memberWithFriend.gender })
+      .from(memberWithFriend)
+      .where(and(eq(memberWithFriend.id, input.friendId), eq(memberWithFriend.userId, input.userId), eq(memberWithFriend.isMember, false)))
+      .limit(1)
+    if (!cur) return { ok: false, reason: 'not-found' }
+    opened = await friendOpened(input.userId, input.friendId)
+    if (opened) {
+      const next = {
+        dob: input.dob ?? cur.dob,
+        time: input.time ?? cur.time,
+        isRememberTime: input.isRememberTime ?? cur.isRememberTime,
+        gender: input.gender === undefined ? cur.gender : input.gender,
+      }
+      if (birthKey(next) !== birthKey(cur)) return { ok: false, reason: 'opened' }
+    }
+  }
   // One statement, so no transaction is needed: the owner check and the write are the same WHERE.
   const [row] = await db
     .update(memberWithFriend)
@@ -237,7 +273,8 @@ export async function updateFriendProfile(input: UpdateFriendProfileInput): Prom
       dob: input.dob,
       isRememberTime: input.isRememberTime,
       time: input.time,
-      placeName: '',
+      // an opened friend keeps the place their reading was made with
+      placeName: opened ? undefined : '',
       updateAt,
     })
     // is_member = false (slice 29): a friend in the app owns their own profile, so their row is neither edited nor read
