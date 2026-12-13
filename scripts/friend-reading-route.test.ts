@@ -343,7 +343,7 @@ describe('GET /api/v2/friends/reading — ใบเสนอราคา', () =>
 
 describe('POST /api/v2/friends/reading — คำนวณแล้วค่อยเปิดเพื่อน', () => {
   it('Free: คำนวณสำเร็จ → จองแถว → หัก 30 ชี (friend_reading + ref ของเพื่อน) → บันทึกยอดที่หัก → ส่งดวง', async () => {
-    const out = await call('POST', { body: { id: 'f1' } })
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect(out.status).toBe(200)
     const body = out.body as Body & { ok: boolean; balance: number; reading: typeof ESSENCE; pillars: { day: { stem: string } }; friend: { name: string } }
     expect(body.ok).toBe(true)
@@ -354,16 +354,28 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
     expect(body.friend.name).toBe('สมศรี')
     const spend = engineCalls('/api/qi/spend')
     expect(spend.length).toBe(1)
-    expect(spend[0].body).toEqual({ anonId: ME, code: 'friend_reading', ref: 'friend:f1' })
+    // slice 31: once — a spend whose answer is lost is handed back, not taken again, when the member taps again
+    expect(spend[0].body).toEqual({ anonId: ME, code: 'friend_reading', ref: 'friend:f1', once: true })
     expect(h.slots.claimed).toEqual(['f1'])
     expect(h.slots.settled).toEqual([['f1', 30]])
     const order = h.calls.map((c) => c.url).join(' ')
     expect(order.indexOf('/api/reading/reading-essence')).toBeLessThan(order.indexOf('/api/qi/spend'))
   })
 
+  it('🔴 FR11 slice 31: the screen showed a free reading but the plan is now 30 QI → 409 plan_changed, nothing reserved or charged', async () => {
+    for (const body of [{ id: 'f1', priceQi: 0 }, { id: 'f1' }, { id: 'f1', priceQi: 'x' }]) {
+      h.calls.length = 0
+      const out = await call('POST', { body })
+      expect(out.status, JSON.stringify(body)).toBe(409)
+      expect((out.body as { code?: string }).code).toBe('plan_changed')
+      expect(engineCalls('/api/qi/spend')).toEqual([])
+      expect(h.slots.claimed).toEqual([])
+    }
+  })
+
   it('🔴 FR4 ดูซ้ำเพื่อนที่เปิดแล้ว → ฟรี ไม่จอง ไม่หัก', async () => {
     h.slots.rows = [{ friend_id: 'f1', basis: 'qi' }]
-    const out = await call('POST', { body: { id: 'f1' } })
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect(out.status).toBe(200)
     expect((out.body as Body).charge).toEqual({ basis: 'unlocked', qi: 0 })
     expect(h.slots.claimed).toEqual([])
@@ -372,7 +384,7 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
 
   it('🔴 FR8 จองแถวไม่ได้ (อีกคำขอเปิดไปแล้ว) → ไม่ยิง spend ซ้ำ ดวงออกแบบดูซ้ำฟรี', async () => {
     h.slots.claimOk = false
-    const out = await call('POST', { body: { id: 'f1' } })
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect(out.status).toBe(200)
     expect((out.body as Body).charge).toEqual({ basis: 'unlocked', qi: 0 })
     expect(engineCalls('/api/qi/spend')).toEqual([])
@@ -380,7 +392,7 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
 
   it('🔴 FR2 engine คำนวณล้ม (public-calc ล้ม) → 502 ไม่จอง ไม่หัก', async () => {
     h.calcOk = false
-    const out = await call('POST', { body: { id: 'f1' } })
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect(out.status).toBe(502)
     expect((out.body as { code?: string }).code).toBe('engine_unavailable')
     expect(engineCalls('/api/qi/spend')).toEqual([])
@@ -390,7 +402,7 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
 
   it('🔴 FR2 reading-essence ล้ม → 502 ไม่หักชีเช่นกัน', async () => {
     h.essenceOk = false
-    const out = await call('POST', { body: { id: 'f1' } })
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect(out.status).toBe(502)
     expect(engineCalls('/api/qi/spend')).toEqual([])
   })
@@ -398,7 +410,7 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
   it('🔴 FR3 ชีไม่พอ (engine 409) → 402 พร้อมยอดจริง ไม่มีดวง และปล่อยแถวที่จองไว้', async () => {
     h.spendStatus = 409
     h.walletQi = 12
-    const out = await call('POST', { body: { id: 'f1' } })
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect(out.status).toBe(402)
     expect(out.body).toMatchObject({ code: 'insufficient_qi', priceQi: 30, balance: 12 })
     expect(out.body).not.toHaveProperty('reading')
@@ -410,7 +422,7 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
 
   it('spend ล้มด้วยอย่างอื่น (500) → 502 ไม่ส่งดวง และปล่อยแถว', async () => {
     h.spendStatus = 500
-    const out = await call('POST', { body: { id: 'f1' } })
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect(out.status).toBe(502)
     expect(out.body).not.toHaveProperty('reading')
     expect(h.slots.released).toEqual(['f1'])
@@ -419,7 +431,7 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
   it('🔴 FR4 Pro คนที่ 4 → เปิดด้วยสิทธิ์ฟรี ไม่หักชี allowance 4/10', async () => {
     h.membership = PRO
     h.slots.rows = ['a', 'b', 'c'].map((friend_id) => ({ friend_id, basis: 'included' }))
-    const out = await call('POST', { body: { id: 'f1' } })
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect(out.status).toBe(200)
     expect((out.body as Body).charge).toEqual({ basis: 'included', qi: 0 })
     expect((out.body as Body).allowance).toEqual({ used: 4, max: 10, tier: 'PRO' })
@@ -430,7 +442,7 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
   it('🔴 FR4 Plus คนที่ 4 (สิทธิ์ 3 หมด) → 30 ชี · แถวที่จ่าย QI ไม่นับเป็นสิทธิ์', async () => {
     h.membership = PLUS
     h.slots.rows = [...['a', 'b', 'c'].map((friend_id) => ({ friend_id, basis: 'included' })), { friend_id: 'd', basis: 'qi' }]
-    const out = await call('POST', { body: { id: 'f1' } })
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect((out.body as Body).charge).toEqual({ basis: 'qi', qi: 30 })
     expect(h.slots.taken).toEqual([])
     expect(engineCalls('/api/qi/spend').length).toBe(1)
@@ -439,7 +451,7 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
   it('🔴 สิทธิ์ฟรีหมดระหว่างทาง → 409 plan_changed ไม่หักชีโดยไม่ได้ยืนยัน และไม่ส่งดวง', async () => {
     h.membership = PRO
     h.slots.includedOk = false
-    const out = await call('POST', { body: { id: 'f1' } })
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect(out.status).toBe(409)
     expect(out.body).toMatchObject({ code: 'plan_changed' })
     expect(out.body).not.toHaveProperty('reading')
@@ -448,7 +460,7 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
 
   it('🔴 FR5 ตารางล้มตอนเขียน → 503 และไม่หักชี', async () => {
     h.slots.writeThrows = true
-    const out = await call('POST', { body: { id: 'f1' } })
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect(out.status).toBe(503)
     expect(engineCalls('/api/qi/spend')).toEqual([])
     expect(out.body).not.toHaveProperty('reading')
@@ -456,7 +468,7 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
 
   it('🔴 FR7 วันเกิดใช้คำนวณไม่ได้ → 422 ก่อนเรียก engine ใด ๆ', async () => {
     h.friendRow = friend({ dob: '15/06/2538' })
-    const out = await call('POST', { body: { id: 'f1' } })
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect(out.status).toBe(422)
     expect(engineCalls('/api/reading/reading-essence')).toEqual([])
     expect(engineCalls('/api/qi/spend')).toEqual([])
@@ -466,7 +478,7 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
     h.friendRow = friend({ memberId: 'friend-account', dob: '', time: '', gender: null })
     h.userRow = { name: 'มานพ', dob: '1988-02-29', time: '07:15', gender: 'MALE', placeName: '', isRememberTime: true, pictureUrl: 'https://x/m.png' }
     h.slots.pair = true
-    const out = await call('POST', { body: { id: 'f1' } })
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect(out.status).toBe(200)
     const body = out.body as Body
     expect(body.charge).toEqual({ basis: 'referral', qi: 0 })
@@ -492,28 +504,28 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
     h.userRow = { name: 'มานพ', dob: '1988-02-29', time: '07:15', gender: 'MALE', placeName: '', isRememberTime: true, pictureUrl: null }
     h.slots.pair = true
     h.share = { element: true, birthday: false, match: false }
-    const open = await call('POST', { body: { id: 'f1' } })
+    const open = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect(open.status).toBe(200)
     expect((open.body as Body).birth).toEqual({ dayMonth: '' })
     expect(JSON.stringify(open.body)).not.toContain('29 ก.พ.')
     expect(((await call('GET', { id: 'f1' })).body as Body).pairOpen).toBe(false)
     h.calls = []
     h.share = { element: false, birthday: true, match: false }
-    expect((await call('POST', { body: { id: 'f1' } })).status).toBe(403)
+    expect((await call('POST', { body: { id: 'f1', priceQi: 30 } })).status).toBe(403)
     expect(h.calls).toEqual([])
   })
 
   it('FR10 เพื่อนในแอปที่ไม่ใช่คู่ชวน → คิดราคาตามกติกาปกติ แต่ยังไม่เห็นผังดวง', async () => {
     h.friendRow = friend({ memberId: 'friend-account', dob: '', time: '' })
     h.userRow = { name: 'มานพ', dob: '1988-02-29', time: '', gender: 'MALE', placeName: '', isRememberTime: false, pictureUrl: null }
-    const out = await call('POST', { body: { id: 'f1' } })
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect((out.body as Body).charge).toEqual({ basis: 'qi', qi: 30 })
     expect(out.body).not.toHaveProperty('pillars')
   })
 
   it('🔴 FR11 สวิตช์ปิด → 503 feature_off ไม่แตะ DB หรือ engine', async () => {
     delete process.env.FRIEND_READING_ENABLED
-    const out = await call('POST', { body: { id: 'f1' } })
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect(out.status).toBe(503)
     expect(out.body).toMatchObject({ code: 'feature_off' })
     expect(h.wheres).toEqual([])
@@ -544,7 +556,7 @@ describe('slice 26 · D1 ป้ายผังดวงในคำทำนา�
     h.userRow = { name: 'มานพ', dob: '1988-02-29', time: '07:15', gender: 'MALE', placeName: '', isRememberTime: true, pictureUrl: null }
     h.slots.pair = true
     h.essence = LABELLED
-    const out = await call('POST', { body: { id: 'f1' } })
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect(out.status).toBe(200)
     const raw = JSON.stringify((out.body as Body).reading)
     expect(raw).not.toContain('ดิถี')
@@ -559,7 +571,7 @@ describe('slice 26 · D1 ป้ายผังดวงในคำทำนา�
   it('🔴 FR12 เพื่อนที่กรอกเอง → ได้คำทำนายตามที่ engine ส่งมา ป้ายครบ', async () => {
     h.membership = PRO
     h.essence = LABELLED
-    const out = await call('POST', { body: { id: 'f1' } })
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect(out.status).toBe(200)
     expect((out.body as Body).reading).toEqual(LABELLED)
   })
