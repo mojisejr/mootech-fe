@@ -139,7 +139,8 @@ describe('PromoPopup — unchanged rules', () => {
     render(<PromoPopup />)
     await settle()
     expect(popup()).toBeNull()
-    expect(fetchMock).not.toHaveBeenCalled()
+    // slice 31: the Limited time offer is still asked for (the 7 days are the check-in popup's), the wallet is not
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('/api/qi-wallet'))).toHaveLength(0)
   })
 
   it('opens once per session: closing it and navigating does not bring it back', async () => {
