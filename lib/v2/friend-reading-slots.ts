@@ -16,16 +16,46 @@ export class FriendSlotStoreUnavailable extends Error {
 
 const rowsOf = (r: unknown): Record<string, unknown>[] => (Array.isArray(r) ? (r as Record<string, unknown>[]) : [])
 
-export async function friendUnlockState(userId: string, friendId: string): Promise<{ unlocked: boolean; includedUsed: number }> {
+/** A 'qi' row still at 0 was reserved by a request that is paying now. Past this age that request is taken as dead
+ *  (crashed between the reservation and settling) and the next paying request may take the row over. */
+export const PENDING_STALE_MINUTES = 5
+
+/** unlocked = this friend is open for good (a free-allowance row, or a 'qi' row whose charge is recorded).
+ *  pending = another request reserved this friend to pay and has not finished — it is not open yet, so nothing
+ *  may be read on its strength (slice 31: two taps at once read a friend free while the first one's payment failed).
+ *  stale = a reservation left behind by a dead request: not open, not pending, and only a paid reading reopens it. */
+export async function friendUnlockState(
+  userId: string,
+  friendId: string,
+): Promise<{ unlocked: boolean; pending: boolean; stale: boolean; includedUsed: number }> {
   let rows: Record<string, unknown>[]
   try {
-    rows = rowsOf(await db.execute(sql`SELECT friend_id, basis FROM friend_reading_slot WHERE user_id = ${userId}`))
+    rows = rowsOf(await db.execute(sql`
+      SELECT friend_id, basis, qi, (created_at > now() - make_interval(mins => ${PENDING_STALE_MINUTES}::int)) AS fresh
+        FROM friend_reading_slot WHERE user_id = ${userId}`))
   } catch {
     throw new FriendSlotStoreUnavailable()
   }
+  const mine = rows.find((r) => String(r.friend_id ?? '') === friendId)
+  const reserved = !!mine && String(mine.basis ?? '') === 'qi' && Number(mine.qi ?? 0) <= 0
+  const fresh = mine?.fresh === true || mine?.fresh === 't'
   return {
-    unlocked: rows.some((r) => String(r.friend_id ?? '') === friendId),
+    unlocked: !!mine && !reserved,
+    pending: reserved && fresh,
+    stale: reserved && !fresh,
     includedUsed: rows.filter((r) => String(r.basis ?? '') === 'included').length,
+  }
+}
+
+/** Has this friend been opened, or is one being paid for — any row at all. A friend's birth is locked from then on
+ *  (owner 2026-12-13): editing it would turn one opening into a reading of somebody else. The table unreadable →
+ *  false: without the table friend reading answers 503, so nothing can have been opened through it. */
+export async function friendOpened(userId: string, friendId: string): Promise<boolean> {
+  try {
+    const rows = rowsOf(await db.execute(sql`SELECT 1 FROM friend_reading_slot WHERE user_id = ${userId} AND friend_id = ${friendId} LIMIT 1`))
+    return rows.length > 0
+  } catch {
+    return false
   }
 }
 
@@ -48,12 +78,16 @@ export function takeIncluded(userId: string, friendId: string, max: number): Pro
     RETURNING friend_id`)
 }
 
-/** จองแถว "จ่ายด้วย QI" ก่อนเรียก engine หัก — ได้แถว = คำขอนี้เป็นคนจ่ายคนเดียว · ชน = เพื่อนคนนี้เปิดแล้ว (ไม่หักซ้ำ) */
+/** จองแถว "จ่ายด้วย QI" ก่อนเรียก engine หัก — ได้แถว = คำขอนี้เป็นคนจ่ายคนเดียว · ชน = เพื่อนคนนี้เปิดแล้วหรือกำลังจ่ายอยู่
+ *  (ผู้เรียกตรวจสถานะใหม่) · a reservation older than PENDING_STALE_MINUTES is taken over: its request is dead, and the
+ *  spend is sent with once, so a charge that request did make is handed back rather than taken again. */
 export function claimPaid(userId: string, friendId: string): Promise<boolean> {
   return insertedOne(sql`
     INSERT INTO friend_reading_slot (user_id, friend_id, basis, qi)
     VALUES (${userId}, ${friendId}, 'qi', 0)
-    ON CONFLICT (user_id, friend_id) DO NOTHING
+    ON CONFLICT (user_id, friend_id) DO UPDATE SET created_at = now()
+     WHERE friend_reading_slot.basis = 'qi' AND friend_reading_slot.qi = 0
+       AND friend_reading_slot.created_at <= now() - make_interval(mins => ${PENDING_STALE_MINUTES}::int)
     RETURNING friend_id`)
 }
 

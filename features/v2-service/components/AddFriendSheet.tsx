@@ -72,9 +72,11 @@ export type EditFriendMode = {
 // Save-failure copy in the vocabulary #263 set for this whole line: name what happened, then say what to
 // do — and never show the raw server message. Wording is specific to SAVING (not calculating), so the two
 // screens read as one product without one file quietly owning the other's strings.
-const SAVE_ERROR_COPY: Record<'system' | 'network', [string, string]> = {
+const SAVE_ERROR_COPY: Record<'system' | 'network' | 'opened', [string, string]> = {
   network: ['เชื่อมต่อไม่ได้', 'ตรวจสัญญาณอินเทอร์เน็ตแล้วลองอีกครั้ง'],
   system: ['บันทึกไม่สำเร็จ', 'ไม่ใช่ข้อมูลของคุณผิด ลองอีกครั้งได้เลย'],
+  // slice 31: a friend whose reading is opened keeps their birth; the name can still be changed
+  opened: ['แก้วันเกิดเพื่อนคนนี้ไม่ได้', 'เปิดดูดวงเพื่อนคนนี้แล้ว ถ้าจะดูดวงคนอื่น เพิ่มเป็นเพื่อนใหม่ได้เลย'],
 }
 
 /** 'YYYY-MM-DD' (CE) → the three form fields, with the year in พ.ศ. as the input shows it. */
@@ -104,7 +106,7 @@ export function AddFriendSheet({ onClose, onCreate, edit, title = 'เลือ�
   const [gender, setGender] = useState<Gender>(edit?.initial.gender ?? 'MALE') // VISIBLE default (บอง: seen, not hidden)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
-  const [saveReason, setSaveReason] = useState<'system' | 'network' | null>(null)
+  const [saveReason, setSaveReason] = useState<'system' | 'network' | 'opened' | null>(null)
   // N2 — รูปเพื่อน: อัปไฟล์ไป object-storage ได้ s3_key (เดียวกับ modal-image-crop) แล้วส่งเป็น picture_url ตอน create.
   // preview เป็น object-URL ฝั่ง client เพื่อโชว์ทันที (ไม่ยิงอ่านกลับ). edit mode: ดู FLAG ท้ายไฟล์.
   const [imageKey, setImageKey] = useState('') // s3_key ที่อัปแล้ว → imageProfile
@@ -203,7 +205,7 @@ export function AddFriendSheet({ onClose, onCreate, edit, title = 'เลือ�
       setSaving(false)
       // On success the caller closes the sheet (it also re-reads the friend first). On failure stay open
       // and keep every field the user typed — reopening an empty sheet would be a second loss.
-      if (!res.ok) { setError(true); setSaveReason(res.reason === 'network' ? 'network' : 'system') }
+      if (!res.ok) { setError(true); setSaveReason(res.reason === 'network' || res.reason === 'opened' ? res.reason : 'system') }
       return
     }
     const res = await onCreate!(form)

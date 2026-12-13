@@ -158,6 +158,10 @@ t('buildEditFriendArgs: surname and name are NOT swapped (silent string corrupti
   assert.equal(args[2], 'N', 'index 2 must be name')
   assert.equal(args[3], 'S', 'index 3 must be surname')
 })
+t('mapUpdateFriendResult: 409 reason opened → opened (slice 31: the birth of an opened friend is locked); another 409 stays system', () => {
+  assert.equal((mapUpdateFriendResult({ ok: false, kind: 'http', status: 409, data: { reason: 'opened' } }) as { reason: string }).reason, 'opened')
+  assert.equal((mapUpdateFriendResult({ ok: false, kind: 'http', status: 409, data: { reason: 'identity' } }) as { reason: string }).reason, 'system')
+})
 t('mapUpdateFriendResult: clean 2xx → ok', () =>
   assert.deepEqual(mapUpdateFriendResult({ ok: true, status: 200, data: {} }), { ok: true }))
 t('mapUpdateFriendResult: 2xx echoing {error} body → system (not a false ok)', () =>

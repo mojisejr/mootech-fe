@@ -199,6 +199,17 @@ describe('#266 แก้ไขข้อมูลเพื่อน — ป้า
     expect(system).not.toBe(network)
   })
 
+  it('🔴 slice 31: a friend whose reading is opened — the sheet says the birth is locked and how to read someone else', async () => {
+    updateFriendProfile.mockResolvedValue({ ok: false, reason: 'opened' })
+    await openEdit()
+    await act(async () => { save() })
+    await waitFor(() => expect(screen.getByTestId('add-friend-error')).toBeTruthy())
+    const text = screen.getByTestId('add-friend-error').textContent ?? ''
+    expect(text).toContain('แก้วันเกิดเพื่อนคนนี้ไม่ได้')
+    expect(text).toContain('เพิ่มเป็นเพื่อนใหม่')
+    expect(text).not.toContain('ลองอีกครั้ง') // retrying cannot help here
+  })
+
   it('หัวเรื่องกับปุ่มบอกว่ากำลังแก้ ไม่ใช่กำลังเพิ่ม', async () => {
     await openEdit()
     expect(screen.getByTestId('add-friend-sheet').getAttribute('aria-label')).toBe('แก้ไขข้อมูลเพื่อน')

@@ -12,6 +12,7 @@
 // 🔴 ลำดับ "คำนวณก่อน แล้วค่อยหัก": ไม่มีทางเสียชีแล้วดวงไม่ออก (engine ล้ม = ไม่หัก) และไม่มีทางได้ดวง
 //    โดยไม่จ่าย (ดวงถูกส่งออกหลังเปิดเพื่อนสำเร็จเท่านั้น — 402 ไม่มีเนื้อหาติดมาด้วย)
 // 🔴 หักครั้งเดียวต่อเพื่อน: จองแถว friend_reading_slot (pk ร่วม) ก่อนเรียก engine หัก — คำขอที่จองไม่ได้ไม่หัก
+//    และไม่ได้ดวง จนกว่าคำขอที่จองไว้จะหักสำเร็จ (slice 31 · 409 plan_changed ระหว่างนั้น)
 // 🔴 เพื่อนในแอป (บัญชีสมาชิก) ไม่เห็นผังดวง ปีเกิด และเวลาเกิดของกัน (เจ้าของ 2026-12-02) — server ไม่ส่งออกไปเลย
 //    ส่งแค่ธาตุ วันและเดือนเกิด และใจความดวง ที่ตัดป้ายผังดวง (ดิถี/ก้าน/กิ่ง) ออกแล้ว (slice 26 · D1)
 // กติกาอยู่ที่ features/v2-friends/reading-policy.ts ที่เดียว · เนื้อหาดวงมาจาก engine ทั้งหมด — ไม่มีข้อความปั้น
@@ -97,16 +98,22 @@ async function walletQi(memberId: string): Promise<number | null> {
   }
 }
 
-type Planned = { plan: ReadingPlan; tier: AllowanceTier; used: number }
+/** pending = another request is paying for this friend right now (slice 31) — POST answers 409 until it finishes */
+type Planned = { plan: ReadingPlan; tier: AllowanceTier; used: number; pending: boolean }
 
 /** คู่ชวนกันเข้าแอปตัดสินก่อน (ไม่พึ่งตาราง) · นอกนั้นอ่านตาราง — ล้ม = FriendSlotStoreUnavailable */
 async function planFor(userId: string, friend: FriendView): Promise<Planned> {
   const tier = await tierOf(userId)
   if (friend.memberId !== '' && (await isInvitePair(userId, friend.memberId))) {
-    return { plan: friendReadingPlan({ tier, includedUsed: 0, unlocked: false, referral: true }), tier, used: 0 }
+    return { plan: friendReadingPlan({ tier, includedUsed: 0, unlocked: false, referral: true }), tier, used: 0, pending: false }
   }
   const s = await friendUnlockState(userId, friend.id)
-  return { plan: friendReadingPlan({ tier, includedUsed: s.includedUsed, unlocked: s.unlocked, referral: false }), tier, used: s.includedUsed }
+  // A reservation (pending, or left by a dead request) means the member chose to pay QI for this friend: it stays a
+  // paid opening. Re-planning it as a free-allowance one would collide with that row and never open.
+  const plan = s.pending || s.stale
+    ? { basis: 'qi' as const, priceQi: FRIEND_READING_QI, includedUsedAfter: s.includedUsed }
+    : friendReadingPlan({ tier, includedUsed: s.includedUsed, unlocked: s.unlocked, referral: false })
+  return { plan, tier, used: s.includedUsed, pending: s.pending }
 }
 
 const allowanceOf = (tier: AllowanceTier, used: number) => ({ used, max: FRIEND_ALLOWANCE[tier], tier })
@@ -209,6 +216,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // 🔴 slice 31: charge no more than the screen showed. The plan is worked out again here, and between the quote
     // and this tap another tab may have used the last free reading: the member saw "free" and would have paid 30 QI.
     // A screen that says nothing about the price is treated as having shown a free reading.
+    // 🔴 slice 31: another tap is paying for this friend now. Nothing is open yet, so nothing is read — the screen
+    // asks again, and once that payment lands the friend reads as open (or, if it failed, at its price).
+    if (p.pending) {
+      res.status(409).json({ error: 'plan changed', code: 'plan_changed' })
+      return
+    }
     const shownQi = Number((req.body as { priceQi?: unknown } | undefined)?.priceQi)
     if (p.plan.priceQi > (Number.isFinite(shownQi) ? shownQi : 0)) {
       res.status(409).json({ error: 'plan changed', code: 'plan_changed' })
@@ -237,7 +250,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           return
         }
       } else if (basis === 'qi') {
-        if (!(await claimPaid(memberId, id))) basis = 'unlocked' // เปิดไปแล้วระหว่างทาง → ไม่หักซ้ำ
+        if (!(await claimPaid(memberId, id))) {
+          // เปิดไปแล้วระหว่างทาง → ไม่หักซ้ำ · but a row still being paid for by another tap is not an opening
+          // (slice 31): reading on its strength gave the friend away free when that payment then failed
+          if ((await friendUnlockState(memberId, id)).unlocked) basis = 'unlocked'
+          else {
+            res.status(409).json({ error: 'plan changed', code: 'plan_changed' })
+            return
+          }
+        }
       }
     } catch (e) {
       if (e instanceof FriendSlotStoreUnavailable) return void slotsDown(res)

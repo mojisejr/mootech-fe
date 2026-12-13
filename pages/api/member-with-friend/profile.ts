@@ -37,6 +37,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   try {
     const out = await updateFriendProfile({ ...fields.value, userId: who.userId, friendId })
+    // slice 31: this friend's reading is opened, so their birth is locked (the name may still change)
+    if (!out.ok && out.reason === 'opened') return res.status(409).json({ reason: 'opened', error: 'friend reading is opened; birth is locked' })
     if (!out.ok) return res.status(404).json({ error: 'friend not found' })
     return res.status(200).json(out.row)
   } catch {
