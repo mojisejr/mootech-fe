@@ -194,8 +194,11 @@ export function PromoPopup() {
   const expired = limited?.endsAt !== null && limited?.endsAt !== undefined && countdown === ''
 
   return (
-    <div className={`fixed inset-0 z-[75] flex items-center justify-center ${open === 'limited' ? 'bg-black/70 px-4' : `px-8 ${notice ? 'bg-black/60' : 'bg-black/50'}`}`} onClick={close} data-testid={`${tid}-scrim`}>
-      <div className={`relative w-full ${open === 'limited' ? 'max-w-[361px]' : 'max-w-[340px]'}`} onClick={(e) => e.stopPropagation()}
+    // slice 31: the offer card is taller than a small phone (about 610px against 568). Centred in a fixed box, its
+    // ✕ and ไว้ทีหลัง were off the screen with no scrim left to tap. The scrim now scrolls and centres the card only
+    // when it fits (my-auto in a min-h-full column), so the ✕ is always reachable.
+    <div className={`fixed inset-0 z-[75] flex flex-col overflow-y-auto overscroll-contain py-4 ${open === 'limited' ? 'bg-black/70 px-4' : `px-8 ${notice ? 'bg-black/60' : 'bg-black/50'}`}`} onClick={close} data-testid={`${tid}-scrim`}>
+      <div className={`relative mx-auto my-auto w-full shrink-0 ${open === 'limited' ? 'max-w-[361px]' : 'max-w-[340px]'}`} onClick={(e) => e.stopPropagation()}
         {...(notice || limited ? { role: 'dialog', 'aria-modal': true, 'aria-label': notice ? NOTICE.alt : 'โปรช่วงเวลา' } : {})}>
         {limited ? (
           /* การ์ดโปรช่วงเวลา — Figma 55755:3390 (slice 21, artwork จากเฟรม): โลโก้ · ภาพมาสคอต · ป้าย · หัว · นาฬิกา · ราคา · ปุ่ม

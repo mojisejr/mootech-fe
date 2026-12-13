@@ -93,7 +93,7 @@ export default function V2CheckoutPage({ teamPreview }: { teamPreview: boolean }
   // member. So the order came out too. Everything below is transport; the answer comes from payDestination.
   async function pay() {
     if (authStatus !== 'authed') { window.location.replace('/v2/login'); return }
-    if (!co.quote || paying) return
+    if (!co.quote || paying || !ready) return
     setPaying(true)
     try {
       const lane: PayLane = method === 'promptpay' ? 'promptpay' : 'card'
@@ -155,7 +155,8 @@ export default function V2CheckoutPage({ teamPreview }: { teamPreview: boolean }
   const hostedCard = co.quote?.cardEntry === 'hosted'
   const issuer = gatewayLabel(co.quote?.gateway)
   const validation = validateCard(card, now)
-  const ready = payReady({ hasQuote: !!co.quote, loading: co.loading, method, card, now, cardEntry: co.quote?.cardEntry })
+  // slice 31: a code being applied is a price not yet known — paying now would charge the quote it replaces
+  const ready = payReady({ hasQuote: !!co.quote, loading: co.loading || co.busy, method, card, now, cardEntry: co.quote?.cardEntry })
 
   // ยังไม่ authed (loading/anon) → ไม่แสดงหน้าจ่ายเงิน (anon กำลังถูก effect เด้งไป /v2/login)
   if (authStatus !== 'authed') return <AuthLoadingGate />

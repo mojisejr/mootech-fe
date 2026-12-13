@@ -268,6 +268,9 @@ describe('ป๊อปอัป Limited time (pure helpers)', () => {
 describe('H4 BFF /api/v2/limited-offer', () => {
   const h = vi.hoisted(() => ({ priced: null as unknown }))
   vi.mock('@/lib/discount/preview-flow', () => ({ priceFor: vi.fn(async () => h.priced) }))
+  // slice 31: the answer is per member — a free member signed in, on staging (the switch unset opens it there)
+  vi.mock('@/lib/v2/resolve-user', () => ({ resolveOptionalRouteMember: vi.fn(async () => '11111111-1111-4111-8111-111111111111') }))
+  vi.mock('@/lib/v2/limited-offer-member', () => ({ offerIsForMember: vi.fn(async () => true) }))
   // import หลัง mock
   const load = () => import('@/pages/api/v2/limited-offer')
 
@@ -300,7 +303,7 @@ describe('H4 BFF /api/v2/limited-offer', () => {
     const out = await call()
     expect(out.status).toBe(200)
     expect(out.body).toEqual({ offer: null })
-    expect(out.cache).toContain('s-maxage=120')
+    expect(out.cache).toBe('private, no-store') // slice 31: per member, so no shared cache
   })
 
   it('ตั้งครบ + มีส่วนลด → offer พร้อมราคาและลิงก์ checkout ใส่โค้ด', async () => {
