@@ -30,6 +30,7 @@ type Row = {
   friend_picture_url: string | null
   friend_is_member: boolean | null
   friend_member_id: string | null
+  friend_row_id: string | null
 }
 
 /** dob (Date|string) → 'YYYY-MM-DD' | null */
@@ -68,7 +69,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
              f.surname          AS friend_surname,
              f.picture_url      AS friend_picture_url,
              f.is_member        AS friend_is_member,
-             f.member_id        AS friend_member_id
+             f.member_id        AS friend_member_id,
+             f.id               AS friend_row_id
         FROM log_matching lm
         JOIN user_matching um   ON lm.matching_id = um.id
         LEFT JOIN "user" u      ON lm.user_id = u.user_id
@@ -97,6 +99,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       mergedSelf.is_remember_time !== false && typeof mergedSelf.time === 'string' && /^\d{2}:\d{2}/.test(mergedSelf.time)
         ? mergedSelf.time.slice(0, 5)
         : null
+    // slice 31, D9 (owner, 2026-12-13): once the friend is removed from the list, a pair result already read with
+    // them is gone too, and answers like an id that does not exist
+    if (!row.friend_row_id) return res.status(404).json({ ok: false, error: 'not found' })
     const inApp = row.friend_is_member === true
     // slice 29: a friend in the app who hid their reading from me, or a block either way → this result is no longer
     // readable (plan 1.5), and it answers like an id that does not exist.

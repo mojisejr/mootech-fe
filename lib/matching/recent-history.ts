@@ -57,6 +57,7 @@ export async function listRecentHistory(userId: string): Promise<RecentHistoryRo
           LEFT JOIN "user" u      ON lm.user_id = u.user_id
           LEFT JOIN member_with_friend f ON um.friend_id = f.id
          WHERE lm.user_id = ${userId}
+           AND f.id IS NOT NULL -- slice 31, D9: a pair result leaves the list once that friend is removed
            -- slice 29: a friend in the app who hid their reading from me, or a block either way, leaves the list
            -- (plan 1.5); the result itself answers 404 too (pages/api/v2/matching/[id].ts)
            AND NOT COALESCE(f.is_member AND (${pairHidSql(sql`f.member_id`, userId)} OR ${blockedSql(sql`f.member_id`, userId)}), false)

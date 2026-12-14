@@ -24,7 +24,7 @@ import { db } from '@/lib/db'
 import { mergeEngineBirth } from '@/lib/bazi-bridge/engine-birth'
 import { createFriend, type FriendRowJson } from '@/lib/v2/friend-store'
 import { FRIEND_ACTIVITY_KIND } from '@/features/v2-friends/in-app'
-import { blockedSql, hidSwitchSql, mayPairWith, pairHidSql } from '@/lib/v2/friend-privacy'
+import { accountGoneSql, blockedSql, hidSql, hidSwitchSql, mayPairWith, pairHidSql } from '@/lib/v2/friend-privacy'
 import { pairOpenSql } from '@/lib/v2/friend-share'
 import { releaseOpen } from '@/lib/release/parts'
 
@@ -49,6 +49,7 @@ function partnersSql(userId: string) {
     JOIN "user" u ON u.user_id = p.id
     WHERE p.id <> ${userId}
       AND NOT ${blockedSql(userId, sql`p.id`)} -- slice 19: a block hides the pair both ways
+      AND NOT ${accountGoneSql(sql`p.id`)} -- slice 31: a deleted or paused account is nobody's friend in the app
       AND ${pairOpenSql(userId, sql`p.id`)} -- slice 33: a declined pair, or one not accepted by both yet, is not friends
     ORDER BY p.id, p.created_at`
 }
@@ -248,7 +249,8 @@ export async function listFriendsOpenedToday(userId: string, day: string): Promi
       FROM (${partnersSql(userId)}) p
       JOIN "user" u ON u.user_id = p.id
       JOIN bazi_home_fortune_cache c ON c.user_id = p.id AND c.cache_key LIKE ${'%|' + day}
-     WHERE (SELECT bc.accepted FROM bazi_consent bc
+     WHERE NOT ${hidSql(sql`p.id`, userId)} -- slice 31: a friend who hid their reading from me, or shares nothing, is not shown opening it
+       AND (SELECT bc.accepted FROM bazi_consent bc
              WHERE bc.anon_id = p.id AND bc.kind = ${FRIEND_ACTIVITY_KIND}
              ORDER BY bc.created_at DESC LIMIT 1) IS TRUE
      ORDER BY c.updated_at DESC

@@ -11,7 +11,7 @@ import { memberWithFriend, user } from '@/lib/db/schema'
 import { checkMemberWithFriendUsage, AI_CODE, FREE_FRIEND_LIMIT } from '@/lib/usage'
 import { resolveSessionUserId, memberCookieMismatch, resolveRouteMember, namesAnotherMember, IDENTITY_MISMATCH_BODY } from '@/lib/v2/resolve-user'
 import { createFriend, parseFriendFields, MEMBER_FRIEND_MARKER } from '@/lib/v2/friend-store'
-import { privacyOfMyRows } from '@/lib/v2/friend-privacy'
+import { accountGone, privacyOfMyRows } from '@/lib/v2/friend-privacy'
 import { requestsOpen } from '@/lib/v2/friend-share'
 import { birthDayMonth } from '@/features/v2-friends/friend-match'
 
@@ -106,35 +106,37 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           .from(user)
           .where(eq(user.userId, raw.memberId))
           .limit(1)
-        if (friend) {
-          lists.push({
-            id: raw.id,
-            user_id: raw.userId,
-            name: friend.name,
-            surname: friend.surname,
-            picture_url: friend.pictureUrl,
-            create_at: friend.createAt,
-            update_at: friend.updateAt,
-            // slice 11 (owner, 2026-12-01): a member friend's birth stays on the server — the engine reads it
-            // from their own profile (lib/matching/calculate-flow); the member who picked them sees name + photo.
-            dob: '',
-            time: '',
-            is_remember_time: false,
-            gender: friend.gender,
-            place_name: friend.placeName,
-            is_member: true,
-            // slice 19 (owner 2026-12-02): in-app friends see the birth day and month (never the year or time),
-            // unless the friend hid their reading from this member — then ส่วนตัว and nothing of it
-            private: privacy === null || pv?.theyHid === true,
-            i_hid: pv?.iHid === true,
-            birth_dm: privacy === null || pv?.theyHid || pv?.share?.birthday === false ? '' : birthDayMonth(friend.dob),
-            can_choose_share: canChooseShare, // slice 33: the manage sheet offers "เลือกสิ่งที่แชร์"
-            // not the friend's user_id (hardening slice 1): clients only test it against '' (v1 friend page)
-            member_id: MEMBER_FRIEND_MARKER,
-            is_disable: isDisable || pv?.share?.match === false, // slice 33: no match is open to me, so none can be picked
-          })
-          continue
-        }
+        // slice 31: a member friend whose account is gone (its user row deleted, or deleted/paused in the engine) is
+        // not listed. The row's own copy of their birth is never sent, so a gone friend falls through to nothing.
+        if (!friend || (await accountGone(raw.memberId))) continue
+        lists.push({
+          id: raw.id,
+          user_id: raw.userId,
+          name: friend.name,
+          surname: friend.surname,
+          picture_url: friend.pictureUrl,
+          // my row's dates, not the friend's account dates
+          create_at: raw.createAt,
+          update_at: raw.updateAt,
+          // slice 11 (owner, 2026-12-01): a member friend's birth stays on the server — the engine reads it
+          // from their own profile (lib/matching/calculate-flow); the member who picked them sees name + photo.
+          dob: '',
+          time: '',
+          is_remember_time: false,
+          gender: friend.gender,
+          place_name: '', // slice 31: a member's place is their birth province, which stays on the server
+          is_member: true,
+          // slice 19 (owner 2026-12-02): in-app friends see the birth day and month (never the year or time),
+          // unless the friend hid their reading from this member — then ส่วนตัว and nothing of it
+          private: privacy === null || pv?.theyHid === true,
+          i_hid: pv?.iHid === true,
+          birth_dm: privacy === null || pv?.theyHid || pv?.share?.birthday === false ? '' : birthDayMonth(friend.dob),
+          can_choose_share: canChooseShare, // slice 33: the manage sheet offers "เลือกสิ่งที่แชร์"
+          // not the friend's user_id (hardening slice 1): clients only test it against '' (v1 friend page)
+          member_id: MEMBER_FRIEND_MARKER,
+          is_disable: isDisable || pv?.share?.match === false, // slice 33: no match is open to me, so none can be picked
+        })
+        continue
       }
       lists.push({
         id: raw.id,

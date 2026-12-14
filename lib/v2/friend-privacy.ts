@@ -35,16 +35,28 @@ export const pairHidSql = (owner: unknown, viewer: unknown) => sql`(${hidSql(own
 export const blockedSql = (a: unknown, b: unknown) =>
   sql`EXISTS (SELECT 1 FROM friend_block fb WHERE (fb.user_id = ${a} AND fb.member_id = ${b}) OR (fb.user_id = ${b} AND fb.member_id = ${a}))`
 
-/** May `viewer` read `memberId`'s reading (pair or chart)? Not when they hid it from viewer or either blocked. */
+/** SQL: true when `member` asked the engine to delete their account, whether it is still paused (pending) or already
+ *  purged (bazi_account_deletion, the engine's table in the same database). A gone member is nobody's friend in the app:
+ *  not offered, not linkable, and their birth is not read for anyone (slice 31, revision 2.11). */
+export const accountGoneSql = (member: unknown) =>
+  sql`EXISTS (SELECT 1 FROM bazi_account_deletion ad WHERE ad.anon_id = ${member} AND ad.status IN ('pending', 'purged'))`
+
+/** Is this member's account deleted or waiting to be? */
+export async function accountGone(memberId: string): Promise<boolean> {
+  const [r] = rowsOf(await db.execute(sql`SELECT (${accountGoneSql(memberId)}) AS gone`))
+  return r?.gone === true
+}
+
+/** May `viewer` read `memberId`'s reading (pair or chart)? Not when they hid it from viewer, either blocked, or the account is gone. */
 export async function mayReadMember(viewer: string, memberId: string): Promise<boolean> {
-  const [r] = rowsOf(await db.execute(sql`SELECT (${hidSql(memberId, viewer)}) AS hid, (${blockedSql(viewer, memberId)}) AS blocked`))
-  return !(r?.hid === true || r?.blocked === true)
+  const [r] = rowsOf(await db.execute(sql`SELECT (${hidSql(memberId, viewer)}) AS hid, (${blockedSql(viewer, memberId)}) AS blocked, (${accountGoneSql(memberId)}) AS gone`))
+  return !(r?.hid === true || r?.blocked === true || r?.gone === true)
 }
 
 /** May `viewer` read a match with `memberId`? As above, and not when that choice is off (slice 33). */
 export async function mayPairWith(viewer: string, memberId: string): Promise<boolean> {
-  const [r] = rowsOf(await db.execute(sql`SELECT (${pairHidSql(memberId, viewer)}) AS hid, (${blockedSql(viewer, memberId)}) AS blocked`))
-  return !(r?.hid === true || r?.blocked === true)
+  const [r] = rowsOf(await db.execute(sql`SELECT (${pairHidSql(memberId, viewer)}) AS hid, (${blockedSql(viewer, memberId)}) AS blocked, (${accountGoneSql(memberId)}) AS gone`))
+  return !(r?.hid === true || r?.blocked === true || r?.gone === true)
 }
 
 export type RowPrivacy = { theyHid: boolean; iHid: boolean; blocked: boolean; share: FriendShare | null }

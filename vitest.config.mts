@@ -369,6 +369,7 @@ export default defineConfig({
       'scripts/home-upgrade-pill.test.tsx',
       'scripts/limited-offer-open.test.tsx',
       'scripts/friend-requests-db.test.ts', // หน้าเพื่อนตาม Figma: ซ่อน/บล็อก/รายงาน · ส่วนตัว · ดวงคู่จากหน้าเพื่อน (ชิ้นที่ 19, 2026-12-02)
+      'scripts/in-app-friends-open-db.test.ts', // friends in the app before it opens to everyone: gone accounts, no birth province, D9 (slice 31, 2026-12-14)
       'scripts/fomo-set5.test.tsx', // FOMO ชุด 5 (ชิ้นที่ 12): การ์ดความคืบหน้าคอร์ส + รางวัลเรียนจบ (2026-12-02)
       'scripts/home-favourites-account.test.ts', // ฟีเจอร์โปรดจำกับบัญชี (ชิ้นที่ 14, 2026-12-02)
       'scripts/course-done.test.tsx', // หน้าจบคอร์ส (ชิ้นที่ 15, 2026-12-02)
