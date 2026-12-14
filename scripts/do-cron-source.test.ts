@@ -14,12 +14,19 @@ describe('vercel.json crons', () => {
     expect(crons.length).toBeGreaterThan(0)
   })
 
+  // a path may carry a query (slice 31: /api/cron/calendar-days?kind=good_day); the route is the part before it
   it.each(crons)('$path is a real API route', ({ path }) => {
-    expect(existsSync(join(root, 'pages', `${path}.ts`))).toBe(true)
+    expect(existsSync(join(root, 'pages', `${path.split('?')[0]}.ts`))).toBe(true)
   })
 
-  it.each(crons)('$schedule is a shape a systemd timer can mirror exactly (every minute or every N minutes)', ({ schedule }) => {
-    expect(schedule === '* * * * *' || /^\*\/(\d+) \* \* \* \*$/.test(schedule)).toBe(true)
+  // the shapes mumate-infra bin/cron-check.sh to_calendar() mirrors exactly: every minute, every N minutes, or a fixed
+  // minute and hour each day (UTC)
+  it.each(crons)('$schedule is a shape a systemd timer can mirror exactly (every minute, every N minutes, or daily)', ({ schedule }) => {
+    expect(schedule === '* * * * *' || /^\*\/(\d+) \* \* \* \*$/.test(schedule) || /^\d{1,2} \d{1,2} \* \* \*$/.test(schedule)).toBe(true)
+  })
+
+  it('no two crons share a path, so a host job maps to exactly one schedule', () => {
+    expect(new Set(crons.map((c) => c.path)).size).toBe(crons.length)
   })
 
   it('the runtime image carries vercel.json, and .dockerignore does not drop it', () => {

@@ -341,12 +341,16 @@ describe('payload + sw notificationclick', () => {
     expect(sw).not.toMatch(/return \(existing as WindowClient\)\.focus\(\)/)
   })
 
-  // slice 30: the push is closed on production until the owner opens it, so nothing schedules it yet. Opening it adds
-  // this entry back together with its row in mumate-infra cron.tsv (bin/cron-check.sh compares the two).
-  it('vercel.json has the route maxDuration and no schedule for it yet', () => {
-    const v = JSON.parse(readFileSync(join(process.cwd(), 'vercel.json'), 'utf8')) as { crons: { path: string }[]; functions: Record<string, unknown> }
-    expect(v.crons.map((c) => c.path)).not.toContain('/api/cron/daily-fortune')
+  // slice 31 part 4: the pushes are scheduled again, each with its row in mumate-infra cron.tsv (bin/cron-check.sh
+  // compares the two). The routes themselves still send nothing while their switch is closed (pushOnly).
+  it('vercel.json schedules the morning push every minute and the calendar pushes at 20:00 and 07:00 Bangkok', () => {
+    const v = JSON.parse(readFileSync(join(process.cwd(), 'vercel.json'), 'utf8')) as { crons: { path: string; schedule: string }[]; functions: Record<string, unknown> }
+    const at = Object.fromEntries(v.crons.map((c) => [c.path, c.schedule]))
+    expect(at['/api/cron/daily-fortune']).toBe('* * * * *')
+    expect(at['/api/cron/calendar-days?kind=good_day']).toBe('0 13 * * *') // UTC = 20:00 Bangkok
+    expect(at['/api/cron/calendar-days?kind=caution_day']).toBe('0 0 * * *') // UTC = 07:00 Bangkok
     expect(v.functions['pages/api/cron/daily-fortune.ts']).toEqual({ maxDuration: 60 })
+    expect(v.functions['pages/api/cron/calendar-days.ts']).toEqual({ maxDuration: 60 })
   })
 })
 
@@ -400,5 +404,64 @@ describe('DF6 จอแจ้งเตือน — แถว "ดวงปร�
     render(<CookiesProvider><NotificationsScreen /></CookiesProvider>)
     await waitFor(() => expect(screen.getByTestId('notif-daily-sub').textContent).toBe('ส่งทุกเช้าเวลา 07:00 น.'))
     expect(screen.getByTestId('notif-master')).toBeTruthy()
+  })
+})
+
+// slice 31 part 4: "เปิดการแจ้งเตือนทั้งหมด" and "แจ้งเตือนในแอป (Push)" reach the server, where every push reads them
+// (lib/push/allowed; its database proof is scripts/push-allowed-db.test.ts).
+describe('slice 31 · the switches that stop every push are saved on the server', () => {
+  type Call = { url: string; method: string; body: unknown }
+  const stub = (consents: unknown[], postOk = true) => {
+    const calls: Call[] = []
+    vi.stubGlobal('Notification', { permission: 'granted' })
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
+      const method = init?.method ?? 'GET'
+      calls.push({ url: String(url), method, body: init?.body ? JSON.parse(init.body) : null })
+      if (String(url) === '/api/consent' && method === 'POST') return { ok: postOk, status: postOk ? 200 : 500, json: async () => ({}) }
+      if (String(url) === '/api/consent') return { ok: true, status: 200, json: async () => ({ consents }) }
+      return { ok: true, status: 200, json: async () => (String(url).includes('/api/notification-prefs') ? { dailyFortune: true, reminders: true, updates: true } : {}) }
+    }))
+    return calls
+  }
+  const posts = (calls: Call[]) => calls.filter((c) => c.url === '/api/consent' && c.method === 'POST').map((c) => c.body as { kind: string; accepted: boolean })
+  beforeEach(() => window.localStorage.clear())
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear() })
+
+  it('turning the master switch off tells the server; on again tells it too', async () => {
+    const calls = stub([])
+    render(<CookiesProvider><NotificationsScreen /></CookiesProvider>)
+    const master = await screen.findByTestId('notif-master-toggle')
+    fireEvent.click(master)
+    await waitFor(() => expect(posts(calls)).toEqual([expect.objectContaining({ kind: 'notifications_all', accepted: false })]))
+    fireEvent.click(master)
+    await waitFor(() => expect(posts(calls).map((p) => p.accepted)).toEqual([false, true]))
+  })
+
+  it('turning the Push channel off tells the server', async () => {
+    const calls = stub([])
+    render(<CookiesProvider><NotificationsScreen /></CookiesProvider>)
+    fireEvent.click(await screen.findByTestId('notif-ch-push'))
+    await waitFor(() => expect(posts(calls)).toEqual([expect.objectContaining({ kind: 'notifications_all', accepted: false })]))
+  })
+
+  it("the server's off shows the master switch off on a phone that never turned it off", async () => {
+    stub([{ kind: 'notifications_all', version: 'v', accepted: false, createdAt: '2026-12-14T10:00:00Z' }])
+    render(<CookiesProvider><NotificationsScreen /></CookiesProvider>)
+    await waitFor(() => expect(screen.getByTestId('notif-master-toggle').getAttribute('aria-checked')).toBe('false'))
+  })
+
+  it('an off kept only on this phone before is sent up once', async () => {
+    window.localStorage.setItem('mumate:notif-prefs-v1', JSON.stringify({ master: false }))
+    const calls = stub([])
+    render(<CookiesProvider><NotificationsScreen /></CookiesProvider>)
+    await waitFor(() => expect(posts(calls)).toEqual([expect.objectContaining({ kind: 'notifications_all', accepted: false })]))
+  })
+
+  it('a failed save puts the switch back', async () => {
+    stub([], false)
+    render(<CookiesProvider><NotificationsScreen /></CookiesProvider>)
+    const master = await screen.findByTestId('notif-master-toggle')
+    fireEvent.click(master)
+    await waitFor(() => expect(screen.getByTestId('notif-master-toggle').getAttribute('aria-checked')).toBe('true'))
   })
 })

@@ -15,12 +15,13 @@
 //   15-minute window: an undelivered row ages out and is never scanned/locked again, so the cron hot
 //   path cannot grow with history (ตู๋ F2). ORDER BY fire_at_utc drains the most-urgent first.
 
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { pushSubscription } from '@/lib/db/schema'
 import type { PushRepo, SubscriptionRow } from './run'
 import type { ClaimedReminder } from './due'
 import { LATE_CEILING_MINUTES, CLAIM_BATCH_LIMIT } from './due'
+import { pushAllowedSql } from './allowed'
 
 // A query executor — either the pooled db (autocommit, used here) or a transaction.
 type Executor = typeof db
@@ -62,7 +63,8 @@ export function createDbRepo(exec: Executor): PushRepo {
           auth: pushSubscription.auth,
         })
         .from(pushSubscription)
-        .where(eq(pushSubscription.userId, userId))
+        // slice 31: none for a deleted or paused account, or one that turned all notifications off (./allowed)
+        .where(and(eq(pushSubscription.userId, userId), pushAllowedSql(userId)))
     },
 
     async deleteSubscription(subscriptionId: string): Promise<void> {

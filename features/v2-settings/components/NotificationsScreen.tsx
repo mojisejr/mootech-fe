@@ -2,6 +2,7 @@
 // เฟรม `settings-notifications`: 6 หมวดตาม Figma (~12 สวิตช์) + สถานะ PWA push + ทางไปจัดการยาม/ปฏิทิน
 //   • 3 คีย์เชื่อม engine จริง (GET/PUT /api/notification-prefs): dailyFortune, reminders, updates
 //   • ที่เหลือเก็บใน localStorage ต่ออุปกรณ์ (ยังไม่มี backend รองรับ) — behave เหมือนสวิตช์จริง
+//   • slice 31: สวิตช์รวม + "แจ้งเตือนในแอป (Push)" ส่งขึ้น server ด้วย (/api/consent kind notifications_all) — ปิด = ไม่มี push ใดส่งมา (lib/push/allowed)
 import Head from 'next/head'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
@@ -9,6 +10,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { SkyBackdrop, SkyHeader, Toggle } from '@/features/v2-profile/components/kit'
 import { ProfileGate } from '@/features/v2-account/components/ProfileGate'
 import { dailyReminderAccessNote, type DailyReminderAccess } from '@/lib/v2/daily-fortune-access'
+import { NOTIFICATIONS_ALL_KIND, NOTIFICATIONS_ALL_VERSION, notificationsAllFrom } from '@/lib/push/notifications-all'
 
 const CARD = 'flex w-full flex-col rounded-[24px] bg-white p-5 drop-shadow-[0_4px_15px_rgba(26,38,77,0.12)]'
 const LOCAL_STORE = 'mumate:notif-prefs-v1'
@@ -228,10 +230,32 @@ export function NotificationsScreen() {
   useEffect(() => {
     void load()
     void loadFortune()
-    setLocal(readLocal())
+    const here = readLocal()
+    setLocal(here)
+    // slice 31: "เปิดการแจ้งเตือนทั้งหมด" and "แจ้งเตือนในแอป (Push)" are kept on the server too, where every push reads
+    // them (lib/push/allowed). The server's off wins; an off kept only on this phone before is sent up once.
+    void fetch('/api/consent').then((r) => (r.ok ? r.json() : null)).then((j) => {
+      const server = notificationsAllFrom(j)
+      if (server === false && here.master) saveLocal({ ...here, master: false })
+      else if (server !== false && (!here.master || !here.channelPush)) void saveAll(false)
+    }).catch(() => undefined)
     if (typeof Notification !== 'undefined') setPushState(Notification.permission)
     else setPushState('unsupported')
   }, [load, loadFortune])
+
+  // slice 31: tell the server whether any push may come (POST /api/consent, insert-only; the latest wins)
+  const saveAll = async (on: boolean): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/consent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: NOTIFICATIONS_ALL_KIND, version: NOTIFICATIONS_ALL_VERSION, accepted: on }),
+      })
+      return res.ok
+    } catch {
+      return false
+    }
+  }
 
   const saveLocal = (next: LocalPrefs) => {
     setLocal(next)
@@ -267,7 +291,15 @@ export function NotificationsScreen() {
   const onToggle = (it: Item) => {
     if (it.src === 'server') void toggleServer(it.key)
     else if (it.src === 'calendar') void toggleCalendar(it.key)
+    else if (it.key === 'channelPush') setPushSwitch({ ...local, channelPush: !local.channelPush })
     else saveLocal({ ...local, [it.key]: !local[it.key] })
+  }
+
+  // the two switches that stop every push: saved here, then on the server; a failed save puts the switch back
+  const setPushSwitch = (next: LocalPrefs) => {
+    const before = local
+    saveLocal(next)
+    void saveAll(next.master && next.channelPush).then((ok) => { if (!ok) saveLocal(before) })
   }
 
   return (
@@ -304,7 +336,7 @@ export function NotificationsScreen() {
                   <p className="text-[15px] font-bold text-v3-navy">เปิดการแจ้งเตือนทั้งหมด</p>
                   <p className="text-[11px] leading-4 text-v3-text-muted">ปิดอันนี้จะไม่ได้รับอะไรเลย</p>
                 </div>
-                <Toggle on={master} onChange={(v) => saveLocal({ ...local, master: v })} testId="notif-master-toggle" />
+                <Toggle on={master} onChange={(v) => setPushSwitch({ ...local, master: v })} testId="notif-master-toggle" />
               </div>
             </section>
 
