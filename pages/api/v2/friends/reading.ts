@@ -28,10 +28,10 @@ import { mergeEngineBirth } from '@/lib/bazi-bridge/engine-birth'
 import { toBaziInput, userRowToFeCalcInput, type FeCalcInput, type UserBirthRow } from '@/lib/bazi-bridge/input'
 import { resolveRouteMember } from '@/lib/v2/resolve-user'
 import { resolveSubscription } from '@/lib/v2/subscription'
-import { computeFriendChart, postFriendEssence } from '@/lib/v2/friend-reading-engine'
+import { computeFriendChart, postFriendEssence, postFriendExtras, type FriendExtras } from '@/lib/v2/friend-reading-engine'
 import { FriendSlotStoreUnavailable, claimPaid, friendUnlockState, isInvitePair, releasePaid, settlePaid, takeIncluded } from '@/lib/v2/friend-reading-slots'
 import { birthDayMonth } from '@/features/v2-friends/friend-match'
-import { readingForInAppFriend } from '@/features/v2-friends/reading-text'
+import { readingForInAppFriend, withoutBoldLabels } from '@/features/v2-friends/reading-text'
 import {
   FRIEND_ALLOWANCE, FRIEND_READING_CODE, FRIEND_READING_QI, allowanceTier, friendReadingEnabled, friendReadingPlan,
   type AllowanceTier, type ReadingBasis, type ReadingPlan,
@@ -119,6 +119,14 @@ async function planFor(userId: string, friend: FriendView): Promise<Planned> {
 const allowanceOf = (tier: AllowanceTier, used: number) => ({ used, max: FRIEND_ALLOWANCE[tier], tier })
 const publicFriend = (f: FriendView) => ({ id: f.id, name: f.name, pictureUrl: f.pictureUrl })
 const inAppOf = (f: FriendView) => f.memberId !== ''
+
+/** the essence with prediction.work set from career-finance (ดวงฉัน takes its work text from there too) */
+function withWork(essence: unknown, work: string | null): unknown {
+  if (!work || !essence || typeof essence !== 'object') return essence
+  const e = essence as { prediction?: unknown }
+  const prediction = e.prediction && typeof e.prediction === 'object' ? e.prediction : {}
+  return { ...e, prediction: { ...prediction, work } }
+}
 
 const slotsDown = (res: NextApiResponse) => res.status(503).json({ error: 'friend reading slots are not ready', code: 'slots_unavailable' })
 
@@ -229,7 +237,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     // 1) คำนวณก่อน — ถ้าส่วนใดล้ม = ไม่หักชี ไม่ส่งดวง
-    const [chartR, essenceR] = await Promise.allSettled([computeFriendChart({ ...friend.fe, dob }, BASE), postFriendEssence(rawInput, BASE)])
+    // slice 36: the skill scores, tagline and work text come with it, best-effort — they never decide a charge
+    const [chartR, essenceR, extrasR] = await Promise.allSettled([
+      computeFriendChart({ ...friend.fe, dob }, BASE),
+      postFriendEssence(rawInput, BASE),
+      postFriendExtras(rawInput, BASE),
+    ])
     if (chartR.status === 'rejected' || essenceR.status === 'rejected') {
       res.status(502).json({ error: 'engine unavailable', code: 'engine_unavailable' })
       return
@@ -295,6 +308,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const charge = { basis, qi: chargedQi }
     const allowance = allowanceOf(p.tier, used)
+    const extras: FriendExtras = extrasR.status === 'fulfilled' ? extrasR.value : { skills: null, tagline: null, work: null, careerElement: null }
+    // slice 36: the work text joins the essence's prediction, so an in-app friend's copy loses its chart labels with
+    // the rest of the reading (readingForInAppFriend)
+    const reading = withWork(essenceR.value, extras.work)
+    const figma = { skills: extras.skills, tagline: extras.tagline, careerElement: extras.careerElement }
     if (inAppOf(friend)) {
       // เพื่อนในแอป: ไม่ส่งผังดวง (เสา 4 ต้น/chart) ปีเกิด หรือเวลาเกิด — ส่งแค่ธาตุ วันเดือนเกิด และใจความดวง
       res.status(200).json({
@@ -304,7 +322,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         birth: { dayMonth: friend.share.birthday ? birthDayMonth(dob) : '' },
         element: chartR.value.pillars.day?.stemElement ?? null,
         // slice 26 (D1): ป้าย "**ดิถี 庚 (ทอง) · แข็ง**" และป้ายอื่นที่บอกก้าน/กิ่งคือผังดวง — เพื่อนในแอปไม่เห็น
-        reading: readingForInAppFriend(essenceR.value),
+        reading: readingForInAppFriend(reading),
+        ...figma,
+        tagline: figma.tagline ? withoutBoldLabels(figma.tagline) : null,
         charge,
         balance,
         allowance,
@@ -317,7 +337,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       friend: publicFriend(friend),
       birth: { date: dob, hasBirthTime },
       ...chartR.value,
-      reading: essenceR.value,
+      reading,
+      ...figma,
       charge,
       balance,
       allowance,

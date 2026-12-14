@@ -8,24 +8,28 @@
 // slice 20 (เจ้าของ 2026-12-02): จ่ายครั้งเดียวต่อเพื่อน แล้วดูซ้ำฟรี · Free 0 / Plus 3 / Pro 10 คนฟรี · คู่ชวนกันเข้าแอปฟรี
 //   เพื่อนในแอปไม่เห็นผังดวง ปีเกิด เวลาเกิดของกัน — server ไม่ส่งมา จอจึงแสดงแค่ธาตุ วันเดือนเกิด และใจความดวง
 //   สวิตช์ปิด (available=false) → แสดงตัวเพื่อนกับดวงคู่ ไม่มีปุ่มดูดวง
-// เนื้อหาทุกบรรทัดมาจาก engine (ชะตา 4 เสา + ใจความดวง) — จอนี้ไม่แต่งเนื้อหาเอง
+// เนื้อหาทุกบรรทัดมาจาก engine — จอนี้ไม่แต่งเนื้อหาเอง
+// slice 36 (เจ้าของ 2026-12-14, Figma friends-02-detail 55726:2066): หน้าตาเดียวกับดวงฉัน — การ์ดน้ำเงิน (ตัวละคร สกิล 4 ด้าน)
+//   → ความเข้ากัน → ดวงคู่ → ทำนายพื้นฐาน → ชวนเพื่อน → ลบเพื่อน → ส่งดวงคู่. ก่อนเปิดดู = design C: การ์ดปลดล็อกในการ์ดน้ำเงิน
+//   + รายการว่าดวงเต็มมีอะไร (ไม่มีเนื้อดวงหรือคะแนนสกิลบนเครื่องก่อนเปิด). ไม่มีตารางเสาตาม Figma
 import Head from "next/head"
-import Image from "next/image"
 import Link from "next/link"
+import { useRouter } from "next/router"
 import { useCallback, useEffect, useState } from "react"
 
 import { Menubar } from "@/features/v2-shell/components/Menubar"
-import { KitButton, SectionCard, SheetShell, SkyHeader, SkyScreen } from "@/features/v2-profile/components/kit"
+import { KitButton, SheetShell, SkyHeader, SkyScreen } from "@/features/v2-profile/components/kit"
+import { TopBarBell } from "@/features/v2-shell/components/TopBarBell"
+import { TopBarAvatar } from "@/features/v2-shell/components/TopBarAvatar"
 import { matchPill, parseMatches, type FriendMatchView } from "../friend-match"
 import { InsufficientQiSheet } from "@/features/v2-qi/components/QiSpendSheets"
 import type { QiSpendLine } from "@/features/v2-qi/qi-model"
 import type { ChartPayload } from "@/lib/chart/engine-chart"
-import { ZODIAC_TABLE } from "@/lib/personalization/zodiac"
-import { formatThaiDateAbbr } from "@/lib/v2/thai-date"
+import { shareAsInvite } from "@/lib/v2/share-invite"
+import { EL_TH_TO_EN, ELEMENT_CAREERS, ELEMENT_MASCOT, polarityOf, summarizeCautions } from "@/features/v2-destiny/destiny-parts"
+import { FriendHero, FriendPredictionCard, MatchCard, PairCard, UnlockList, type FriendSkillScores } from "./FriendDestinyParts"
 import { FRIEND_READING_CODE, FRIEND_READING_QI, type AllowanceTier, type ReadingBasis } from "../reading-policy"
-import { proseParts } from "../reading-text"
 import { track } from "@/lib/analytics/track"
-import { friendInitial } from "../friends-model"
 import { Portal } from "./Portal"
 import { FRIENDS_COMPAT_HREF } from "./FriendsListScreen"
 
@@ -59,7 +63,11 @@ export type FriendReadingResult = {
   chart?: ChartPayload
   pillars?: { year: FriendPillar | null; month: FriendPillar | null; day: FriendPillar | null; hour: FriendPillar | null }
   element?: string | null
-  reading: { prediction?: { personality?: string | null; habit?: string | null; love?: string | null } | null; cautions?: string[] | null; deity?: string | null; luck?: { year?: Luck; month?: Luck } | null } | null
+  reading: { prediction?: { personality?: string | null; habit?: string | null; love?: string | null; work?: string | null } | null; cautions?: string[] | null; deity?: string | null; luck?: { year?: Luck; month?: Luck } | null } | null
+  /** slice 36: domain-power scores (numbers only) · element-summary tagline · career-finance's element for อาชีพเด่น */
+  skills?: FriendSkillScores | null
+  tagline?: string | null
+  careerElement?: string | null
   charge: { basis: ReadingBasis; qi: number }
   balance: number | null
   allowance: FriendAllowance | null
@@ -100,21 +108,6 @@ export function chargeText(c: FriendReadingResult["charge"], balance: number | n
   }
   if (c.basis === "referral") return "เพื่อนที่ชวนกันเข้าแอป — ไม่หักชี"
   return "ดูซ้ำฟรี — ไม่หักชี"
-}
-
-function Section({ title, children, testId }: { title: string; children: React.ReactNode; testId?: string }) {
-  return (
-    <SectionCard className="!rounded-[18px]" testId={testId}>
-      <h2 className="text-[16px] font-bold text-v3-navy">{title}</h2>
-      <div className="mt-2">{children}</div>
-    </SectionCard>
-  )
-}
-const PROSE = "whitespace-pre-line text-[14px] leading-[22px] text-v3-text-body"
-
-/** slice 26 (D1): ป้าย "**…**" จาก engine → ตัวหนาจริง ไม่โชว์ ** ดิบ (ข้อความล้วน ไม่ใช้ HTML จาก engine) */
-function Prose({ text }: { text: string }) {
-  return <>{proseParts(text).map((p, i) => (p.bold ? <strong key={i} className="font-bold text-v3-navy">{p.text}</strong> : p.text))}</>
 }
 
 export function FriendFortuneScreen({ friendId }: { friendId: string }) {
@@ -207,19 +200,70 @@ export function FriendFortuneScreen({ friendId }: { friendId: string }) {
     void read()
   }
 
-  const name = quote?.friend.name ?? result?.friend.name ?? "เพื่อน"
-  const pic = (result?.friend.pictureUrl ?? quote?.friend.pictureUrl ?? "").trim()
-  const friendForInitial = { id: friendId, name }
+  const router = useRouter()
+  // slice 19/36: the newest love reading run on this friend → "ความเข้ากันกับคุณ N%" and, before opening, their element
+  const [match, setMatch] = useState<FriendMatchView | null>(null)
+  useEffect(() => {
+    let alive = true
+    void fetch("/api/v2/friends/match").then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (alive) setMatch(parseMatches(j).get(friendId) ?? null)
+    }).catch(() => undefined)
+    return () => { alive = false }
+  }, [friendId])
+  const [removing, setRemoving] = useState(false)
+  const [removeBusy, setRemoveBusy] = useState(false)
+  const [removeError, setRemoveError] = useState(false)
+  const [shareNote, setShareNote] = useState<string | null>(null)
+
+  const removeFriend = async () => {
+    setRemoveBusy(true)
+    setRemoveError(false)
+    try {
+      const r = await fetch(`/api/member-with-friend?id=${encodeURIComponent(friendId)}`, { method: "DELETE" })
+      if (!r.ok) throw new Error(String(r.status))
+      void router.push(FRIENDS_LIST_HREF)
+    } catch {
+      setRemoveError(true)
+    } finally {
+      setRemoveBusy(false)
+    }
+  }
+  const sharePair = async () => {
+    setShareNote(null)
+    const r = await shareAsInvite({ title: "ดูดวงคู่กันใน Mumate", text: `มาดูดวงคู่กันใน Mumate ว่าเราเข้ากันแค่ไหน` })
+    if (r === "copied") setShareNote("คัดลอกลิงก์แล้ว ส่งให้เพื่อนได้เลย")
+    else if (r === "failed") setShareNote("แชร์ไม่สำเร็จ ลองใหม่อีกครั้ง")
+  }
+
+  const friend = result?.friend ?? quote?.friend ?? { id: friendId, name: "เพื่อน", pictureUrl: null }
+  const name = friend.name || "เพื่อน"
+  const first = name.trim().split(/\s+/)[0] || name
+  const inApp = result?.inApp ?? quote?.inApp ?? false
+  const pill = matchPill(match)
+
+  // the blue card: after opening from what the server sent; before, only what the friends list already shows
+  const day = !result?.inApp ? result?.pillars?.day ?? null : null
+  const elementTh = result ? (result.inApp ? result.element ?? null : day?.stemElement ?? null) : match?.elementTh ?? null
+  const elementKey = elementTh ? EL_TH_TO_EN[elementTh] ?? "" : ""
+  // a friend you typed: their own character from the day pillar, as ดวงฉัน draws it. An in-app friend never sees
+  // the chart, so the picture is their element's only — never the pillar.
+  const mascotSrc = day ? `/api/bazi-mascot?ganzhi=${encodeURIComponent(`${day.stem}${day.branch}`)}` : elementKey ? ELEMENT_MASCOT[elementKey] ?? null : null
+  const elementIcons = result && !result.inApp ? chartElements(result) : []
+  const title = `คุณ${first}${elementTh ? ` · ธาตุ${elementTh}${day ? polarityOf(day.stem) : ""}` : ""}`
+  const occupations = result?.careerElement ? ELEMENT_CAREERS[EL_TH_TO_EN[result.careerElement] ?? ""] ?? [] : []
+  const cautions = Array.isArray(result?.reading?.cautions) ? summarizeCautions(result.reading.cautions) : []
+  const showPair = !!quote && quote.pairOpen !== false
 
   return (
     <SkyScreen menubar={<Menubar />}>
       <Head><title>ดูดวงเพื่อน · MuMate</title></Head>
-      <SkyHeader title="ดูดวงเพื่อน" backHref={FRIENDS_LIST_HREF} testId="friend-fortune" />
+      <SkyHeader title={`ดวงของ${first}`} backHref={FRIENDS_LIST_HREF} testId="friend-fortune"
+        right={<span className="flex items-center gap-2"><TopBarBell variant="solid" href="/v2/notifications" /><TopBarAvatar variant="sapphire" href="/v2/account" pictureUrl={null} /></span>} />
 
       {/* ใบเสนอราคายังโหลด */}
       {!quote && quoteStatus === null && (
         <div className="mt-3" data-testid="friend-fortune-loading">
-          <div className="h-[220px] w-full animate-pulse rounded-[20px] bg-v3-sky-tint/60" />
+          <div className="h-[420px] w-full animate-pulse rounded-[22px] bg-v3-sapphire/20" />
         </div>
       )}
 
@@ -241,57 +285,56 @@ export function FriendFortuneScreen({ friendId }: { friendId: string }) {
         </div>
       )}
 
-      {quote && !quote.plan && !result && (
-        // สวิตช์ปิด: แค่ตัวเพื่อน (ดวงคู่และการ์ดชวนเพื่อนอยู่ข้างล่าง) — ไม่มีปุ่ม ไม่มีราคา
-        <SectionCard testId="friend-fortune-identity">
-          <div className="flex items-center gap-3">
-            <span className="relative grid size-12 flex-none place-items-center overflow-hidden rounded-full bg-v3-sapphire text-[16px] font-bold text-white">
-              {pic ? <Image src={pic} alt="" fill sizes="48px" style={{ objectFit: "cover" }} /> : <span>{friendInitial(friendForInitial)}</span>}
-            </span>
-            <p className="min-w-0 flex-1 truncate text-[16px] font-bold leading-6 text-v3-navy" data-testid="friend-fortune-name">{quote.friend.name}</p>
-          </div>
-        </SectionCard>
-      )}
-
-      {quote?.plan && !result && (
-        <div className="mt-3 flex flex-col gap-3">
-          {/* ตัวตนเพื่อน + ราคา + ปุ่มดู — ยังไม่มีการคำนวณ/หักชีจนกว่าจะกด */}
-          <SectionCard testId="friend-fortune-gate">
-            <div className="flex items-center gap-3">
-              <span className="relative grid size-12 flex-none place-items-center overflow-hidden rounded-full bg-v3-sapphire text-[16px] font-bold text-white">
-                {pic ? <Image src={pic} alt="" fill sizes="48px" style={{ objectFit: "cover" }} /> : <span>{friendInitial(friendForInitial)}</span>}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[16px] font-bold leading-6 text-v3-navy" data-testid="friend-fortune-name">{quote.friend.name}</p>
-                {!quote.inApp && quote.hasBirthTime === false && <p className="text-[12px] leading-[18px] text-v3-text-body">ไม่ทราบเวลาเกิด — จะไม่แสดงเสาชั่วโมง</p>}
+      {(quote || result) && (
+        <div className="mt-3 flex flex-col gap-4" data-testid={result ? "friend-fortune-result" : undefined}>
+          <FriendHero
+            friend={friend}
+            mascotSrc={mascotSrc}
+            mascotIsIcon={!day}
+            elementIcons={elementIcons}
+            title={title}
+            tagline={result?.tagline ?? null}
+            skills={result?.skills ?? null}
+            testId={result ? "friend-fortune-hero" : quote?.plan ? "friend-fortune-hero-locked" : "friend-fortune-identity"}
+          >
+            {/* design C: ตัวเพื่อน + ราคา + ปุ่มดู — ยังไม่มีการคำนวณ/หักชีจนกว่าจะกด */}
+            {quote?.plan && !result && (
+              <div className="w-full rounded-[18px] bg-white p-4 text-center" data-testid="friend-fortune-gate">
+                <p className="text-[17px] font-bold leading-6 text-v3-navy">ดูดวงเต็มของ<span data-testid="friend-fortune-name">{quote.friend.name}</span></p>
+                <p className="mt-1 text-[13px] leading-5 text-v3-text-body" data-testid="friend-fortune-price">{priceText(quote)}</p>
+                {!quote.inApp && quote.hasBirthTime === false && <p className="mt-1 text-[12px] leading-[18px] text-v3-text-muted">ไม่ทราบเวลาเกิดของเพื่อนคนนี้</p>}
+                <button type="button" onClick={onPrimary} disabled={!quote.canCompute || busy} data-testid="friend-fortune-read"
+                  className="mt-3 grid h-12 w-full place-items-center rounded-full bg-v3-sapphire text-[15px] font-bold text-v3-lime disabled:bg-v3-disabled-bg disabled:text-v3-text-muted">
+                  {busy ? "กำลังคำนวณดวง…" : readLabel(first, quote.plan)}
+                </button>
+                {!quote.canCompute && (
+                  <p className="mt-2 text-[12px] leading-[18px] text-v3-text-muted" data-testid="friend-fortune-no-birth">
+                    วันเกิดของเพื่อนคนนี้ยังใช้คำนวณไม่ได้ — แก้ไขได้จากหน้าดูดวงคู่ <Link href={FRIENDS_COMPAT_HREF} className="font-bold text-v3-sapphire">ไปแก้ไข</Link>
+                  </p>
+                )}
+                <p className="mt-3 text-[11px] leading-4 text-v3-text-muted" data-testid="friend-fortune-gate-note">
+                  {quote.inApp
+                    ? "ดวงคำนวณจากโปรไฟล์ของเพื่อน · ไม่แสดงปีเกิด เวลาเกิด และผังดวงของเพื่อนในแอป"
+                    : "ดวงคำนวณจากวันเกิดที่คุณบันทึกไว้ของเพื่อน · จ่ายครั้งเดียวต่อเพื่อนหนึ่งคน ดูซ้ำได้ฟรี"}
+                </p>
               </div>
-            </div>
-            <p className="mt-4 text-[13px] leading-5 text-v3-text-body" data-testid="friend-fortune-price">{priceText(quote)}</p>
-            <button type="button" onClick={onPrimary} disabled={!quote.canCompute || busy} data-testid="friend-fortune-read"
-              className="mt-4 grid h-12 w-full place-items-center rounded-full bg-v3-sapphire text-[15px] font-bold text-v3-lime disabled:bg-v3-disabled-bg disabled:text-v3-text-muted">
-              {busy ? "กำลังคำนวณดวง…" : quote.plan.basis === "qi" ? `ดูดวง · ${qiText(quote.plan.priceQi)} QI` : `ดูดวงของ${quote.friend.name}`}
-            </button>
-            {!quote.canCompute && (
-              <p className="mt-2 text-[12px] leading-[18px] text-v3-text-muted" data-testid="friend-fortune-no-birth">
-                วันเกิดของเพื่อนคนนี้ยังใช้คำนวณไม่ได้ — แก้ไขได้จากหน้าดูดวงคู่ <Link href={FRIENDS_COMPAT_HREF} className="font-bold text-v3-sapphire">ไปแก้ไข</Link>
-              </p>
             )}
-            <p className="mt-3 text-[11px] leading-4 text-v3-text-muted" data-testid="friend-fortune-gate-note">
-              {quote.inApp
-                ? "ดวงคำนวณจากโปรไฟล์ของเพื่อน · ไม่แสดงปีเกิด เวลาเกิด และผังดวงของเพื่อนในแอป"
-                : "ดวงคำนวณจากวันเกิดที่คุณบันทึกไว้ของเพื่อน · จ่ายครั้งเดียวต่อเพื่อนหนึ่งคน ดูซ้ำได้ฟรี"}
-            </p>
-          </SectionCard>
+            {quote && !quote.plan && !result && <span className="sr-only" data-testid="friend-fortune-name">{quote.friend.name}</span>}
+          </FriendHero>
+
+          {result?.charge && (
+            <p className="text-center text-[12px] font-semibold text-v3-text-body" data-testid="friend-fortune-charge">{chargeText(result.charge, result.balance, result.allowance)}</p>
+          )}
 
           {busy && (
             <div className="v3-shadow-card rounded-[24px] bg-white p-6 text-center" data-testid="friend-fortune-computing" role="status">
               <div className="mx-auto size-9 animate-spin rounded-full border-[3px] border-v3-sky-tint border-t-v3-sapphire" />
-              <p className="mt-3 text-[14px] font-bold text-v3-navy">กำลังคำนวณดวงของ{quote.friend.name}…</p>
+              <p className="mt-3 text-[14px] font-bold text-v3-navy">กำลังคำนวณดวงของ{name}…</p>
               <p className="mt-1 text-[12px] leading-[18px] text-v3-text-body">ใช้เวลาสักครู่ ชีจะถูกหักเมื่อดวงออกมาแล้วเท่านั้น</p>
             </div>
           )}
 
-          {readError && !busy && (
+          {readError && !busy && !result && (
             <div className="v3-shadow-card rounded-[24px] bg-white p-6 text-center" data-testid="friend-fortune-error">
               <p className="text-[15px] font-bold text-v3-navy">
                 {readError.kind === "notFound" ? "ไม่พบเพื่อนคนนี้ในรายชื่อของคุณ" : readError.kind === "notReady" ? "ฟีเจอร์นี้ยังเปิดให้ใช้ไม่ได้ในตอนนี้" : "คำนวณดวงไม่สำเร็จ"}
@@ -303,60 +346,82 @@ export function FriendFortuneScreen({ friendId }: { friendId: string }) {
               )}
             </div>
           )}
+
+          {/* slice 19 — Figma: the match card and the pair readings (a friend who closed their match: neither) */}
+          {showPair && pill && match?.percent != null && <MatchCard percent={match.percent} ink={pill.ink} />}
+          {showPair && <PairCard friendId={friendId} first={first} />}
+
+          {result && <FriendPredictionCard prediction={result.reading?.prediction} occupations={occupations} cautions={cautions} />}
+          {quote?.plan && !result && <UnlockList first={first} />}
+          {result && (
+            <p className="px-1 text-center text-[11px] leading-4 text-v3-text-muted">
+              {inApp ? "ดวงนี้คำนวณจากโปรไฟล์ของเพื่อน ใช้เป็นแนวทางเท่านั้น" : "ดวงนี้คำนวณจากข้อมูลวันเกิดที่คุณกรอกไว้ ใช้เป็นแนวทางเท่านั้น"}
+            </p>
+          )}
+
+          {quote && (
+            <>
+              <Link href="/v2/qi/referral" data-testid="friend-pair-invite" className="flex items-center gap-3 rounded-[18px] bg-[#EAF3FF] p-4">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[14px] font-bold text-[#1455A4]">ชวนเพื่อนมาดูดวง รับคนละ 50 QI</span>
+                  <span className="block text-[12px] text-[#5A6673]">เพื่อนที่สมัครใหม่รับ 30 QI ใช้ดูดวงได้ทันที</span>
+                </span>
+                <span aria-hidden className="text-[16px] font-bold text-[#1455A4]">›</span>
+              </Link>
+              <button type="button" onClick={() => setRemoving(true)} data-testid="friend-fortune-remove"
+                className="mx-auto py-2 text-[14px] font-bold text-v3-error">ลบออกจากรายชื่อเพื่อน</button>
+              <button type="button" onClick={() => void sharePair()} data-testid="friend-fortune-share"
+                className="grid h-12 w-full place-items-center rounded-full bg-v3-sapphire text-[15px] font-bold text-v3-lime">ส่งดวงคู่ให้คุณ{first}ดู</button>
+              {shareNote && <p className="text-center text-[12px] text-v3-text-body" data-testid="friend-fortune-share-note">{shareNote}</p>}
+            </>
+          )}
         </div>
       )}
 
-      {result && (
-        <div className="mt-3 flex flex-col gap-3" data-testid="friend-fortune-result">
-          <ResultHero result={result} />
-          {result.charge && (
-            <p className="text-center text-[12px] font-semibold text-v3-text-body" data-testid="friend-fortune-charge">{chargeText(result.charge, result.balance, result.allowance)}</p>
-          )}
-          {result.reading?.prediction?.personality && <Section title="บุคลิก" testId="friend-fortune-personality"><p className={PROSE}><Prose text={result.reading.prediction.personality} /></p></Section>}
-          {result.reading?.prediction?.habit && <Section title="นิสัย" testId="friend-fortune-habit"><p className={PROSE}><Prose text={result.reading.prediction.habit} /></p></Section>}
-          {result.reading?.prediction?.love && <Section title="ความรัก" testId="friend-fortune-love"><p className={PROSE}><Prose text={result.reading.prediction.love} /></p></Section>}
-          {Array.isArray(result.reading?.cautions) && result.reading.cautions.length > 0 && (
-            <Section title="ข้อควรระวัง" testId="friend-fortune-cautions">
-              <ul className="flex list-decimal flex-col gap-2 pl-5">
-                {result.reading.cautions.map((c, i) => <li key={i} className={PROSE}><Prose text={c} /></li>)}
-              </ul>
-            </Section>
-          )}
-          {result.reading?.deity && <Section title="เทพประจำตัว" testId="friend-fortune-deity"><p className={PROSE}><Prose text={result.reading.deity} /></p></Section>}
-          {result.reading?.luck?.year?.text && <Section title="จังหวะปีนี้" testId="friend-fortune-luck-year"><p className={PROSE}><Prose text={result.reading.luck.year.text} /></p></Section>}
-          {result.reading?.luck?.month?.text && <Section title="จังหวะเดือนนี้" testId="friend-fortune-luck-month"><p className={PROSE}><Prose text={result.reading.luck.month.text} /></p></Section>}
-          <p className="px-1 text-center text-[11px] leading-4 text-v3-text-muted">
-            {result.inApp ? "ดวงนี้คำนวณจากโปรไฟล์ของเพื่อน ใช้เป็นแนวทางเท่านั้น" : "ดวงนี้คำนวณจากข้อมูลวันเกิดที่คุณกรอกไว้ ใช้เป็นแนวทางเท่านั้น"}
-          </p>
-        </div>
-      )}
-
-      {/* ชีตยืนยันราคา / ชีตชีไม่พอ — ผ่าน Portal เพราะจอนี้มีแถบเมนูล่าง (ดูหมายเหตุใน Portal.tsx) */}
-      {quote?.plan && (
-        <Portal>
-          {confirming && (
-            <ReadingConfirmSheet
-              friendName={quote.friend.name}
-              priceQi={quote.plan.priceQi}
-              balance={quote.balance}
-              busy={busy}
-              onClose={() => setConfirming(false)}
-              onConfirm={() => void read()}
-            />
-          )}
-          {insufficient !== null && (
-            <InsufficientQiSheet
-              line={FRIEND_READING_LINE}
-              balance={insufficient}
-              onClose={() => setInsufficient(null)}
-            />
-          )}
-        </Portal>
-      )}
-      {/* slice 19 — Figma friends-02-detail: the match card, the pair readings and the invite card */}
-      {quote && quote.pairOpen !== false && <FriendPairSection friendId={friendId} name={quote.friend.name} />}
+      {/* ชีตยืนยันราคา / ชีตชีไม่พอ / ยืนยันลบ — ผ่าน Portal เพราะจอนี้มีแถบเมนูล่าง (ดูหมายเหตุใน Portal.tsx) */}
+      <Portal>
+        {quote?.plan && confirming && (
+          <ReadingConfirmSheet
+            friendName={quote.friend.name}
+            priceQi={quote.plan.priceQi}
+            balance={quote.balance}
+            busy={busy}
+            onClose={() => setConfirming(false)}
+            onConfirm={() => void read()}
+          />
+        )}
+        {quote?.plan && insufficient !== null && (
+          <InsufficientQiSheet line={FRIEND_READING_LINE} balance={insufficient} onClose={() => setInsufficient(null)} />
+        )}
+        {removing && (
+          <SheetShell label="ลบเพื่อน" onClose={() => !removeBusy && setRemoving(false)}>
+            <h2 className="text-center text-[18px] font-bold leading-7 text-v3-navy" data-testid="friend-fortune-remove-title">ลบ{name}ออกจากรายชื่อเพื่อน?</h2>
+            <p className="mt-1 text-center text-[13px] leading-5 text-v3-text-body">ดวงที่เปิดดูไว้จะหายไปจากรายชื่อของคุณ</p>
+            {removeError && <p className="mt-3 text-center text-[12px] font-bold text-v3-error">ลบไม่สำเร็จ ลองใหม่อีกครั้ง</p>}
+            <div className="mt-4 flex flex-col gap-2">
+              <KitButton onClick={() => void removeFriend()} disabled={removeBusy} testId="friend-fortune-remove-confirm">{removeBusy ? "กำลังลบ…" : "ลบเพื่อน"}</KitButton>
+              <KitButton variant="outline" onClick={() => setRemoving(false)} testId="friend-fortune-remove-cancel">ยกเลิก</KitButton>
+            </div>
+          </SheetShell>
+        )}
+      </Portal>
     </SkyScreen>
   )
+}
+
+/** ปุ่มดูดวงบอกราคาของครั้งนี้ในตัว */
+function readLabel(first: string, plan: NonNullable<FriendReadingQuote["plan"]>): string {
+  if (plan.basis === "qi") return `ดูดวงของ${first} · ${qiText(plan.priceQi)} QI`
+  if (plan.basis === "unlocked") return `ดูดวงของ${first}`
+  return `ดูดวงของ${first} · ฟรี`
+}
+
+const CHART_ELEMENT_ORDER = ["wood", "metal", "fire", "earth", "water"]
+/** ธาตุที่มีในเสาของเพื่อนที่กรอกเอง (ไอคอนรอบตัวละครแบบดวงฉัน) · ไม่ทราบเวลาเกิด = ไม่นับเสาชั่วโมง */
+function chartElements(r: FriendReadingResult): Array<{ key: string; src: string; label: string }> {
+  const ps = [r.pillars?.year, r.pillars?.month, r.pillars?.day, r.birth.hasBirthTime ? r.pillars?.hour : null]
+  const have = new Set(ps.flatMap((p) => (p ? [EL_TH_TO_EN[p.stemElement], EL_TH_TO_EN[p.branchElement]] : [])).filter(Boolean))
+  return CHART_ELEMENT_ORDER.filter((k) => have.has(k)).map((k) => ({ key: k, src: ELEMENT_MASCOT[k], label: `ธาตุ${Object.keys(EL_TH_TO_EN).find((th) => EL_TH_TO_EN[th] === k) ?? ""}` }))
 }
 
 /** ชีตยืนยันก่อนใช้ชี — หน้าตาเดียวกับ SpendConfirmSheet ของศูนย์ QI แต่ "ยืนยัน" ไม่หักชีเอง:
@@ -404,135 +469,4 @@ function ReadingConfirmSheet({ friendName, priceQi, balance, busy, onClose, onCo
   )
 }
 
-/** ชะตาของเพื่อน: อักษรแรกของชื่อ/รูป · ธาตุ + หยาง-หยิน · นักษัตรปีเกิด · เสา 4 ต้น (ไม่มีเสาชั่วโมงเมื่อไม่ทราบเวลา) */
-function ResultHero({ result }: { result: FriendReadingResult }) {
-  if (result.inApp) return <InAppHero result={result} />
-  const pic = (result.friend.pictureUrl ?? "").trim()
-  const el = result.pillars?.day?.stemElement || ""
-  const power = result.chart?.summary?.power === "YIN" ? "หยิน" : result.chart?.summary?.power === "YANG" ? "หยาง" : ""
-  const animal = ZODIAC_TABLE.find((z) => z.branch === result.chart?.yearOfZodiac?.below)?.th ?? ""
-  const birthDate = formatThaiDateAbbr(result.birth.date ?? "")
-  const pillars: Array<[string, FriendPillar | null]> = [
-    ["ปี", result.pillars?.year ?? null],
-    ["เดือน", result.pillars?.month ?? null],
-    ["วัน", result.pillars?.day ?? null],
-    ["ชั่วโมง", result.birth.hasBirthTime ? result.pillars?.hour ?? null : null],
-  ]
-  return (
-    <div className="flex flex-col gap-3">
-      <SectionCard testId="friend-fortune-hero">
-        <div className="flex items-center gap-3">
-          <span className="relative grid size-14 flex-none place-items-center overflow-hidden rounded-full bg-v3-sapphire text-[18px] font-bold text-white">
-            {pic ? <Image src={pic} alt="" fill sizes="56px" style={{ objectFit: "cover" }} /> : <span>{friendInitial({ id: result.friend.id, name: result.friend.name })}</span>}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[18px] font-black leading-6 text-v3-navy" data-testid="friend-fortune-result-name">{result.friend.name}</p>
-            <p className="text-[12px] leading-[18px] text-v3-text-body">
-              {birthDate}{result.birth.hasBirthTime ? "" : " · ไม่ทราบเวลาเกิด"}
-            </p>
-          </div>
-        </div>
-        {(el || animal) && (
-          <div className="mt-3 flex flex-wrap gap-2" data-testid="friend-fortune-tags">
-            {el && <span className="rounded-full bg-v3-sky-tint px-3 py-1 text-[12px] font-bold text-v3-sapphire">ธาตุ{el}{power ? ` ${power}` : ""}</span>}
-            {animal && <span className="rounded-full bg-v3-sky-tint px-3 py-1 text-[12px] font-bold text-v3-sapphire">ปี{animal}</span>}
-          </div>
-        )}
-      </SectionCard>
-
-      <SectionCard className="!rounded-[18px]" testId="friend-fortune-pillars">
-        <div className="grid grid-cols-4 gap-2 text-center">
-          {pillars.map(([label, p]) => (
-            <div key={label} className="flex flex-col items-center gap-1" data-testid={`friend-fortune-pillar-${label === "ปี" ? "year" : label === "เดือน" ? "month" : label === "วัน" ? "day" : "hour"}`}>
-              <span className="text-[11px] font-semibold text-v3-text-muted">{label}</span>
-              {p ? (
-                <>
-                  <span className="text-[22px] font-bold leading-7 text-v3-navy">{p.stem}{p.branch}</span>
-                  <span className="text-[10px] leading-4 text-v3-text-body">{[p.stemElement, p.branchElement].filter(Boolean).join(" · ")}</span>
-                </>
-              ) : (
-                <span className="text-[13px] leading-7 text-v3-text-muted">—</span>
-              )}
-            </div>
-          ))}
-        </div>
-        {!result.birth.hasBirthTime && <p className="mt-2 text-[11px] leading-4 text-v3-text-muted">ไม่ทราบเวลาเกิด จึงไม่แสดงเสาชั่วโมง</p>}
-      </SectionCard>
-    </div>
-  )
-}
-
-/** เพื่อนในแอป (slice 20): ชื่อ/รูป · วันและเดือนเกิด · ธาตุ — ไม่มีเสา 4 ต้น ปีนักษัตร ปีเกิด หรือเวลาเกิด */
-function InAppHero({ result }: { result: FriendReadingResult }) {
-  const pic = (result.friend.pictureUrl ?? "").trim()
-  const dm = (result.birth.dayMonth ?? "").trim()
-  const el = (result.element ?? "").trim()
-  return (
-    <SectionCard testId="friend-fortune-hero">
-      <div className="flex items-center gap-3">
-        <span className="relative grid size-14 flex-none place-items-center overflow-hidden rounded-full bg-v3-sapphire text-[18px] font-bold text-white">
-          {pic ? <Image src={pic} alt="" fill sizes="56px" style={{ objectFit: "cover" }} /> : <span>{friendInitial({ id: result.friend.id, name: result.friend.name })}</span>}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[18px] font-black leading-6 text-v3-navy" data-testid="friend-fortune-result-name">{result.friend.name}</p>
-          {dm && <p className="text-[12px] leading-[18px] text-v3-text-body" data-testid="friend-fortune-daymonth">เกิด {dm}</p>}
-        </div>
-      </div>
-      {el && (
-        <div className="mt-3 flex flex-wrap gap-2" data-testid="friend-fortune-tags">
-          <span className="rounded-full bg-v3-sky-tint px-3 py-1 text-[12px] font-bold text-v3-sapphire">ธาตุ{el}</span>
-        </div>
-      )}
-    </SectionCard>
-  )
-}
-
 export default FriendFortuneScreen
-
-// slice 19 — Figma friends-02-detail (55726:2066): "ความเข้ากันกับคุณ N%" from the newest love reading already run on
-// this friend (GET /api/v2/friends/match), then "ดูดวงคู่กับคุณ<name>" with the love and colleague readings (the
-// existing quota and prices — owner 2026-12-02, no new 10 QI price; the pair screen opens with the friend filled in),
-// then the invite card. A friend with no reading yet shows no percent, never a guessed one.
-function FriendPairSection({ friendId, name }: { friendId: string; name: string }) {
-  const [match, setMatch] = useState<FriendMatchView | null>(null)
-  useEffect(() => {
-    let alive = true
-    void fetch("/api/v2/friends/match").then((r) => (r.ok ? r.json() : null)).then((j) => {
-      if (alive) setMatch(parseMatches(j).get(friendId) ?? null)
-    }).catch(() => undefined)
-    return () => { alive = false }
-  }, [friendId])
-  const pill = matchPill(match)
-  const first = name.trim().split(/\s+/)[0] || name
-  const q = `?friend=${encodeURIComponent(friendId)}`
-  return (
-    <div className="mt-3 flex flex-col gap-3" data-testid="friend-pair-section">
-      {pill && (
-        <div className="v3-shadow-card rounded-[24px] bg-white p-4" data-testid="friend-pair-match">
-          <div className="flex items-center justify-between">
-            <p className="text-[15px] font-bold text-v3-navy">ความเข้ากันกับคุณ</p>
-            <span className="rounded-full px-2.5 py-[5px] text-[13px] font-bold" style={{ color: pill.ink, backgroundColor: `${pill.ink}24` }}>{match?.percent}%</span>
-          </div>
-        </div>
-      )}
-      <div className="v3-shadow-card rounded-[24px] bg-white p-4" data-testid="friend-pair-actions">
-        <p className="mb-2 text-[15px] font-bold text-v3-navy">ดูดวงคู่กับคุณ{first}</p>
-        <Link href={`/v2/service/compatibility/love${q}`} data-testid="friend-pair-love" className="flex items-center justify-between border-b border-[#EEF0F2] py-3">
-          <span><span className="block text-[14px] font-medium text-[#22303F]">ดวงคู่ความรัก</span><span className="block text-[12px] text-[#8C97A3]">ชอบกันได้ไหม ต้องระวังอะไร</span></span>
-          <span aria-hidden className="text-[16px] font-bold text-v3-text-note">›</span>
-        </Link>
-        <Link href={`/v2/service/compatibility/colleague${q}`} data-testid="friend-pair-work" className="flex items-center justify-between py-3">
-          <span><span className="block text-[14px] font-medium text-[#22303F]">ดวงคู่การงาน</span><span className="block text-[12px] text-[#8C97A3]">ร่วมงานกันแล้วรุ่งหรือชนกัน</span></span>
-          <span aria-hidden className="text-[16px] font-bold text-v3-text-note">›</span>
-        </Link>
-      </div>
-      <Link href="/v2/qi/referral" data-testid="friend-pair-invite" className="flex items-center gap-3 rounded-[18px] bg-[#EAF3FF] p-4">
-        <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-bold text-[#1455A4]">ชวนเพื่อนมาดูดวง รับคนละ 50 QI</span>
-          <span className="block text-[12px] text-[#5A6673]">เพื่อนที่สมัครใหม่รับ 30 QI ใช้ดูดวงได้ทันที</span>
-        </span>
-        <span aria-hidden className="text-[16px] font-bold text-[#1455A4]">›</span>
-      </Link>
-    </div>
-  )
-}
