@@ -397,6 +397,7 @@ export function FriendFortuneScreen({ friendId }: { friendId: string }) {
           <SheetShell label="ลบเพื่อน" onClose={() => !removeBusy && setRemoving(false)}>
             <h2 className="text-center text-[18px] font-bold leading-7 text-v3-navy" data-testid="friend-fortune-remove-title">ลบ{name}ออกจากรายชื่อเพื่อน?</h2>
             <p className="mt-1 text-center text-[13px] leading-5 text-v3-text-body">ดวงที่เปิดดูไว้จะหายไปจากรายชื่อของคุณ</p>
+            <p className="text-center text-[13px] leading-5 text-v3-text-body" data-testid="friend-fortune-remove-no-refund">สิทธิ์ดูฟรีที่ใช้ไปแล้วจะไม่คืน</p>
             {removeError && <p className="mt-3 text-center text-[12px] font-bold text-v3-error">ลบไม่สำเร็จ ลองใหม่อีกครั้ง</p>}
             <div className="mt-4 flex flex-col gap-2">
               <KitButton onClick={() => void removeFriend()} disabled={removeBusy} testId="friend-fortune-remove-confirm">{removeBusy ? "กำลังลบ…" : "ลบเพื่อน"}</KitButton>

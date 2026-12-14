@@ -420,6 +420,7 @@ export function FriendsListScreen() {
             <div className="flex flex-col gap-3" data-testid="friends-manage-confirm">
               <p className="text-center text-[15px] font-bold leading-5 text-v3-navy">ลบเพื่อนคนนี้?</p>
               <p className="text-center text-[13px] leading-5 text-v3-text-body">ข้อมูลของ {friendName(manage)} จะถูกลบ กู้คืนไม่ได้</p>
+              <p className="-mt-2 text-center text-[13px] leading-5 text-v3-text-body" data-testid="friends-manage-no-refund">สิทธิ์ดูฟรีที่ใช้ไปแล้วจะไม่คืน</p>
               {deleteError && <p role="alert" data-testid="friends-manage-error" className="text-center text-[13px] font-medium text-v3-error">ลบไม่สำเร็จ ลองใหม่อีกครั้ง</p>}
               <div className="flex gap-3">
                 <button type="button" onClick={() => setConfirming(false)} disabled={deleting} data-testid="friends-manage-cancel"
