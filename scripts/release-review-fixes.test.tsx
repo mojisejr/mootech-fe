@@ -124,20 +124,20 @@ describe('chat', () => {
 const person = { displayName: 'เพื่อน', elementTh: 'ดิน', birthDate: '1990-03-15', birthTime: '09:30', chart: { birthDate: '1990-03-15' } }
 const pairRow = (over: Record<string, unknown>) => ({
   result: JSON.stringify({ me: {}, you: person, pairMatch: { overall: { percent: 60, grade: 'B' }, persons: { a: {}, b: person } } }),
-  type: 'COLLEAGUE', user_name: 'ฉัน', friend_name: 'เพื่อน', friend_is_member: false, friend_member_id: '', ...over,
+  type: 'COLLEAGUE', user_name: 'ฉัน', friend_name: 'เพื่อน', friend_is_member: false, friend_member_id: '', friend_row_id: 'f1', ...over,
 })
 const pair = async (over: Record<string, unknown>) => { h.rows = [pairRow(over)]; return call(pairRoute, { method: 'GET', query: { id: 'm1' } }) }
 
 describe('a result that outlives its friend', () => {
-  it('R3 · pair: the friend row is gone → no birth, no chart, and no in-app label; the reading stays', async () => {
-    const r = await pair({ friend_is_member: null, friend_member_id: null, friend_name: null })
-    expect(r.statusCode).toBe(200)
-    expect(r.body.result).not.toContain('1990')
-    expect(r.body.result).not.toContain('09:30')
-    const you = JSON.parse(r.body.result).you
-    expect(you).toEqual({ displayName: 'เพื่อน', elementTh: 'ดิน' })
-    expect(personBirthLine(you)).toBe('')
-    expect(JSON.parse(r.body.result).pairMatch.overall.percent).toBe(60)
+  // Slice 31, D9 (owner 2026-12-13) replaced "the reading stays": once the friend is removed, the result is gone too.
+  it('R3 · pair: the friend row is gone → 404, and nothing of the friend is sent', async () => {
+    const r = await pair({ friend_is_member: null, friend_member_id: null, friend_name: null, friend_row_id: null })
+    expect(r.statusCode).toBe(404)
+    expect(JSON.stringify(r.body)).not.toContain('1990')
+    expect(JSON.stringify(r.body)).not.toContain('09:30')
+  })
+  it('the stripped person block still has no birth line (used by a gone friend in the colleague result)', () => {
+    expect(personBirthLine({ displayName: 'เพื่อน', elementTh: 'ดิน' })).toBe('')
   })
   it('pair: a friend the member typed in keeps their birth; a friend in the app does not', async () => {
     expect((await pair({})).body.result).toContain('1990-03-15')

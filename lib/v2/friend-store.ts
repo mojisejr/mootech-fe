@@ -182,6 +182,16 @@ export async function createFriend(input: CreateFriendInput): Promise<CreateFrie
   try {
     const row = await db.transaction(async (tx) => {
       await lockFriendAddsFor(tx, input.userId)
+      // slice 31: two quick picks of one friend in the app make one row. The second waits on the lock above and
+      // then finds the first's row here, so it neither adds a row nor uses a second place in the list.
+      if (input.memberId) {
+        const [already] = await tx
+          .select()
+          .from(memberWithFriend)
+          .where(and(eq(memberWithFriend.userId, input.userId), eq(memberWithFriend.isMember, true), eq(memberWithFriend.memberId, input.memberId)))
+          .limit(1)
+        if (already) return already
+      }
       const [c] = await tx
         .select({ n: sql<number>`count(*)::int` })
         .from(memberWithFriend)

@@ -8,6 +8,7 @@ import { db } from '@/lib/db'
 import { memberWithFriend, user } from '@/lib/db/schema'
 import { resolveRouteMember } from '@/lib/v2/resolve-user'
 import { MEMBER_FRIEND_MARKER } from '@/lib/v2/friend-store'
+import { accountGone } from '@/lib/v2/friend-privacy'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' })
@@ -31,30 +32,31 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         .from(user)
         .where(eq(user.userId, row.memberId))
         .limit(1)
-      if (friend) {
-        return res.status(200).json({
-          id: row.id,
-          user_id: row.userId,
-          name: friend.name,
-          surname: friend.surname,
-          picture_url: friend.pictureUrl,
-          create_at: friend.createAt,
-          update_at: friend.updateAt,
-          // slice 11 (owner, 2026-12-01): a member friend's birth stays on the server — the engine reads it
-          // from their own profile (lib/matching/calculate-flow); the member who picked them sees name + photo.
-          dob: '',
-          time: '',
-          is_remember_time: false,
-          gender: friend.gender,
-          place_name: friend.placeName,
-          is_member: true,
-          // not the friend's user_id (hardening slice 1): clients only test it against ''
-          member_id: MEMBER_FRIEND_MARKER,
-        })
-      }
+      // slice 31: a member friend whose account is gone answers like a row that does not exist; the row's own copy
+      // of their birth is never sent
+      if (!friend || (await accountGone(row.memberId))) return res.status(200).json(null)
+      return res.status(200).json({
+        id: row.id,
+        user_id: row.userId,
+        name: friend.name,
+        surname: friend.surname,
+        picture_url: friend.pictureUrl,
+        create_at: row.createAt,
+        update_at: row.updateAt,
+        // slice 11 (owner, 2026-12-01): a member friend's birth stays on the server — the engine reads it
+        // from their own profile (lib/matching/calculate-flow); the member who picked them sees name + photo.
+        dob: '',
+        time: '',
+        is_remember_time: false,
+        gender: friend.gender,
+        place_name: '', // slice 31: a member's place is their birth province, which stays on the server
+        is_member: true,
+        // not the friend's user_id (hardening slice 1): clients only test it against ''
+        member_id: MEMBER_FRIEND_MARKER,
+      })
     }
 
-    // non-member (or member with missing user row): return the local row in NestJS entity shape
+    // non-member: return the local row in NestJS entity shape
     return res.status(200).json({
       id: row.id,
       user_id: row.userId,
