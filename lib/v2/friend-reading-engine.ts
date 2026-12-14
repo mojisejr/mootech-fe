@@ -51,3 +51,55 @@ export async function postFriendEssence(rawInput: unknown, base: string): Promis
     clearTimeout(timer)
   }
 }
+
+/** slice 36: the four skill scores of ดวงฉัน's blue card — numbers only. domain-power's `basis` (pillar codes) and its
+ *  `interpretation` are not passed on: an in-app friend never sees the chart. */
+export type FriendSkills = { wealth: number | null; career: number | null; friends: number | null; learning: number | null }
+/** slice 36: what the friend page adds to the essence, from the same engine calls ดวงฉัน makes. Each part is
+ *  best-effort: a call that fails or is slow leaves its part null and the page leaves that part out. It never blocks
+ *  the reading, so it never decides whether a member is charged. */
+export type FriendExtras = { skills: FriendSkills | null; tagline: string | null; work: string | null; careerElement: string | null }
+
+const SKILL_KEYS = ['wealth', 'career', 'friends', 'learning'] as const
+const scoreOf = (v: unknown): number | null => {
+  const s = (v as { score?: unknown } | null | undefined)?.score
+  return typeof s === 'number' && Number.isFinite(s) ? Math.max(0, Math.min(100, s)) : null
+}
+const textOf = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null)
+
+async function postJson(path: string, body: unknown, base: string): Promise<unknown> {
+  const ac = new AbortController()
+  const timer = setTimeout(() => ac.abort(), CALL_TIMEOUT_MS)
+  try {
+    const r = await baziFetch(`${base}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: ac.signal,
+    })
+    if (!r.ok) throw new Error(`${path} failed (${r.status})`)
+    return await r.json()
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** domain-power, element-summary and career-finance for the friend's birth (rawInput as toBaziInput builds it) */
+export async function postFriendExtras(rawInput: unknown, base: string): Promise<FriendExtras> {
+  const [dp, es, cf] = await Promise.allSettled([
+    postJson('/api/bazi/domain-power', rawInput, base),
+    postJson('/api/bazi/element-summary', { person: rawInput }, base),
+    postJson('/api/reading/career-finance', rawInput, base),
+  ])
+  const powers = dp.status === 'fulfilled' ? (dp.value as { domainPower?: Record<string, unknown> } | null)?.domainPower : null
+  const skills = powers && typeof powers === 'object'
+    ? (Object.fromEntries(SKILL_KEYS.map((k) => [k, scoreOf(powers[k])])) as FriendSkills)
+    : null
+  const career = cf.status === 'fulfilled' ? (cf.value as { career?: { essence?: unknown; doElement?: unknown } | null } | null)?.career : null
+  return {
+    skills: skills && SKILL_KEYS.some((k) => skills[k] !== null) ? skills : null,
+    tagline: es.status === 'fulfilled' ? textOf((es.value as { tagline?: unknown } | null)?.tagline) : null,
+    work: textOf(career?.essence),
+    careerElement: textOf(career?.doElement),
+  }
+}

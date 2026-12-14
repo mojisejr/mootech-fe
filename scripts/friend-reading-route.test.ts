@@ -14,6 +14,10 @@
 //   FR11 สวิตช์ปิด (ค่าตั้งต้น) → GET ไม่มีราคา · POST 503 ไม่แตะ DB/engine
 //   FR13 (slice 31) a reservation another tap is still paying for is not an opening: 409 plan_changed, no reading,
 //        no spend · a reservation left by a dead request is a paid opening again (30 QI, spend sent with once)
+//   FR14 (slice 36) the quote (GET) carries no skill score, tagline, work text or reading, and calls no engine
+//        reading · POST adds them best-effort: skill scores as numbers only (no pillar basis, no interpretation),
+//        work from career-finance inside the prediction · in-app friends get them without bold labels · the extra
+//        calls failing still opens and charges as before (they never decide a charge)
 //   FR12 (slice 26 · D1, slice 27) เพื่อนในแอป → ป้ายตัวหนาทุกป้าย (รวมป้ายไทยล้วน เช่น **มะโรง×จอ**) ถูกตัดจากทุกช่อง · เพื่อนที่กรอกเองได้ป้ายครบ
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
@@ -33,6 +37,9 @@ const h = vi.hoisted(() => ({
   calcOk: true,
   essenceOk: true,
   essence: null as unknown,
+  /** slice 36: domain-power / element-summary / career-finance answer (false → 500) */
+  extrasOk: true,
+  tagline: 'สายน้ำที่ปรับตัวได้',
   share: null as null | { element: boolean; birthday: boolean; match: boolean },
   spendStatus: 200,
   walletQi: 120,
@@ -68,6 +75,9 @@ vi.mock('@/lib/bazi/fetch', () => ({
     const json = (b: unknown, status = 200) => ({ ok: status < 400, status, json: async () => b })
     if (u.includes('/api/qi/wallet')) return json({ qi: h.walletQi })
     if (u.includes('/api/reading/reading-essence')) return h.essenceOk ? json(h.essence ?? ESSENCE) : json({ error: 'boom' }, 500)
+    if (u.includes('/api/bazi/domain-power')) return h.extrasOk ? json(DOMAIN_POWER) : json({ error: 'boom' }, 500)
+    if (u.includes('/api/bazi/element-summary')) return h.extrasOk ? json({ dayMaster: '癸', dayGanzhi: '癸丑', elementTh: 'น้ำ', tagline: h.tagline }) : json({ error: 'boom' }, 500)
+    if (u.includes('/api/reading/career-finance')) return h.extrasOk ? json(CAREER) : json({ error: 'boom' }, 500)
     if (u.includes('/api/qi/spend')) return h.spendStatus === 200 ? json({ code: 'friend_reading', spentQi: 30, qi: 7 }) : json({ error: h.spendStatus === 409 ? 'แต้ม Qi ไม่พอ' : 'boom' }, h.spendStatus)
     return json({}, 404)
   }),
@@ -155,6 +165,13 @@ const CALC = {
     hour: { stem: '戊', branch: '午', stemElement: 'ดิน', branchElement: 'ไฟ' },
   },
 }
+const DOMAIN_POWER = { domainPower: {
+  wealth: { score: 47.78, band: 'balanced', basis: ['癸丑|壬子'] },
+  career: { score: 50, band: 'balanced', basis: ['癸丑'] },
+  friends: { score: 120, band: 'strong', basis: ['癸丑'], interpretation: 'สนิทใจกับเพื่อนเก่า' },
+  learning: { score: 'x', band: 'weak' },
+} }
+const CAREER = { career: { doElement: 'ดิน', avoidElement: 'ทอง', essence: '**อาชีพ/ธุรกิจ ธาตุดิน** ซื้อขายที่ดิน', context: 'ดิถีธาตุน้ำ · เดือนธาตุน้ำ → ธาตุดิน' } }
 const ESSENCE = { prediction: { personality: 'P', habit: 'H', love: 'L' }, cautions: ['c1'], deity: 'D', luck: { year: { label: 'Y', text: 'yt' }, month: null } }
 const friend = (over: Record<string, unknown> = {}) => ({
   id: 'f1', userId: ME, name: 'สมศรี', surname: '', pictureUrl: null, memberId: '', member: '',
@@ -206,6 +223,8 @@ beforeEach(() => {
   h.calcOk = true
   h.essenceOk = true
   h.essence = null
+  h.extrasOk = true
+  h.tagline = 'สายน้ำที่ปรับตัวได้'
   h.share = null
   h.spendStatus = 200
   h.walletQi = 120
@@ -366,7 +385,7 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
     expect(body.ok).toBe(true)
     expect(body.charge).toEqual({ basis: 'qi', qi: 30 })
     expect(body.balance).toBe(7)
-    expect(body.reading).toEqual(ESSENCE)
+    expect(body.reading).toEqual({ ...ESSENCE, prediction: { ...ESSENCE.prediction, work: CAREER.career.essence } }) // slice 36: work from career-finance
     expect(body.pillars.day.stem).toBe('癸')
     expect(body.friend.name).toBe('สมศรี')
     const spend = engineCalls('/api/qi/spend')
@@ -542,7 +561,7 @@ describe('POST /api/v2/friends/reading — คำนวณแล้วค่อ�
     expect(body.inApp).toBe(true)
     expect(body.birth).toEqual({ dayMonth: '29 ก.พ.' })
     expect(body.element).toBe('น้ำ')
-    expect(body.reading).toEqual(ESSENCE)
+    expect(body.reading).toEqual({ ...ESSENCE, prediction: { ...ESSENCE.prediction, work: 'ซื้อขายที่ดิน' } }) // slice 36: work, its label cut
     expect(body).not.toHaveProperty('pillars')
     expect(body).not.toHaveProperty('chart')
     const raw = JSON.stringify(body)
@@ -630,6 +649,57 @@ describe('slice 26 · D1 ป้ายผังดวงในคำทำนา�
     h.essence = LABELLED
     const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
     expect(out.status).toBe(200)
-    expect((out.body as Body).reading).toEqual(LABELLED)
+    expect((out.body as Body).reading).toEqual({ ...LABELLED, prediction: { ...LABELLED.prediction, work: CAREER.career.essence } }) // slice 36: labels kept
+  })
+})
+
+describe('slice 36 · the friend page as in Figma', () => {
+  it('🔴 FR14 the quote carries no skill score, tagline, work or reading, and asks the engine for none', async () => {
+    h.membership = PRO
+    const out = await call('GET', { id: 'f1' })
+    expect(out.status).toBe(200)
+    for (const k of ['skills', 'tagline', 'careerElement', 'reading', 'chart', 'pillars']) expect(out.body).not.toHaveProperty(k)
+    expect(h.calls.filter((c) => !c.url.includes('/api/qi/wallet'))).toEqual([])
+  })
+
+  it('🔴 FR14 POST: skill scores as numbers only, tagline, work from career-finance inside the prediction', async () => {
+    h.membership = PRO
+    const out = await call('POST', { body: { id: 'f1', priceQi: 0 } })
+    expect(out.status).toBe(200)
+    const body = out.body as Body & { skills: unknown; tagline: unknown; careerElement: unknown; reading: { prediction: Record<string, unknown> } }
+    expect(body.skills).toEqual({ wealth: 47.78, career: 50, friends: 100, learning: null })
+    expect(body.tagline).toBe('สายน้ำที่ปรับตัวได้')
+    expect(body.careerElement).toBe('ดิน')
+    expect(body.reading.prediction).toEqual({ ...ESSENCE.prediction, work: CAREER.career.essence })
+    const raw = JSON.stringify(body)
+    expect(raw).not.toContain('癸丑|壬子') // domain-power's pillar basis
+    expect(raw).not.toContain('สนิทใจกับเพื่อนเก่า') // its interpretation
+    expect(raw).not.toContain('เดือนธาตุน้ำ') // career-finance's context names the chart
+    expect(engineCalls('/api/bazi/element-summary')[0].body).toMatchObject({ person: { birthDate: '1995-06-15' } })
+  })
+
+  it('🔴 FR14 in-app friend: the work text and tagline lose their bold labels like the rest of the reading', async () => {
+    h.friendRow = friend({ memberId: 'friend-account', dob: '', time: '', gender: null })
+    h.userRow = { name: 'มานพ', dob: '1988-02-29', time: '07:15', gender: 'MALE', placeName: '', isRememberTime: true, pictureUrl: null }
+    h.slots.pair = true
+    h.tagline = '**ดิถี 癸 (น้ำ)** สายน้ำที่ปรับตัวได้'
+    const out = await call('POST', { body: { id: 'f1', priceQi: 0 } })
+    const body = out.body as { reading: { prediction: { work?: string } }; tagline: unknown }
+    expect(body.reading.prediction.work).toBe('ซื้อขายที่ดิน')
+    expect(body.tagline).toBe('สายน้ำที่ปรับตัวได้')
+    const raw = JSON.stringify(body)
+    expect(raw).not.toContain('**')
+    expect(raw).not.toContain('癸丑')
+  })
+
+  it('🔴 FR14 the extra calls failing still opens and charges once; the page just has no skills', async () => {
+    h.extrasOk = false
+    const out = await call('POST', { body: { id: 'f1', priceQi: 30 } })
+    expect(out.status).toBe(200)
+    const body = out.body as Body & { skills: unknown; reading: unknown }
+    expect(body.charge).toEqual({ basis: 'qi', qi: 30 })
+    expect(body.skills).toBeNull()
+    expect(body.reading).toEqual(ESSENCE)
+    expect(engineCalls('/api/qi/spend').length).toBe(1)
   })
 })

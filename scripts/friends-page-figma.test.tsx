@@ -174,9 +174,10 @@ describe('the list', () => {
 
 describe('the friend page and the pair screen', () => {
   it('match card, love and work pair buttons with the friend filled in, the invite card, and ส่วนตัว on 403', () => {
-    const d = src('features/v2-friends/components/FriendFortuneScreen.tsx')
-    expect(d).toContain('href={`/v2/service/compatibility/love${q}`}')
-    expect(d).toContain('href={`/v2/service/compatibility/colleague${q}`}')
+    // slice 36: the pair and match cards moved to FriendDestinyParts with the ดวงฉัน layout
+    const d = src('features/v2-friends/components/FriendFortuneScreen.tsx') + src('features/v2-friends/components/FriendDestinyParts.tsx')
+    expect(d).toContain('href: `/v2/service/compatibility/love${q}`')
+    expect(d).toContain('href: `/v2/service/compatibility/colleague${q}`')
     expect(d).toContain('ความเข้ากันกับคุณ')
     expect(d).toContain('quoteStatus === 403 ? "เพื่อนคนนี้ตั้งค่าเป็นส่วนตัว"')
     const c = src('features/v2-service/components/CompatibilityScreen.tsx')

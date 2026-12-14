@@ -31,10 +31,10 @@ import { TopBarBell } from "@/features/v2-shell/components/TopBarBell"
 import { TopBarAvatar } from "@/features/v2-shell/components/TopBarAvatar"
 import { shareAsInvite } from "@/lib/v2/share-invite"
 import { ShareCard, ShareStage, type ShareSkill } from "@/features/v2-share/components/ShareCard"
-import { GRADE_STEP_COLOR, type GradeStep } from "@/lib/v2/grade-scale"
 import { stemEnLabel, branchZodiacEn } from "@/lib/bazi/element-colors"
 import { encodeBaziShare, type BaziSharePayload, type BaziPillar, type BaziLuckCard, type BaziYearCard, type BaziElement } from "@/lib/v2/bazi-share"
 import { renderBoldSegments } from "@/features/v2-share/components/BoldText"
+import { DOMAIN_ICON, DOMAIN_ORDER, DOMAIN_TH, EL_TH_TO_EN, ELEMENT_CAREERS, ELEMENT_MASCOT, MASCOT_FALLBACK, gradeStyle, polarityOf, summarizeCautions } from "@/features/v2-destiny/destiny-parts"
 
 // engine `element-summary` returns advice as OBJECTS ({key,label,text}), not strings — the earlier
 // `advice: string[]` typing was wrong and rendering the object as a React child crashed the whole page
@@ -130,54 +130,6 @@ export type DestinyData = {
   luck?: { year?: { label?: string | null; text?: string | null } | null; month?: { label?: string | null; text?: string | null } | null } | null
 }
 
-// ป้ายตามดีไซน์ Figma: สกิลเรียกทรัพย์ (การเงิน) · สกิลสัมพันธ์ (เพื่อน) — แถวที่สองในดีไซน์
-// อ่านได้ไม่คลีย์ ("ตัวกิ๊บ") จึงยังใช้ป้าย engine ของ career/learning (ดู docs/duang-chan-spec.md)
-// ป้าย 4 ด้านตาม Figma hero (node 55349:3104–3153)
-const DOMAIN_TH: Record<string, string> = {
-  wealth: "สกิลเรียกทรัพย์",
-  career: "ตัวท็อป",
-  friends: "สกิลอินฟลู",
-  learning: "สกิลเรียนรู้",
-}
-// ไอคอน 4 ด้านจริงจาก Figma (svg export node 55349:3105/3130/3142/3154)
-// career: node เดิมเป็นหัวใจ → ใช้ดาว (ตัวท็อป) ให้สื่อความหมายตรง
-const DOMAIN_ICON: Record<string, string> = {
-  wealth: "/images/v2/destiny/icons/wealth.svg",
-  career: "/images/v2/destiny/ic-star.png",
-  friends: "/images/v2/destiny/icons/friends.svg",
-  learning: "/images/v2/destiny/icons/learning.svg",
-}
-// อาชีพเด่นตามธาตุ day-master (五行職業) — derive per-chart (เปลี่ยนตามธาตุของแต่ละคน)
-// TODO(engine): matchCareer จริงพิจารณา strength/month ด้วย; ตอนนี้ใช้ธาตุ day-master
-const ELEMENT_CAREERS: Record<string, string[]> = {
-  wood: ["การศึกษา", "สิ่งทอ", "กระดาษ", "เฟอร์นิเจอร์", "เกษตร/ป่าไม้", "สุขภาพ", "สิ่งพิมพ์"],
-  fire: ["พลังงาน", "ไฟฟ้า", "อาหาร", "ความงาม", "บันเทิง", "การตลาด", "โฆษณา"],
-  earth: ["อสังหาฯ", "ก่อสร้าง", "เกษตร", "ประกันภัย", "เซรามิก", "ที่ปรึกษา", "เหมืองแร่"],
-  metal: ["การเงิน", "โลหะ", "เทคโนโลยี", "ยานยนต์", "อัญมณี", "เครื่องมือแพทย์", "เครื่องจักร"],
-  water: ["การค้า", "โลจิสติกส์", "ท่องเที่ยว", "สื่อสาร", "ประมง", "เครื่องดื่ม", "การเงินระหว่างประเทศ"],
-}
-// ธาตุไทย → key อังกฤษของ ELEMENT_CAREERS (engine career-finance คืนธาตุไทย เช่น "ไฟ")
-const EL_TH_TO_EN: Record<string, string> = { "ไม้": "wood", "ไฟ": "fire", "ดิน": "earth", "ทอง": "metal", "น้ำ": "water" }
-// ลำดับแถว hero ตายตัวตาม Figma (เรียกทรัพย์ → ตัวท็อป → อินฟลู → เรียนรู้) ไม่ sort ตามคะแนน
-const DOMAIN_ORDER = ["wealth", "career", "friends", "learning"]
-// หยิน/หยาง จากราศีวัน (甲乙丙丁戊己庚辛壬癸) — คู่ = หยิน
-const YIN_STEMS = new Set(["乙", "丁", "己", "辛", "癸"])
-function polarityOf(dayMaster?: string): string {
-  if (!dayMaster) return ""
-  return YIN_STEMS.has(dayMaster[0]) ? "หยิน" : "หยาง"
-}
-// เกรดละเอียด 10 ขั้น ตามสเกลดีไซน์ Figma (lib/v2/grade-scale.ts GRADE_STEP_COLOR) — เดิม 4 ช่วงกว้างไป
-// (ฟิว 2026-09-21: 15% เป็น C-, 63% เป็น C+ กว้างไป). ตอนนี้: 15%→D-, 63%→B-. สีพิลใช้ ink ของแต่ละขั้น
-// (saturated), อักษรเข้มเฉพาะไลม์/เขียวอ่อนที่สว่าง (C+ #CDDC39, B- #8BC34A) ให้อ่านชัด.
-function gradeStyle(score: number): { grade: string; color: string; badgeText: string } {
-  const s = Math.max(0, Math.min(100, score))
-  const step: GradeStep =
-    s >= 90 ? "A" : s >= 80 ? "B+" : s >= 70 ? "B" : s >= 60 ? "B-" :
-    s >= 50 ? "C+" : s >= 45 ? "C" : s >= 40 ? "C-" : s >= 35 ? "D+" :
-    s >= 25 ? "D" : "D-"
-  const darkInk = step === "C+" || step === "B-"
-  return { grade: step, color: GRADE_STEP_COLOR[step].ink, badgeText: darkInk ? "#374151" : "#ffffff" }
-}
 const ELEMENT_TH: Record<string, string> = {
   wood: "ไม้",
   fire: "ไฟ",
@@ -339,14 +291,6 @@ function LuckStrips({ tl, daYun }: { tl: LifeTimeline; daYun?: DaYun[] | null })
     </section>
   )
 }
-// มาสคอต 5 ธาตุจาก designer (Drive "ตัวละคร 5 ธาตุ", 256px พื้นโปร่ง) — manifest ใน duang-chan-spec.md
-const ELEMENT_MASCOT: Record<string, string> = {
-  wood: "/images/v2/destiny/el-wood.png",
-  fire: "/images/v2/destiny/el-fire.png",
-  earth: "/images/v2/destiny/el-earth.png",
-  metal: "/images/v2/destiny/el-metal.png",
-  water: "/images/v2/destiny/el-water.png",
-}
 // #2 (แก้รอบ 2): ตำแหน่งไอคอนธาตุที่ "ล้อม" รูปมาสคอต (relative กับกรอบรูป 168×220) — มุม+ข้าง เว้นล่างกลาง (avatar ซ้อน)
 const ELEMENT_SLOTS: Array<React.CSSProperties> = [
   { top: "2px", left: "-16px" },
@@ -375,7 +319,6 @@ function gradeOf(score: number): string {
   return "C"
 }
 
-const MASCOT_FALLBACK = "/images/v2/destiny/mascot-card@2x.png"
 // การ์ดมาสคอตไม่มีวันว่าง: โชว์ fallback ก่อนเสมอ แล้ว preload มาสคอตจริงเบื้องหลัง
 // สลับให้ก็ต่อเมื่อโหลดสำเร็จ (proxy บาง ganzhi ช้า/502 → คงเห็น fallback แทนกล่องเปล่า)
 function MascotImage({ src, alt, className }: { src: string | null; alt: string; className?: string }) {
@@ -917,15 +860,8 @@ export function DestinyScreen({ previewData }: { previewData?: DestinyData } = {
     // 🔴 engine ส่ง cautions มายาวมาก + มีก้อน "ช่วงวัยจร/พยากรณ์รายปี" หลุดมาปน (ควรอยู่ใน Life Path)
     // + ติด markdown **bold** ดิบ ⇒ หน้า destiny ต้องโชว์แค่ "สรุป": แตกเป็นข้อย่อย ตัด noise ตัดความยาว จำกัดจำนวน
     const fromEngine = data?.cautions ?? []
-    const NOISE = /ช่วงวัย|ยุคทอง|ยุคจร|พยากรณ์รายปี|เฝ้าระวัง อายุ|ปีปัจจุบัน|เกรด \d|พ\.ศ\.|ค\.ศ\.|→|อายุ \d/
-    // ซินแสนุ้ย 2026-09-14 (รูป 7): "เอาแต่ความหมาย ไม่ต้องโชว์หัว" (กะโง้ว / ระกา×มะเมีย / เถาะ×ระกา)
-    // engine ประกอบเป็น "**ชื่อปะทะ** คำอธิบาย" (blockToParagraph) → ตัดหัวข้อ **...** นำหน้าออก เหลือเฉพาะคำอธิบาย.
-    const clean = fromEngine
-      .flatMap((c) => (typeof c === "string" ? c.split(/\n{2,}|\s*·\s*/) : [])) // แตกทั้งย่อหน้า (\n\n) และ "·"
-      .map((s) => s.replace(/^\s*\*\*[^*]+\*\*\s*/, "").replace(/\*\*/g, "").trim()) // ตัด **หัวข้อ** นำหน้า แล้วลบ ** ที่เหลือ
-      .filter((s) => s.length > 0 && !NOISE.test(s) && !/^\(\d\)\s/.test(s) /* ป้ายเกรดวัยจร เช่น (0) เฝ้าระวัง หลุดมาจากการแตก · */)
-      .map((s) => (s.length > 140 ? s.slice(0, 140).replace(/\s+\S*$/, "") + "…" : s))
-    if (clean.length > 0) return clean.slice(0, 4)
+    const clean = summarizeCautions(fromEngine)
+    if (clean.length > 0) return clean
     const out: string[] = []
     const missing = data?.calculatedState?.elementAnalysis?.missingElements ?? []
     if (missing.length > 0) out.push(`ธาตุที่ยังพร่อง: ${missing.map((e) => ELEMENT_TH[e] ?? e).join(" · ")} — ควรเสริมให้สมดุล`)
