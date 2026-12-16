@@ -13,9 +13,7 @@ import { Menubar } from "@/features/v2-shell/components/Menubar"
 import { useCardGate } from "@/features/v2-shell/hooks/useCardGate"
 import { useActionCooldown } from "@/lib/useActionCooldown"
 import { useV2Tier } from "@/features/auth/hooks/useV2Tier"
-import { useCurrentUser } from "@/lib/auth/use-current-user"
-import { useHasMounted } from "@/lib/hooks/use-has-mounted"
-import { useLoadingTimeout } from "@/lib/hooks/use-loading-timeout"
+import { useV2AuthGate } from "@/features/auth/hooks/useV2AuthGate"
 import { useShake } from "@/lib/hooks/use-shake"
 import { SiamsiRitual } from "@/features/v2-fortune/components/SiamsiRitual"
 import { SiamsiHistory, SiamsiReviewBox } from "@/features/v2-fortune/components/SiamsiHistory"
@@ -65,10 +63,11 @@ const SECTIONS: { key: TopicKey; label: string; dot: string }[] = [
 const CAT_STYLE: Record<string, string> = { ดี: "bg-[#FBF3DE] text-[#B08A3B]", กลาง: "bg-[#E6F1EC] text-[#3F6F5D]", เตือน: "bg-[#F6E3E1] text-[#8E3B36]" }
 
 export default function FortuneSagePage() {
-  const { status: authStatus } = useCurrentUser() // 'loading' | 'authed' | 'anon' — ไม่ login กดเสี่ยงทายไม่ได้
-  // #246-style escape: authStatus ค้าง 'loading' เกิน 8 วิ → โชว์การ์ดเข้าสู่ระบบแทนปุ่มที่กดไม่ได้
-  const mounted = useHasMounted()
-  const identityStuck = useLoadingTimeout(mounted && authStatus === "loading", 8000)
+  // 'loading' | 'authed' | 'anon' — ไม่ login กดเสี่ยงทายไม่ได้
+  // #246-style escape: ค้าง 'loading' เกิน 8 วิ → โชว์การ์ดเข้าสู่ระบบแทนปุ่มที่กดไม่ได้
+  const { status, showLoading, identityStuck } = useV2AuthGate({ escapeAfterMs: 8000 })
+  // the first client paint stays on the server's 'loading' (the login cookie is invisible to SSR)
+  const authStatus = showLoading ? "loading" : status
   const cd = useActionCooldown("fortune:sage") // กันบอทยิงรัว 10 วิ
   const { tier, loading: tierLoading } = useV2Tier() // PRO = เซียมซี/Oracle ไม่จำกัด
   const cardUnlimited = tier === "PRO"

@@ -1,5 +1,8 @@
 [
   "/v2",
+  "/v2/fortune/sage",
   "/v2/login",
-  "/v2/register"
+  "/v2/register",
+  "/v2/shop/checkout",
+  "/v2/shop/qrcode"
 ]

@@ -65,6 +65,10 @@ const STATE_MAP: Record<string, Seed[]> = {
   // client first paint renders LoginView (redirecting=false pre-mount) while the server renders the
   // loading gate — proven by the mutant catching it. (Fixed code holds both on the loading gate.)
   "/v2/login": [{ authed: false, mismatch: false }, { authed: true, mismatch: true }],
+  // /v2/shop/qrcode takes only the anon redirect from the gate, so its first paint never differs.
+  "/v2/fortune/sage": [{ authed: true, mismatch: true }, { authed: false, mismatch: false }],
+  "/v2/shop/checkout": [{ authed: true, mismatch: true }, { authed: false, mismatch: false }],
+  "/v2/shop/qrcode": [{ authed: true, mismatch: false }, { authed: false, mismatch: false }],
   "/v2/register": [{ authed: true, mismatch: true }, { authed: false, mismatch: false }],
 };
 
