@@ -824,13 +824,15 @@ export function startTaisui(root: HTMLElement, api: TaisuiApi): () => void {
     const k = offerKind()
     if (k === 'sell' || fitted) return
     fitted = true
-    if (proImg) proImg.hidden = true
+    // 2026-12-17 (owner): a Plus member sees the Pro picture too, with the Plus note under it; only Pro sees neither
+    if (proImg && k !== 'upgrade') proImg.hidden = true
     if (k === 'upgrade') {
-      $('adProCard').hidden = false
+      $('adProCard').hidden = !!proImg
       $('adOff').textContent = `อัปเกรด ลด ${api.proOffer.percentOff}%`
       const t = root.querySelector('#adProCard b'); if (t) t.textContent = 'อัปเกรดเป็น Mumate Pro รายปี'
       proBtn.textContent = 'อัปเกรดเป็น Pro'
       $('adProList').after(el('small', 'upNote', 'สิทธิ์ Plus ที่เหลือจะสิ้นสุดเมื่ออัปเกรด หน้าชำระเงินแจ้งอีกครั้งก่อนจ่าย'))
+      if (proImg) { const n = el('small', 'upNote imgNote', 'สิทธิ์ Plus ที่เหลือจะสิ้นสุดเมื่ออัปเกรด หน้าชำระเงินแจ้งอีกครั้งก่อนจ่าย'); proImg.after(n); cleanups.push(() => n.remove()) }
       $('toFullT').textContent = offer.discounted ? `อัปเกรดเป็น Pro · ลด ${api.proOffer.percentOff}%` : 'อัปเกรดเป็น Mumate Pro'
     } else {
       $('adProCard').hidden = true

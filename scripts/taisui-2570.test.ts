@@ -461,6 +461,10 @@ describe('the team meeting of 2026-11-24 (revision 0.14)', () => {
     // and no percent is typed into the page's words any more
     const motionSrc = (await import('node:fs')).readFileSync('features/v2-taisui/components/taisui-motion.ts', 'utf8')
     expect(motionSrc).not.toMatch(/ลด \d+%|price \/ 2/)
+    // a Plus member keeps the Pro picture (owner, 2026-12-17), with the Plus note under it; only Pro loses it
+    expect(motionSrc).toContain("if (proImg && k !== 'upgrade') proImg.hidden = true")
+    expect(motionSrc).toContain("$('adProCard').hidden = !!proImg")
+    expect(motionSrc).toMatch(/el\('small', 'upNote imgNote', 'สิทธิ์ Plus ที่เหลือจะสิ้นสุดเมื่ออัปเกรด/)
   })
   it('reads the code from the server env, never from this repository', async () => {
     const fs = await import('node:fs')
