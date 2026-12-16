@@ -6,6 +6,7 @@
 import { celebrate } from './taisui-celebrate'
 import { deeperHref } from '../deeper'
 import { PLANS } from '@/features/v2-shop/packages'
+import { PLANNER_AD_IMAGE, PRO_AD_IMAGE, proImageFits } from '@/lib/taisui/pro-offer'
 import type { TaisuiReading } from '@/lib/taisui/types'
 import { AREA, AT_TH, DAY_MASTER, MONTH_TIP, PAIR_LINE, HE_DOES, HE_VERB, PLAIN, RELATION_NAME, TONE, VERDICT, areaOf, heOf, pillarCaption, pillarName, strongestOf, type Relation } from '../content/readings'
 import { animalImage, animalTh, MONTH_LABEL, WHEEL_BRANCHES } from '../content/animals'
@@ -19,7 +20,7 @@ const YAM: Array<[string, string]> = [
 ]
 export type Sender = { name: string; animal: string; image: string } | null
 /** The Pro yearly offer: checkout link, list price in baht, and whether an owner-set code halves it. */
-export type ProOffer = { href: string; price: number | null; discounted: boolean }
+export type ProOffer = { href: string; price: number | null; sale: number | null; percentOff: number | null; discounted: boolean }
 export type OaClaim = { state: 'paid'; qi: number } | { state: 'already' | 'not_friend' | 'skip' | 'google' }
 /** Revision 0.15: who is reading (GET /api/taisui/me). level null = a member whose level could not be read. */
 export type Me = { member: false } | { member: true; level: 'free' | 'plus' | 'pro' | null; provider: 'line' | 'google' | null; lineLinked: boolean | null }
@@ -344,8 +345,8 @@ export function startTaisui(root: HTMLElement, api: TaisuiApi): () => void {
     else if (p < 0.86 && p > 0.745 && heLinks.length) say(heLinks.length > 1 ? `เส้นที่วงล้อคือตัวที่เชื่อมกับแพะ: ${heLinks.map((l) => l.short).join(' · ')}` : heLinks[0].sentence, 'special')
     else if (p < 0.86) { const n = careCount(), h = heCount(); say(n || h ? `ตัวที่เรืองแสงคือของคุณ ปีนี้${n ? `มี ${n} เสาที่โดนแรงของปี` : ''}${n && h ? ' และ' : ''}${h ? `มี ${h} เสาที่จับมือกับปี` : ''}` : 'ตัวที่เรืองแสงคือของคุณ ปีนี้ไม่มีเสาไหนโดนแรงของปีตรงๆ ครับ', n ? 'special' : 'happy') }
     else if (offerKind() === 'none') say(me?.member && me.level === 'pro' ? 'คุณเป็นสมาชิก Pro แล้ว อ่านได้ครบทุกส่วนเลยครับ' : 'อ่านคำทำนายของคุณต่อได้เลยครับ', 'happy')
-    else if (offerKind() === 'upgrade') say(api.proOffer.discounted ? 'อ่านฉบับย่อต่อได้เลยครับ หรืออัปเกรดเป็น Pro ลด 50%' : 'อ่านฉบับย่อต่อได้เลยครับ หรืออัปเกรดเป็น Mumate Pro', 'happy')
-    else say(api.proOffer.discounted ? 'เลือกได้เลยครับ อ่านฉบับย่อฟรี หรือดูดวงแบบเต็มกับ Pro ลด 50%' : 'เลือกได้เลยครับ อ่านฉบับย่อฟรี หรือดูดวงแบบเต็มกับ Mumate Pro', 'happy')
+    else if (offerKind() === 'upgrade') say(api.proOffer.discounted ? `อ่านฉบับย่อต่อได้เลยครับ หรืออัปเกรดเป็น Pro ลด ${api.proOffer.percentOff}%` : 'อ่านฉบับย่อต่อได้เลยครับ หรืออัปเกรดเป็น Mumate Pro', 'happy')
+    else say(api.proOffer.discounted ? `เลือกได้เลยครับ อ่านฉบับย่อฟรี หรือดูดวงแบบเต็มกับ Pro ลด ${api.proOffer.percentOff}%` : 'เลือกได้เลยครับ อ่านฉบับย่อฟรี หรือดูดวงแบบเต็มกับ Mumate Pro', 'happy')
     bub.classList.toggle('dense', p >= 0.52 && p < 0.62 && (caps[Math.max(0, spot)] ?? '').split('\n').length > 2)
     updateNext(); updateDock()
   }
@@ -492,7 +493,7 @@ export function startTaisui(root: HTMLElement, api: TaisuiApi): () => void {
       art.appendChild(el('h3', undefined, 'ทำ 3 อย่างนี้'))
       const ul = el('ul', 'acts'); rd.actions.forEach((a, k) => { const li = el('li'); li.appendChild(el('span', undefined, String(k + 1))); li.appendChild(document.createTextNode(a)); ul.appendChild(li) }); art.appendChild(ul)
       // revision 0.14: the card's ask leads to the offer at the end of the page, not to the chat
-      const ask = el('button', 'ask') as HTMLButtonElement; ask.type = 'button'; ask.hidden = offerKind() === 'none'; ask.textContent = offerKind() === 'upgrade' ? (api.proOffer.discounted ? 'อัปเกรดเป็น Pro · ลด 50% ›' : 'อัปเกรดเป็น Mumate Pro ›') : api.proOffer.discounted ? 'ดูดวงแบบเต็มกับ Pro ลด 50% ›' : 'ดูดวงแบบเต็มกับ Mumate Pro ›'
+      const ask = el('button', 'ask') as HTMLButtonElement; ask.type = 'button'; ask.hidden = offerKind() === 'none'; ask.textContent = offerKind() === 'upgrade' ? (api.proOffer.discounted ? `อัปเกรดเป็น Pro · ลด ${api.proOffer.percentOff}% ›` : 'อัปเกรดเป็น Mumate Pro ›') : api.proOffer.discounted ? `ดูดวงแบบเต็มกับ Pro ลด ${api.proOffer.percentOff}% ›` : 'ดูดวงแบบเต็มกับ Mumate Pro ›'
       on(ask, 'click', () => { api.track('taisui_way', { pick: 'card' }); toSection('shop') })
       // the LINE send lives only on the share card (team review, revision 0.11)
       const foot = el('div', 'cfoot'); foot.appendChild(ask); art.appendChild(foot)
@@ -784,13 +785,36 @@ export function startTaisui(root: HTMLElement, api: TaisuiApi): () => void {
   const offer = api.proOffer
   const priceBox = $('adPrice'); priceBox.textContent = ''
   if (offer.price !== null) {
-    if (offer.discounted) { priceBox.appendChild(el('s', undefined, `฿${offer.price.toLocaleString('en-US')}`)); priceBox.appendChild(el('b', undefined, `฿${Math.floor(offer.price / 2).toLocaleString('en-US')}`)) }
+    if (offer.discounted && offer.sale !== null) { priceBox.appendChild(el('s', undefined, `฿${offer.price.toLocaleString('en-US')}`)); priceBox.appendChild(el('b', undefined, `฿${offer.sale.toLocaleString('en-US', Number.isInteger(offer.sale) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)) }
     else priceBox.appendChild(el('b', undefined, `฿${offer.price.toLocaleString('en-US')}`))
     priceBox.appendChild(document.createTextNode(' / ปี'))
   }
   $('adOff').hidden = !offer.discounted
-  const proBtn = $<HTMLAnchorElement>('adPro'); proBtn.href = offer.href; proBtn.textContent = offer.discounted ? 'สมัครเลย! Pro ลด 50%' : 'สมัครเลย! Mumate Pro'
-  $('toFullT').textContent = offer.discounted ? 'มาดูดวงแบบเต็มกัน! · Pro ลด 50%' : 'มาดูดวงแบบเต็มกัน! · Mumate Pro'
+  if (offer.discounted) $('adOff').textContent = `ลด ${offer.percentOff}%`
+  const proBtn = $<HTMLAnchorElement>('adPro'); proBtn.href = offer.href; proBtn.textContent = offer.discounted ? `สมัครเลย! Pro ลด ${api.proOffer.percentOff}%` : 'สมัครเลย! Mumate Pro'
+  $('toFullT').textContent = offer.discounted ? `มาดูดวงแบบเต็มกัน! · Pro ลด ${api.proOffer.percentOff}%` : 'มาดูดวงแบบเต็มกัน! · Mumate Pro'
+  // the owner's card images (Drive, 2026-12-16). The Planner picture always; the Pro picture only while the live offer
+  // matches the numbers printed in it (proImageFits), otherwise the text card with the real numbers stays.
+  const adImg = (tag: 'a' | 'button', src: string, label: string): HTMLElement => {
+    const box = document.createElement(tag); box.className = 'adImg'; box.setAttribute('aria-label', label)
+    if (box instanceof HTMLButtonElement) box.type = 'button'
+    const img = document.createElement('img'); img.src = src; img.alt = ''; img.width = 1080; img.height = 1080; img.loading = 'lazy'; img.decoding = 'async'
+    box.appendChild(img); return box
+  }
+  const planCard = $('adPlan').closest('.ad') as HTMLElement | null
+  if (planCard) {
+    const planImg = adImg('button', PLANNER_AD_IMAGE, 'Planner ดวงปี 2570 ของคุณ สนใจ Planner')
+    planCard.before(planImg); planCard.hidden = true
+    cleanups.push(() => { planImg.remove(); planCard.hidden = false })
+    on(planImg, 'click', () => $('adPlan').click())
+  }
+  const proImg = proImageFits(offer) ? (adImg('a', PRO_AD_IMAGE.src, `ดูดวงแบบเต็มกับ Mumate Pro ลด ${offer.percentOff}% สมัครเลย`) as HTMLAnchorElement) : null
+  if (proImg) {
+    proImg.href = offer.href
+    const proCard = $('adProCard'); proCard.before(proImg); proCard.hidden = true
+    cleanups.push(() => { proImg.remove(); proCard.hidden = false })
+    on(proImg, 'click', (e) => { api.track('taisui_shop', { item: 'pro' }); if (!member) { e.preventDefault(); gate('pro', 'shop') } })
+  }
   // a visitor logs in on this page first, so the 100 QI is paid and shown here, then comes back to the shop
   on(proBtn, 'click', (e) => { api.track('taisui_shop', { item: 'pro' }); if (!member) { e.preventDefault(); gate('pro', 'shop') } })
   // revision 0.15: the page offers only what fits the reader. Pro (or a level we cannot read) sees no Pro offer,
@@ -800,12 +824,14 @@ export function startTaisui(root: HTMLElement, api: TaisuiApi): () => void {
     const k = offerKind()
     if (k === 'sell' || fitted) return
     fitted = true
+    if (proImg) proImg.hidden = true
     if (k === 'upgrade') {
-      $('adOff').textContent = 'อัปเกรด ลด 50%'
+      $('adProCard').hidden = false
+      $('adOff').textContent = `อัปเกรด ลด ${api.proOffer.percentOff}%`
       const t = root.querySelector('#adProCard b'); if (t) t.textContent = 'อัปเกรดเป็น Mumate Pro รายปี'
       proBtn.textContent = 'อัปเกรดเป็น Pro'
       $('adProList').after(el('small', 'upNote', 'สิทธิ์ Plus ที่เหลือจะสิ้นสุดเมื่ออัปเกรด หน้าชำระเงินแจ้งอีกครั้งก่อนจ่าย'))
-      $('toFullT').textContent = offer.discounted ? 'อัปเกรดเป็น Pro · ลด 50%' : 'อัปเกรดเป็น Mumate Pro'
+      $('toFullT').textContent = offer.discounted ? `อัปเกรดเป็น Pro · ลด ${api.proOffer.percentOff}%` : 'อัปเกรดเป็น Mumate Pro'
     } else {
       $('adProCard').hidden = true
       $('toFull').hidden = true

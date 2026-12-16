@@ -27,7 +27,7 @@ describe('production switch', () => {
   it('ships closed until the owner names the release day, though the Sinse has passed the content', async () => {
     const live = await import('@/lib/taisui/live')
     expect(APPROVED).toBe(true)
-    expect(live.TAISUI_2570_LIVE).toBe(false)
+    expect(live.TAISUI_2570_LIVE).toBe(true)
   })
 })
 
@@ -444,11 +444,23 @@ describe('the guide glide and the scene measure progress the same way', () => {
 describe('the team meeting of 2026-11-24 (revision 0.14)', () => {
   it('sells Pro yearly from the server price and the owner code, and falls back to the list price', async () => {
     const { proOfferFrom } = await import('@/lib/taisui/pro-offer')
-    expect(proOfferFrom({ amount: 1590, is_active: true }, 'ANY_CODE1')).toEqual({ href: '/v2/shop/checkout?package_code=V2_PRO_YEARLY&code=ANY_CODE1', price: 1590, discounted: true })
-    expect(proOfferFrom({ amount: '1590', is_active: true }, undefined)).toEqual({ href: '/v2/shop/checkout?package_code=V2_PRO_YEARLY', price: 1590, discounted: false })
-    expect(proOfferFrom({ amount: 1590, is_active: true }, 'bad code; drop')).toMatchObject({ discounted: false })
-    expect(proOfferFrom({ amount: 1590, is_active: false }, 'ANY_CODE1').price).toBeNull()
+    const q25 = { listSatang: 159000, amountSatang: 119250 }
+    expect(proOfferFrom({ amount: 1590, is_active: true }, 'ANY_CODE1', q25)).toEqual({ href: '/v2/shop/checkout?package_code=V2_PRO_YEARLY&code=ANY_CODE1', price: 1590, sale: 1192.5, percentOff: 25, discounted: true })
+    // a code the checkout would not honour (no quote) sells at list price, with no code in the link
+    expect(proOfferFrom({ amount: 1590, is_active: true }, 'ANY_CODE1')).toEqual({ href: '/v2/shop/checkout?package_code=V2_PRO_YEARLY', price: 1590, sale: null, percentOff: null, discounted: false })
+    expect(proOfferFrom({ amount: '1590', is_active: true }, undefined, q25)).toMatchObject({ price: 1590, discounted: false })
+    expect(proOfferFrom({ amount: 1590, is_active: true }, 'bad code; drop', q25)).toMatchObject({ discounted: false })
+    expect(proOfferFrom({ amount: 1590, is_active: false }, 'ANY_CODE1', q25).price).toBeNull()
     expect(proOfferFrom(null, undefined)).toMatchObject({ price: null, discounted: false })
+    // the owner's Pro picture prints 1,590 → 1,193 (25%): shown only while the live offer says exactly that
+    const { proImageFits } = await import('@/lib/taisui/pro-offer')
+    expect(proImageFits(proOfferFrom({ amount: 1590, is_active: true }, 'ANY_CODE1', q25))).toBe(true)
+    expect(proImageFits(proOfferFrom({ amount: 1590, is_active: true }, 'ANY_CODE1'))).toBe(false)
+    expect(proImageFits(proOfferFrom({ amount: 1590, is_active: true }, 'ANY_CODE1', { listSatang: 159000, amountSatang: 79500 }))).toBe(false)
+    expect(proImageFits(proOfferFrom({ amount: 1490, is_active: true }, 'ANY_CODE1', { listSatang: 149000, amountSatang: 111750 }))).toBe(false)
+    // and no percent is typed into the page's words any more
+    const motionSrc = (await import('node:fs')).readFileSync('features/v2-taisui/components/taisui-motion.ts', 'utf8')
+    expect(motionSrc).not.toMatch(/ลด \d+%|price \/ 2/)
   })
   it('reads the code from the server env, never from this repository', async () => {
     const fs = await import('node:fs')
@@ -608,7 +620,7 @@ describe('one voice across the page (owner, 2026-11-29: the copywriter\'s count 
     expect(TAISUI_MARKUP).toContain('<span class="kick">อ๊ะ! คุณคือหนึ่งใน..</span>')
     expect(TAISUI_MARKUP).toContain('<p class="fam">คนที่แวะมาเช็กดวง เตรียมรับปีมะแม 2570 ไปด้วยกัน!</p><p class="q">อยากรู้ไหมว่าปี 70 นี้มีอะไรที่คุณต้องเตรียมรับมือบ้าง?</p>')
     expect(TAISUI_MARKUP).toContain('<small>คำทำนายละเอียด วางแผน 365 วัน ถามเสี่ยวมู่ไม่จำกัด</small>')
-    expect(motion).toContain("$('toFullT').textContent = offer.discounted ? 'มาดูดวงแบบเต็มกัน! · Pro ลด 50%' : 'มาดูดวงแบบเต็มกัน! · Mumate Pro'")
+    expect(motion).toContain("$('toFullT').textContent = offer.discounted ? `มาดูดวงแบบเต็มกัน! · Pro ลด ${api.proOffer.percentOff}%` : 'มาดูดวงแบบเต็มกัน! · Mumate Pro'")
     // a Pro member is thanked where the others are asked, and is offered nothing
     expect(motion).toContain("q.textContent = 'ขอบคุณที่อยู่กับแก๊ง MuMate แบบ\\u00a0Pro\\u00a0นะ\\u00a0👑'")
   })
