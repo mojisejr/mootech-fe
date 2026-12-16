@@ -1,0 +1,157 @@
+// /planner/o/<token> — หน้ารับเล่ม MU MY PLAN 2027: ความคืบหน้า → ดาวน์โหลด · สติกเกอร์ · โค้ดสมาชิก · ส่งเมลซ้ำ.
+// เปิดจากอีเมลได้โดยไม่ล็อกอิน (token คือกุญแจ) จึงห้าม index และห้ามส่ง URL นี้ออกไปกับ Referer.
+import { useCallback, useEffect, useState } from 'react'
+import Head from 'next/head'
+import Link from 'next/link'
+import { useRouter } from 'next/router'
+import { Cover } from '@/features/planner/Cover'
+import { formatSatang } from '@/features/v2-shop/usePackagePrice'
+import { PLANNER_PACKS, STICKER_URL, type PlannerPackCode, type PlannerTheme } from '@/lib/planner/config'
+import { REDEEM_STEPS } from '@/lib/planner/redeem-steps'
+import { clearDraft } from '@/lib/planner/draft'
+
+type Paid = {
+  paid: true
+  status: 'NEW' | 'BUILDING' | 'READY' | 'FAILED'
+  progress: number
+  packageCode: PlannerPackCode
+  theme: PlannerTheme
+  coverName: string
+  email: string
+  emailed: boolean
+  memberCode: string
+  receipt: { orderId: string; amountSatang: number; method: string; paidAt: string }
+}
+type Status = { paid: false } | Paid
+
+const CARD = 'flex w-full flex-col gap-3 rounded-[20px] bg-white p-4 shadow-[0_4px_15px_rgba(26,38,77,0.10)]'
+const BTN = 'grid min-h-[52px] w-full place-items-center rounded-pill px-5 text-center text-base font-bold'
+const MAIN = `${BTN} bg-v3-sapphire text-v3-lime hover:bg-v3-sapphire-hover`
+const GHOST = `${BTN} border border-v3-sapphire text-v3-sapphire disabled:opacity-50`
+
+// token อยู่ใน URL: ไม่ทำหน้านิ่งไว้แคช
+export async function getServerSideProps() {
+  return { props: {} }
+}
+
+function headline(s: Paid): [string, string] {
+  if (s.status === 'READY') return ['Planner ของคุณเสร็จแล้ว', s.emailed ? `ส่งลิงก์ไปที่ ${s.email} แล้ว` : 'ดาวน์โหลดได้เลยจากปุ่มด้านล่าง']
+  if (s.status === 'FAILED') return ['ทำเล่มไม่สำเร็จ', `เงินของคุณเข้าระบบแล้ว แจ้งเลขที่คำสั่งซื้อ ${s.receipt.orderId} กับทีมงานได้เลย`]
+  return ['ชำระเงินสำเร็จ กำลังทำเล่มของคุณ', `ปิดหน้านี้ได้ เสร็จแล้วจะส่งลิงก์ไปที่ ${s.email}`]
+}
+
+export default function PlannerDeliveryPage() {
+  const router = useRouter()
+  const token = typeof router.query.token === 'string' ? router.query.token : ''
+  const [s, setS] = useState<Status | null>(null)
+  const [gone, setGone] = useState(false)
+  const [note, setNote] = useState('')
+  const [sending, setSending] = useState(false)
+
+  const load = useCallback(async () => {
+    if (!token) return
+    try {
+      const r = await fetch(`/api/v2/planner/status?t=${encodeURIComponent(token)}`)
+      if (r.status === 404) { setGone(true); return }
+      if (!r.ok) return
+      const j = (await r.json()) as Status
+      setS(j)
+      if (j.paid) clearDraft()
+    } catch { /* เน็ตหลุดชั่วคราว รอบหน้าลองใหม่ */ }
+  }, [token])
+  const settled = gone || (s?.paid === true && (s.status === 'READY' || s.status === 'FAILED'))
+  useEffect(() => {
+    if (settled) return
+    void load()
+    const id = setInterval(() => void load(), 5000)
+    return () => clearInterval(id)
+  }, [load, settled])
+
+  async function resend() {
+    setSending(true); setNote('')
+    try {
+      const r = await fetch('/api/v2/planner/email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token }) })
+      setNote(r.ok ? 'ส่งแล้ว ถ้าไม่เจอให้ดูในโฟลเดอร์สแปม' : r.status === 429 ? 'เพิ่งส่งไป รอ 1 นาทีแล้วลองอีกครั้ง ส่งได้รวม 5 ครั้ง' : 'ส่งอีเมลไม่สำเร็จ ดาวน์โหลดจากหน้านี้ได้เลย')
+    } catch { setNote('เชื่อมต่อไม่ได้ ลองอีกครั้ง') } finally { setSending(false) }
+  }
+  async function copy(code: string) {
+    try { await navigator.clipboard.writeText(code); setNote('คัดลอกโค้ดแล้ว') } catch { setNote('คัดลอกไม่ได้ แตะค้างที่โค้ดเพื่อคัดลอก') }
+  }
+
+  let body: React.ReactNode
+  if (gone) {
+    body = <section className={CARD}><h1 className="text-xl font-bold text-v3-navy">ไม่พบคำสั่งซื้อนี้</h1><p>ตรวจลิงก์ในอีเมลอีกครั้ง ต้องเป็นลิงก์เต็มทั้งบรรทัด</p></section>
+  } else if (!s) {
+    body = <p role="status" className="py-24 text-center">กำลังเปิดคำสั่งซื้อ</p>
+  } else if (!s.paid) {
+    body = <section className={CARD}><h1 className="text-xl font-bold text-v3-navy">ยังไม่พบการชำระเงิน</h1><p>ถ้าเพิ่งจ่าย หน้านี้จะอัปเดตเองเมื่อเงินเข้า</p><button type="button" onClick={() => window.location.assign('/planner/order')} className={GHOST}>กลับไปชำระเงิน</button></section>
+  } else {
+    const [title, sub] = headline(s)
+    const receipt: Array<[string, string]> = [
+      ['แพ็ก', PLANNER_PACKS[s.packageCode].title], ['เลขที่คำสั่งซื้อ', s.receipt.orderId],
+      ['วันที่', new Date(s.receipt.paidAt).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' })],
+      ['วิธีชำระ', s.receipt.method === 'promptpay' ? 'พร้อมเพย์' : 'บัตร'], ['ยอดชำระ', formatSatang(s.receipt.amountSatang)],
+    ]
+    body = (
+      <>
+        <header className="text-center">
+          <h1 role="status" aria-live="polite" className="text-2xl font-bold text-v3-navy">{title}</h1>
+          <p className="mt-1 text-[15px]">{sub}</p>
+        </header>
+
+        <section className={CARD} data-testid="book">
+          <Cover theme={s.theme} name={s.coverName} />
+          {s.status === 'READY' && (
+            <>
+              <a data-testid="download" href={`/api/v2/planner/download?t=${token}`} className={MAIN}>ดาวน์โหลด Planner (PDF)</a>
+              <button type="button" disabled={sending} onClick={() => void resend()} className={GHOST}>{sending ? 'กำลังส่ง' : s.emailed ? 'ส่งเข้าอีเมลอีกครั้ง' : 'ส่งเข้าอีเมล'}</button>
+            </>
+          )}
+          {(s.status === 'NEW' || s.status === 'BUILDING') && (
+            <div>
+              <div role="progressbar" aria-label="ความคืบหน้าการทำเล่ม" aria-valuemin={0} aria-valuemax={100} aria-valuenow={s.progress} className="h-2.5 overflow-hidden rounded-full bg-v3-border-input">
+                <div className="h-full rounded-full bg-v3-sapphire transition-[width] duration-700" style={{ width: `${Math.max(3, s.progress)}%` }} />
+              </div>
+              <p className="mt-2 text-sm">{s.status === 'NEW' ? 'อยู่ในคิวทำเล่ม ได้รับภายใน 1 ชั่วโมง' : `ทำไปแล้ว ${s.progress}% เล่มหนึ่งใช้เวลาราว 5 ถึง 7 นาที`}</p>
+            </div>
+          )}
+        </section>
+
+        <section className={CARD}>
+          <h2 className="text-lg font-bold text-v3-navy">สติกเกอร์แถม</h2>
+          <p className="text-[15px]">สติกเกอร์ 2 แผ่น และตัวละคร 65 ตัว ไว้แปะใน Planner</p>
+          <a href={STICKER_URL} target="_blank" rel="noopener noreferrer" className={GHOST}>โหลดสติกเกอร์</a>
+        </section>
+
+        <section className={CARD} data-testid="member-code">
+          <h2 className="text-lg font-bold text-v3-navy">โค้ด {PLANNER_PACKS[s.packageCode].member.label}</h2>
+          <button type="button" onClick={() => void copy(s.memberCode)} className="flex min-h-[56px] items-center justify-between gap-3 rounded-[14px] bg-v3-endeavour-100 px-4 text-left">
+            <b className="select-all break-all text-lg tracking-wide text-v3-navy">{s.memberCode}</b><span className="flex-none text-sm font-semibold text-v3-sapphire">คัดลอก</span>
+          </button>
+          <p className="text-sm">ใช้ได้ 1 ครั้ง 1 บัญชี ไม่ต้องจ่ายเพิ่ม แลกได้ถึง 31 ธันวาคม 2570</p>
+          <ol className="flex list-decimal flex-col gap-1 pl-5 text-[15px]">{REDEEM_STEPS.map((t) => <li key={t}>{t}</li>)}</ol>
+          <Link href="/v2/account" className={GHOST}>เปิดหน้าบัญชี Mumate</Link>
+        </section>
+
+        <section className={CARD}>
+          <h2 className="text-lg font-bold text-v3-navy">สรุปคำสั่งซื้อ</h2>
+          <dl className="flex flex-col gap-2 text-[15px]">
+            {receipt.map(([k, v]) => (
+              <div key={k} className="flex justify-between gap-4"><dt className="flex-none">{k}</dt><dd className="min-w-0 break-words text-right font-semibold text-v3-navy">{v}</dd></div>
+            ))}
+          </dl>
+        </section>
+      </>
+    )
+  }
+
+  return (
+    <div className="min-h-screen w-full bg-v3-bg-cream font-ibm text-v3-text-body">
+      <Head><title>Planner ของคุณ · Mumate</title><meta name="robots" content="noindex" /><meta name="referrer" content="no-referrer" /></Head>
+      <main className="mx-auto flex w-full max-w-md flex-col gap-4 px-4 pb-16 pt-8">
+        {body}
+        <p role="status" aria-live="polite" className={note ? 'sticky bottom-4 rounded-xl bg-v3-navy px-4 py-3 text-center text-sm text-white' : 'sr-only'}>{note}</p>
+      </main>
+    </div>
+  )
+}

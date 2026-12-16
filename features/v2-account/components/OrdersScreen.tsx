@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 
 import { SkyBackdrop, SkyHeader } from "@/features/v2-profile/components/kit"
 import { Menubar } from "@/features/v2-shell/components/Menubar"
+import { PLANNER_PACKS, isPlannerPack } from "@/lib/planner/config"
 import { qiBonusOf, qiQtyOf, sinsaeLabelOf } from "@/lib/payment/catalog"
 import { bkkCivilDate } from "../payment-history"
 
@@ -44,6 +45,7 @@ export function titleFor(row: FullPaymentRow): string {
   }
   // หนังสือ "Your Life Code" — โชว์ชื่อจริง ไม่ใช่โค้ดแพ็ก (BOOK_PDF/BOOK_PHYSICAL)
   if (row.tierCode === "BOOK") {
+    if (isPlannerPack(row.packageCode)) return PLANNER_PACKS[row.packageCode].title
     return row.packageCode === "BOOK_PHYSICAL" ? "Your Life Code (รูปเล่ม)" : "Your Life Code (PDF)"
   }
   return TIER_WORD[row.tierCode] ?? row.packageCode

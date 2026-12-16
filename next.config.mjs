@@ -34,8 +34,11 @@ const nextConfig = {
   // Only where the twins exist: the Dockerfile writes them and sets WEBP_TWINS=1 for `next build`. A dev machine
   // (`next dev`, or a local build without the script) has no twins and keeps plain PNGs instead of 404s.
   async rewrites() {
-    if (process.env.WEBP_TWINS !== "1") return [];
+    // หน้าขาย MU MY PLAN 2027 เป็น HTML นิ่งที่ scripts/build-planner-sales.ts สร้าง
+    const planner = { source: "/planner", destination: "/planner/index.html" };
+    if (process.env.WEBP_TWINS !== "1") return [planner];
     return {
+      afterFiles: [planner],
       beforeFiles: [
         {
           source: "/images/:path(.*\\.(?:png|jpg|jpeg|PNG|JPG|JPEG))",

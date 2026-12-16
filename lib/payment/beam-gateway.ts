@@ -43,6 +43,7 @@ import { verifyBeamSignature } from './beam-webhook-verify'
 import { cardReturnUri, cardReturnOrigin, CARD_RETURN_ORIGIN_ENV } from './return-uri'
 import { linkChargeId, isLinkChargeId, linkIdOf } from './charge-id'
 import type { HeaderReader, WebhookCodec } from './select-gateway'
+import { isPlannerPack } from '@/lib/planner/config'
 
 /** A hosted card page that nobody paid within this window is not coming back; same TTL as the QR. */
 export const PAYMENT_LINK_TTL_MS = PROMPTPAY_QR_TTL_MS
@@ -183,7 +184,7 @@ export const beamGateway: PaymentGateway = {
     const origin = cardReturnOrigin()
     if (!origin) throw new BeamConfigError(`${CARD_RETURN_ORIGIN_ENV} (card return origin, required for a Payment Link)`)
     const redirectUrl = cardReturnUri({ orderId, packageCode: packageCode ?? '' }) as string
-    const cancel = new URL('/v2/shop/checkout', origin)
+    const cancel = new URL(isPlannerPack(packageCode ?? '') ? '/planner/order' : '/v2/shop/checkout', origin)
     if (packageCode) cancel.searchParams.set('package_code', packageCode)
     const expiresAt = new Date(Date.now() + PAYMENT_LINK_TTL_MS).toISOString()
 

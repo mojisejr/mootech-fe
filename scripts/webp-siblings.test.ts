@@ -78,7 +78,7 @@ describe('rewrite ⇔ script', () => {
   })
   it('the rewrite is on only where the twins are written: the Dockerfile writes them, then sets WEBP_TWINS=1', async () => {
     const config = await fs.readFile(path.resolve(__dirname, '../next.config.mjs'), 'utf8')
-    expect(config).toContain('if (process.env.WEBP_TWINS !== "1") return [];')
+    expect(config).toContain('if (process.env.WEBP_TWINS !== "1") return [planner];')
     const docker = await fs.readFile(path.resolve(__dirname, '../Dockerfile'), 'utf8')
     const twins = docker.indexOf('RUN npx tsx scripts/webp-siblings.ts')
     const flag = docker.indexOf('ENV WEBP_TWINS=1')

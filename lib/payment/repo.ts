@@ -1,5 +1,6 @@
 // v2 payment I/O (mootech-fe#355) — the ONLY layer that touches the DB. The decision logic is pure
 // (catalog/provision); this file reads/writes and owns the ATOMIC settlement.
+import { isPlannerPack } from '@/lib/planner/config'
 import { and, eq, ne, gte, desc, sql, inArray } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
 import { db as defaultDb } from '@/lib/db'
@@ -258,6 +259,7 @@ export async function revokeByChargeId(
         failureCode: v2Payment.failureCode,
         prevMemberExpireAt: v2Payment.prevMemberExpireAt,
         tierCode: v2Payment.tierCode,
+        packageCode: v2Payment.packageCode,
         amountSatang: v2Payment.amountSatang,
       })
       .from(v2Payment)
@@ -292,7 +294,14 @@ export async function revokeByChargeId(
     if (pay.tierCode === 'SINSAE') return { revoked: true, shadowHandled: 'NONE' }
     // 🔴 BOOK ORDER LANE — เช่นเดียวกับ QI/SINSAE: ไม่ได้เขียน member_* → ไม่มีสมาชิกให้ถอน. คืนเงิน/ยกเลิกออเดอร์
     // คุยกันทางไลน์/กลุ่ม; เลนนี้แค่ mark REVERSED (ข้างบน) ไม่แตะ shadow และไม่รอมนุษย์.
-    if (pay.tierCode === 'BOOK') return { revoked: true, shadowHandled: 'NONE' }
+    if (pay.tierCode === 'BOOK') {
+      // Planner (0048): คืนเงินแล้วโค้ดสมาชิกที่ยังไม่ถูกแลกต้องใช้ไม่ได้. ตัวเล่มถูกกันที่ lib/planner/repo (ถามแถวเงินทุกครั้ง)
+      if (isPlannerPack(pay.packageCode)) {
+        await tx.execute(sql`UPDATE activity_coupon SET status = 'PAUSED' WHERE used_count = 0 AND code IN
+          (SELECT member_code FROM planner_order WHERE ${pay.id} = ANY(payment_ids))`)
+      }
+      return { revoked: true, shadowHandled: 'NONE' }
+    }
     // COURSE (คอร์สล้วน) — ไม่ได้เขียน member_*; สิทธิ์คอร์สอ่านจาก v2_payment ที่ไม่ถูก reverse จึงหายเองเมื่อ mark REVERSED
     if (pay.tierCode === 'COURSE') return { revoked: true, shadowHandled: 'NONE' }
 

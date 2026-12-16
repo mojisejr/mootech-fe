@@ -17,6 +17,9 @@ import { RESULT_COPY, resolveResultState, tryAnotherHref, type ResultState } fro
 import { useChargeStatus } from '@/features/v2-shop/useChargeStatus'
 import { qiQtyOf, sinsaeMinutesOf, bookFormatOf } from '@/lib/payment/catalog'
 
+import { PlannerPaid } from '@/features/planner/PlannerPaid'
+import { isPlannerPack } from '@/lib/planner/config'
+
 export const getServerSideProps: GetServerSideProps = async (ctx) => {
   ctx.res.setHeader('Cache-Control', 'no-store, must-revalidate')
   const redirect = v2RedirectIfUnauthed(ctx.req)
@@ -44,7 +47,7 @@ export default function V2ResultPage() {
   // ของแพ็ก (จาก QI_PACK_QTY server-side map — ไม่อ่านจาก URL นอกจากโค้ดแพ็กที่ตรวจแล้ว)
   const qiQty = qiQtyOf(packageCode)
   const qiLine = qiQty !== null ? `แพ็ก ${qiQty.toLocaleString('th-TH')} QI` : null
-  const { status, method, phase, qrDeadline, failureCode, check, tierCode } = useChargeStatus({ chargeId: charge || null, orderId: order || null })
+  const { status, method, phase, qrDeadline, failureCode, check, tierCode, rowPackageCode } = useChargeStatus({ chargeId: charge || null, orderId: order || null })
 
   // 🔴 เลนสินค้า: ยึด tierCode จาก "แถวจ่ายเงินจริง" (แหล่งความจริง จาก /api/v2/payment/status) ก่อน แล้วค่อย
   // fallback ไป package_code ใน URL. เหตุ (2026-09-15): เลน PromptPay ไม่ส่ง package_code กลับมา (qrcode.tsx
@@ -81,6 +84,16 @@ export default function V2ResultPage() {
       <div className="flex min-h-screen w-full flex-col bg-v3-bg-cream">
         <Head><title>จองสำเร็จ · MuMate</title></Head>
         <SinsaeBookingSuccess packageCode={packageCode} charge={charge} order={order} />
+      </div>
+    )
+  }
+
+  // MU MY PLAN 2027: เงินเข้าแล้ว → หน้ารับเล่มของคำสั่งซื้อนี้ (ความคืบหน้า ดาวน์โหลด สติกเกอร์ โค้ดสมาชิก)
+  if (RESULT_COPY[state].paid && isPlannerPack(rowPackageCode ?? packageCode)) {
+    return (
+      <div className="flex min-h-screen w-full flex-col items-center justify-center bg-v3-bg-cream px-6">
+        <Head><title>ชำระเงินสำเร็จ · MuMate</title></Head>
+        <PlannerPaid charge={charge} order={order} />
       </div>
     )
   }
@@ -141,7 +154,7 @@ export default function V2ResultPage() {
         // screen that cannot price anything (checkout.tsx:34 → '' → /payment/preview 400), which turns
         // "try another method" into a second dead end. No package in the URL (an old link, a hand-typed
         // one) ⇒ send them somewhere that works: the package list.
-        onTryAnother={() => router.push(tryAnotherHref(packageCode))}
+        onTryAnother={() => router.push(isPlannerPack(packageCode) ? '/planner/order' : tryAnotherHref(packageCode))}
         planName={planName}
         successLine={qiLine}
         // ฟีมเคาะ 2026-08-26: a refused purchase lands back on the package list. That falls out of the

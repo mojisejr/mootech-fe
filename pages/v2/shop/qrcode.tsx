@@ -8,6 +8,7 @@ import { useV2AuthGate } from '@/features/auth/hooks/useV2AuthGate'
 import { AuthLoadingGate } from '@/features/v2-shell/components/AuthLoadingGate'
 import { QrScreen } from '@/features/v2-shop/components/QrScreen'
 import { formatSatang } from '@/features/v2-shop/usePackagePrice'
+import { isPlannerPack } from '@/lib/planner/config'
 
 export const getServerSideProps: GetServerSideProps = async (ctx) => {
   ctx.res.setHeader('Cache-Control', 'no-store, must-revalidate')
@@ -50,11 +51,11 @@ export default function V2QrPage() {
         qrUrl={qr}
         amountText={formatSatang(amount)}
         onApproved={() => router.replace(`/v2/shop/result?state=APPROVED&charge=${encodeURIComponent(charge)}${pkgQuery}`)}
-        onNewQr={() => router.replace(`/v2/shop/checkout${packageCode ? `?package_code=${encodeURIComponent(packageCode)}` : ''}`)}
+        onNewQr={() => router.replace(isPlannerPack(packageCode) ? '/planner/order' : `/v2/shop/checkout${packageCode ? `?package_code=${encodeURIComponent(packageCode)}` : ''}`)}
         // 🔴 back NAVIGATES AND NOTHING ELSE — the charge stays payable, and its code hold releases itself
         //    within the quote TTL (lib/discount/repo.ts:104-122). Cancelling here would destroy money the
         //    user may still be about to send.
-        onBack={() => router.push('/v2/shop')}
+        onBack={() => router.push(isPlannerPack(packageCode) ? '/planner/order' : '/v2/shop')}
       />
     </div>
   )
