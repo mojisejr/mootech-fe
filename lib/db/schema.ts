@@ -1,4 +1,4 @@
-import { pgTable, bigserial, text, jsonb, varchar, bigint, doublePrecision, json, index, uniqueIndex, boolean, primaryKey, uuid, timestamp, integer, date, check } from "drizzle-orm/pg-core"
+import { pgTable, bigserial, text, jsonb, varchar, bigint, doublePrecision, json, index, uniqueIndex, boolean, primaryKey, uuid, timestamp, integer, smallint, date, check } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 
 // ───────────────────────────────────────────────────────────────────────────────────
@@ -1325,6 +1325,39 @@ export const bookOrder = pgTable("book_order", {
 	index("idx_book_order_user_id").on(table.userId),
 	check("book_order_format_check", sql`${table.format} IN ('PDF','PHYSICAL')`),
 	check("book_order_status_check", sql`${table.status} IN ('NEW','PAID','DONE','CANCELLED')`),
+]);
+
+// planner_order (gafiw 2026-12-16) — คำสั่งซื้อ MU MY PLAN 2027. จ่ายแล้ว = มี v2_payment APPROVED ใน payment_ids
+// (อ่านจากแถวจ่ายเงินเสมอ ไม่เก็บสถานะ "จ่ายแล้ว" ซ้ำ). ดู migration 0048 + lib/planner/repo.ts.
+export const plannerOrder = pgTable("planner_order", {
+	id: uuid("id").defaultRandom().primaryKey().notNull(),
+	userId: varchar("user_id", { length: 36 }).notNull(),
+	token: text("token").notNull(),
+	packageCode: text("package_code").notNull(),
+	theme: smallint("theme").notNull(),
+	coverName: text("cover_name").notNull(),
+	deliveryEmail: text("delivery_email").notNull(),
+	birthDate: date("birth_date").notNull(),
+	birthTime: text("birth_time"),
+	sexAtBirth: text("sex_at_birth").notNull(),
+	paymentIds: text("payment_ids").array().notNull().default(sql`'{}'`),
+	status: text("status").default('NEW').notNull(),
+	attempts: integer("attempts").default(0).notNull(),
+	claimedAt: timestamp("claimed_at", { withTimezone: true }),
+	progress: integer("progress").default(0).notNull(),
+	lastError: text("last_error"),
+	pdfKey: text("pdf_key"),
+	readyAt: timestamp("ready_at", { withTimezone: true }),
+	memberCode: text("member_code"),
+	emailedAt: timestamp("emailed_at", { withTimezone: true }),
+	emailCount: integer("email_count").default(0).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+	uniqueIndex("uq_planner_order_token").on(table.token),
+	index("idx_planner_order_user_id").on(table.userId),
+	check("planner_order_status_check", sql`${table.status} IN ('NEW','BUILDING','READY','FAILED')`),
+	check("planner_order_theme_check", sql`${table.theme} IN (1,2)`),
+	check("planner_order_sex_check", sql`${table.sexAtBirth} IN ('male','female')`),
 ]);
 
 // share_snapshot (#359 ซินแสนุ้ย รอบ 14 2026-09-15) — เก็บ "สแนปช็อตการ์ดแชร์" ใต้โค้ดสั้น เพื่อลิงก์ที่แชร์

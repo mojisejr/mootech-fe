@@ -164,7 +164,7 @@ function guardOps(req: NextRequest): NextResponse | null {
 //
 // 'unsafe-inline' remains on style-src ONLY: React writes `style` attributes and Next ships a style
 // block, and inline CSS cannot exfiltrate a card number the way a script can.
-const PAYMENT_LANE_PREFIXES = ['/v2/shop/checkout', '/v2/shop/qrcode', '/v2/shop/result'] as const;
+const PAYMENT_LANE_PREFIXES = ['/v2/shop/checkout', '/v2/shop/qrcode', '/v2/shop/result', '/planner/order'] as const;
 
 function isPaymentLane(pathname: string): boolean {
   return PAYMENT_LANE_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
@@ -303,6 +303,9 @@ function guardV2(req: NextRequest): NextResponse | null {
   // is the QStash signature checked inside the route (fails closed). Answered with a gate page instead, QStash
   // reads 200 as delivered and the reminder is lost (research fe-vercel-inventory B9, mumate-vercel-to-do-001 slice 2).
   if (pathname === '/api/v2/push/fire') return noStore(NextResponse.next());
+  // Planner book builder (pages/api/v2/planner/worker.ts) — a machine caller like the ones above: no cookie, its gate is
+  // PLANNER_WORKER_SECRET checked inside the route (fails closed).
+  if (pathname === '/api/v2/planner/worker') return noStore(NextResponse.next());
 
   // 🔴 #606 B3 (2026-09-20, เอ็มพบ live): นี่คือ step ที่คอมเมนต์ด้านบน (บรรทัด ~234) บอกไว้ล่วงหน้าว่าต้องทำ
   // ตอน launch จริง แต่ยังไม่เคยถูกทำ — ผลคือกด "เปิดระบบ" (goLive() ลบ V2_PREVIEW_KEY) แล้ว /v2 ล็อกเข้า

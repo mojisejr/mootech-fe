@@ -16,6 +16,7 @@
 // money lane is touched once per phase, not rewritten.
 import { parseTierCode, type TierCode } from '@/lib/v2/tier'
 import { isCoursePackage } from '@/lib/course/content'
+import { isPlannerPack } from '@/lib/planner/config'
 
 // ── QI PACKS (buy-qi ก้อน 1.6) ────────────────────────────────────────────────────────────────────
 // แพ็กชี่ขายผ่านราง Omise v2 เดียวกับ Plus/Pro แต่ไม่ใช่สมาชิก: settle แล้ว "เครดิตชี่เข้า engine"
@@ -176,7 +177,8 @@ export function quotePackage(
 
   // 🔴 BOOK order: ไม่ใช่บันไดสมาชิก (เหมือน QI/SINSAE). รูปแบบ (PDF/PHYSICAL) ต้องรู้จัก ณ ที่นี้ ไม่งั้น fail loud.
   const isBookPack = pkg.tierCode === 'BOOK'
-  if (isBookPack && bookFormatOf(pkg.packageCode) === null) {
+  // MU MY PLAN 2027 (lib/planner) ใช้เลน BOOK เดียวกัน แต่มีตารางคำสั่งซื้อของตัวเอง
+  if (isBookPack && bookFormatOf(pkg.packageCode) === null && !isPlannerPack(pkg.packageCode)) {
     throw new UnsellablePackageError(pkg.packageCode, 'BOOK order without a known format')
   }
 

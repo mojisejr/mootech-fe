@@ -110,6 +110,7 @@ const KEPT: Record<string, string> = {
   '/what-if': 'campaign, own key',
   '/promo': 'v2 promo landing pages (MUMATE100 free month, 2026-09-28)',
   '/course': 'v2 course pages and checkout funnel (#854-#859, 2026-10-01)',
+  '/planner': 'MU MY PLAN 2027 order form and delivery page (lib/planner, 2026-12-16)',
   '/taisui-2570': 'v2 public campaign page ปีชง 2570 (ciel-os mumate-taisui-2570-001)',
   '/pwa-check': 'team diagnostic, behind the v2 preview check',
   '/design-system': 'team design reference, no BE',

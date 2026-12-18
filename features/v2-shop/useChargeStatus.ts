@@ -47,6 +47,7 @@ export type PaymentRow = {
    * จองซินแสแล้วเด้งไปหน้าสมาชิก) — tierCode มากับทุก charge/order เสมอ ผ่าน /api/v2/payment/status.
    */
   tierCode?: string | null
+  packageCode?: string | null
   qrDeadline?: QrDeadlineState
   /**
    * #455 slice 3 — เหตุผลที่แถวจบแบบไม่ได้จ่าย · optional ด้วยเหตุผลเดียวกับ `qrDeadline`:
@@ -146,6 +147,8 @@ export type UseChargeStatus = {
   method: string | null
   /** เลนสินค้าของแถวนี้ ('SINSAE'|'BOOK'|'QI'|tier) — null จนกว่าจะเจอแถว. result.tsx ใช้เลือกจอ success. */
   tierCode: string | null
+  /** แพ็กจากแถวจ่ายเงินจริง (ไม่ใช่จาก URL) — null จนกว่าแถวจะโหลด */
+  rowPackageCode: string | null
   polling: boolean
   error: boolean
   /**
@@ -188,6 +191,7 @@ export function useChargeStatus(
   // QR died"; the screen needs to know which before it picks words. Null until a row for THIS charge is seen.
   const [method, setMethod] = useState<string | null>(null)
   const [tierCode, setTierCode] = useState<string | null>(null)
+  const [rowPackageCode, setRowPackageCode] = useState<string | null>(null)
   const [qrDeadline, setQrDeadline] = useState<QrDeadlineState>('unknown')
   const [failureCode, setFailureCode] = useState<string | null>(null)
   const [error, setError] = useState(false)
@@ -220,6 +224,7 @@ export function useChargeStatus(
         setStatus(next)
         setMethod(row?.method ?? null)
         setTierCode(row?.tierCode ?? null)
+        setRowPackageCode(row?.packageCode ?? null)
         // ไม่มีแถว หรือแถวไม่มีช่องนี้ = ไม่ถูกบอก ⇒ 'unknown' (ดูเหตุผลที่ PaymentRow ข้างบน)
         setQrDeadline(row?.qrDeadline ?? 'unknown')
         setFailureCode(row?.failureCode ?? null)
@@ -263,6 +268,7 @@ export function useChargeStatus(
     status,
     method,
     tierCode,
+    rowPackageCode,
     // 🔴 `polling` now means what it says — we ask until the charge settles or the page closes. It no longer
     // goes false at the horizon, because we no longer stop there.
     polling: !!lookupKey && !isSettledStatus(status),

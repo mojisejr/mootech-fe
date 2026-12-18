@@ -478,6 +478,7 @@ export default defineConfig({
       'scripts/user-cache.test.ts', // #334 migrated tsx-lane→vitest
       'scripts/welcome-target.test.ts', // #334 migrated tsx-lane→vitest
       'scripts/what-if-infra.test.ts', // #334 migrated tsx-lane→vitest
+      'scripts/planner-order.test.ts',
     ],
   },
   resolve: {

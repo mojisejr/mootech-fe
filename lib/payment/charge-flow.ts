@@ -11,6 +11,8 @@ import type { ChargeResult } from './gateway'
 import { isRefusedCharge } from './gateway'
 import { gatewayNameFromEnv } from './select-gateway'
 import { isCoursePackage } from '@/lib/course/content'
+import { isPlannerPack } from '@/lib/planner/config'
+import { linkPayment, payableOrder } from '@/lib/planner/repo'
 
 export function makeOrderId(): string {
   // parity with v1: 10 random decimal digits (crypto.randomInt)
@@ -89,6 +91,17 @@ export async function runChargeFlow(
     return
   }
 
+  // 🔴 PLANNER — the book is made from the order form, so no form ⇒ no charge: money must never arrive for a book
+  // nobody described. The id is only a key; ownership, pack and "not paid yet" are read from the row.
+  const plannerOrderId = isPlannerPack(packageCode) && typeof body.planner_order_id === 'string' ? body.planner_order_id : null
+  if (isPlannerPack(packageCode)) {
+    const state = plannerOrderId && /^[0-9a-f-]{36}$/i.test(plannerOrderId) ? await payableOrder(plannerOrderId, who.userId, packageCode) : 'missing'
+    if (state !== 'ok') {
+      res.status(state === 'paid' ? 409 : 400).json({ error: 'planner order is not payable', plannerError: state })
+      return
+    }
+  }
+
   // 🔴 With a code, the quote is MANDATORY (ตู๋ #372 ②): "you pay what you were shown" must not be a
   // client's option. Without a code the amount comes from the package alone and cannot drift today — when
   // #362 makes VAT editable from the back office it drifts for everyone, and this becomes unconditional.
@@ -164,6 +177,8 @@ export async function runChargeFlow(
   const email = (await getUserEmail(who.userId)) ?? ''
   let charge: ChargeResult
   try {
+    // before the gateway is touched: a paid charge must always be able to find its order
+    if (plannerOrderId) await linkPayment(plannerOrderId, reserved.paymentId)
     charge = await create({ amountSatang: priced.amountSatang, token, email, orderId, packageCode })
   } catch (e) {
     // The charge failed ⇒ give the code's quota back and kill the row, so a refused card can never leave a
