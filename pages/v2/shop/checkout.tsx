@@ -10,7 +10,7 @@ import Head from 'next/head'
 import { useRouter } from 'next/router'
 import type { GetServerSideProps } from 'next'
 import { v2RedirectIfUnauthed, isV2TeamPreview } from '@/lib/v2/gate'
-import { useCurrentUser } from '@/lib/auth/use-current-user'
+import { useV2AuthGate } from '@/features/auth/hooks/useV2AuthGate'
 import { rememberPendingCheckout } from '@/lib/v2/pending-checkout'
 import { AuthLoadingGate } from '@/features/v2-shell/components/AuthLoadingGate'
 import { AppHeader } from '@/features/v2-shell/components/AppHeader'
@@ -44,7 +44,7 @@ export default function V2CheckoutPage({ teamPreview }: { teamPreview: boolean }
   // เอ็มพบ 2026-09-20: SSR gate เดิม (v2RedirectIfUnauthed) เป็น team preview gate ไม่ใช่ auth ราย user จริง
   // → คนไม่ได้ login "กดไปจ่ายเงินได้" (เช่น logout แล้วกด back). server ปฏิเสธ charge (401) แต่ UX เพี้ยน.
   // เช็ค login จริงฝั่ง client: anon → เด้งไป /v2/login (หน้าต้อนรับ/สมัคร). guard ที่ pay() ซ้ำอีกชั้น.
-  const { status: authStatus } = useCurrentUser()
+  const { status: authStatus, showLoading } = useV2AuthGate()
   // เด้ง anon ไป login (เส้นทางที่ทำงานเสถียร — ไม่ยุ่งกับ OAuth/return เพื่อไม่ให้ LINE login พัง, 2026-09-28)
   useEffect(() => {
     if (authStatus === 'anon') {
@@ -159,7 +159,8 @@ export default function V2CheckoutPage({ teamPreview }: { teamPreview: boolean }
   const ready = payReady({ hasQuote: !!co.quote, loading: co.loading || co.busy, method, card, now, cardEntry: co.quote?.cardEntry })
 
   // ยังไม่ authed (loading/anon) → ไม่แสดงหน้าจ่ายเงิน (anon กำลังถูก effect เด้งไป /v2/login)
-  if (authStatus !== 'authed') return <AuthLoadingGate />
+  // showLoading also holds the first client paint on the server's loading screen (no hydration mismatch)
+  if (showLoading || authStatus !== 'authed') return <AuthLoadingGate />
 
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden bg-v3-bg-cream font-ibm">

@@ -4,7 +4,7 @@ import Head from 'next/head'
 import { useRouter } from 'next/router'
 import type { GetServerSideProps } from 'next'
 import { v2RedirectIfUnauthed } from '@/lib/v2/gate'
-import { useCurrentUser } from '@/lib/auth/use-current-user'
+import { useV2AuthGate } from '@/features/auth/hooks/useV2AuthGate'
 import { AuthLoadingGate } from '@/features/v2-shell/components/AuthLoadingGate'
 import { QrScreen } from '@/features/v2-shop/components/QrScreen'
 import { formatSatang } from '@/features/v2-shop/usePackagePrice'
@@ -19,7 +19,7 @@ export const getServerSideProps: GetServerSideProps = async (ctx) => {
 export default function V2QrPage() {
   const router = useRouter()
   // เช็ค login จริงราย user (SSR gate เป็น team preview ไม่ใช่ auth): anon → เด้งไป /v2/login
-  const { status: authStatus } = useCurrentUser()
+  const { status: authStatus } = useV2AuthGate()
   useEffect(() => {
     if (authStatus === 'anon') window.location.replace('/v2/login')
   }, [authStatus, router])

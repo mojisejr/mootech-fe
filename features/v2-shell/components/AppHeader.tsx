@@ -182,7 +182,7 @@ export function HeaderTools({ membership, upgradeCta = true, tierLink = true, on
 
 export function AppHeader({
   title,
-  titleClassName = 'break-words text-[24px] font-bold leading-8 text-v3-navy',
+  titleClassName = 'break-words text-2xl font-bold leading-8 text-v3-navy',
   subtitle,
   left,
   backHref,
