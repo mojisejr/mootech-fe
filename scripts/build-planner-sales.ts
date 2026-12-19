@@ -22,6 +22,9 @@ async function main() {
   // ส่วนที่ตัวแสดง artifact ฉีดไว้ต้น <head> — ไม่ใช่ของหน้าเว็บ
   swap(/(?<=<head>)<!-- frame-runtime -->[\s\S]*?(?=<meta charset)/, '\n')
 
+  // ไฮไลท์: แบบเดิมวางแถบตาม % ของกล่องบรรทัด แต่ฟอนต์ไทยกล่องสูงกว่าตัวอักษรมาก แถบจึงตกลงใต้ตัวหนังสือ → วางตามขนาดตัวอักษร (em)
+  swap('background:linear-gradient(transparent 52%,var(--hl) 52%,var(--hl) 92%,transparent 92%)', 'background:linear-gradient(var(--hl),var(--hl)) no-repeat 0 calc(50% + .17em)/100% .46em')
+
   mkdirSync(OUT, { recursive: true })
   const kept = new Set<string>()
   const put = (buf: Buffer, ext: string) => {
