@@ -40,10 +40,11 @@ export const PLANNER_THEMES = {
 export type PlannerTheme = keyof typeof PLANNER_THEMES
 
 /**
- * 🔴 ธีมที่ตัวสร้างเล่ม (planner-canva) ทำได้จริงแล้วเท่านั้น. ธีม 2 (สีสบายตา) ยังไม่มีแม่แบบในตัวสร้าง —
- * เปิดขายก่อน = ลูกค้าจ่ายแล้วได้เล่มคนละธีม. พอแม่แบบเสร็จ: เติม 2 ตรงนี้ แล้วรัน scripts/build-planner-sales.ts ใหม่.
+ * 🔴 ธีมที่ตัวสร้างเล่ม (planner-canva) ทำได้จริงแล้วเท่านั้น — เปิดธีมที่ยังไม่มีแม่แบบ = ลูกค้าจ่ายแล้วได้เล่มคนละธีม.
+ * ธีม 2 (สีสบายตา) มีแม่แบบตั้งแต่ planner-canva d9b3d8b: เครื่องที่รัน worker ต้องใช้โค้ดรุ่นนั้นขึ้นไป.
+ * เปลี่ยนค่านี้แล้วต้องรัน scripts/build-planner-sales.ts ใหม่ (หน้าขายล็อกธีมที่ปิดไว้).
  */
-export const OPEN_THEMES: readonly PlannerTheme[] = [1]
+export const OPEN_THEMES: readonly PlannerTheme[] = [1, 2]
 
 export const COVER_NAME_MAX = 22
 /** สติกเกอร์แถม — โฟลเดอร์ของ gafiw (ดูได้ทุกคนที่มีลิงก์) */
