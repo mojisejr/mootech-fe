@@ -68,7 +68,8 @@ async function main() {
   swap('  inp.oninput=()=>{', `  pick(${OPEN_THEMES[0]});
   document.addEventListener("click",e=>{const a=e.target.closest("a[data-pack]");if(!a)return;const u=new URL(a.href);const t=opts.find(o=>o.getAttribute("aria-pressed")==="true");if(t)u.searchParams.set("theme",t.dataset.t);const n=inp.value.trim();if(n)u.searchParams.set("name",n);a.href=u.href});
   inp.oninput=()=>{`)
-  swap('</style>', '.thopt:disabled{opacity:.55;cursor:not-allowed}\n</style>')
+  // ช่วงปิดท้าย (จอกว้าง): ตัวหนังสือทับรูปมาสคอตจนอ่านไม่ออก → ตัวขาวบนแถบไล่สีกรมท่า (เอ็ม 2026-12-21)
+  swap('</style>', '.thopt:disabled{opacity:.55;cursor:not-allowed}\n@media(min-width:761px){.final::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(11,26,74,.86) 0%,rgba(11,26,74,.7) 40%,rgba(11,26,74,0) 74%)}.final .wrap{z-index:1}.final h2,.final p{color:#fff}}@media(max-width:760px){.final .wrap{align-items:center;text-align:center;gap:14px;padding:26px max(6vw,20px) 44px}.final h2{text-wrap:balance}.final .wrap>p{font-size:16px;max-width:32ch;text-wrap:pretty}.final .wrap>.btn{width:100%;max-width:340px;justify-content:center;text-align:center}}\n</style>')
 
   // head: ชื่อหน้า การ์ดแชร์ และ GTM ตัวเดียวกับ pages/_app.tsx
   swap(/<title>[^<]*<\/title>/, '<title>MU MY PLAN 2027 แพลนเนอร์จากดวงของคุณ · Mumate</title>')

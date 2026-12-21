@@ -25,6 +25,8 @@ import { planFor, type Plan } from "../plan"
 import { InstallAppCard } from "./InstallAppCard"
 import { RedeemCouponCard } from "@/features/v2-qi/components/RedeemCouponCard"
 import { MyCoursesCard, type MyCourse } from "./MyCoursesCard"
+import { MyPlannersCard } from "./MyPlannersCard"
+import { parseMyBooks, type MyBook } from "@/lib/planner/my-books"
 import { COURSES } from "@/lib/course/content"
 import { accountFriendsCard, parseFriendRows, type FriendRow } from "@/features/v2-friends/friends-model"
 import { parseMatches, sortFriends } from "@/features/v2-friends/friend-match"
@@ -91,6 +93,8 @@ export function AccountScreen({ preview }: { preview?: AccountPreview } = {}) {
   const [board, setBoard] = useState<MissionBoard | null>(preview?.board ?? null)
   // คอร์สที่มีสิทธิ์ (ซื้อ/สมาชิก) — ปุ่มเข้าเรียนจากโปรไฟล์ (เอ็ม 2026-10-21)
   const [myCourses, setMyCourses] = useState<MyCourse[]>([])
+  // เล่ม Planner ที่จ่ายแล้ว — โหลดซ้ำได้จากโปรไฟล์ ไม่ต้องหาอีเมล (เอ็ม 2026-12-21)
+  const [myPlanners, setMyPlanners] = useState<MyBook[]>([])
   const [referral, setReferral] = useState<Referral | null>(null)
   // รายชื่อเพื่อนที่บันทึกวันเกิดไว้ (ประชุม 24 พ.ย. ข้อ 3) — null = ยังไม่รู้/โหลดไม่ได้ ไม่ใช่ "ไม่มีเพื่อน"
   const [savedFriends, setSavedFriends] = useState<FriendRow[] | null>(null)
@@ -141,7 +145,9 @@ export function AccountScreen({ preview }: { preview?: AccountPreview } = {}) {
       getJson("/api/course/calendar"),
       getJson("/api/course/life-matrix"),
       getJson("/api/member-with-friend"),
-    ]).then(([m, r, del, pack, cCal, cMatrix, fl]) => {
+      getJson("/api/v2/planner/mine"),
+    ]).then(([m, r, del, pack, cCal, cMatrix, fl, pl]) => {
+      setMyPlanners(parseMyBooks(pl))
       // มีสิทธิ์ → เรียนต่อ · ยังไม่มี → ปุ่มซื้อ (คอร์สปฏิทินขายเดี่ยว ฿490 · Life Matrix ได้จากแพ็กรวม/ข้อเสนอ → ไปหน้าคอร์ส)
       const mine: MyCourse[] = []
       for (const [slug, j] of [["calendar", cCal], ["life-matrix", cMatrix]] as const) {
@@ -396,6 +402,7 @@ export function AccountScreen({ preview }: { preview?: AccountPreview } = {}) {
             </div>
           )}
 
+          <MyPlannersCard books={myPlanners} />
           <MyCoursesCard courses={myCourses} />
           {/* การ์ดรวม: เพื่อน + แผน (เฟรม nav-list-card) */}
           <section className="v3-shadow-card flex w-full flex-col overflow-hidden rounded-[24px] bg-white">

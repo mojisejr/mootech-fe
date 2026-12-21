@@ -34,10 +34,13 @@ export async function getServerSideProps() {
   return { props: {} }
 }
 
+// ทางกลับมาโหลดที่ไม่พึ่งอีเมล: การ์ด "Planner ของฉัน" ใน /v2/account
+const AGAIN = 'กลับมาโหลดได้อีกที่โปรไฟล์ของคุณ ใน Planner ของฉัน'
+
 function headline(s: Paid): [string, string] {
-  if (s.status === 'READY') return ['Planner ของคุณเสร็จแล้ว', s.emailed ? `ส่งลิงก์ไปที่ ${s.email} แล้ว` : 'ดาวน์โหลดได้เลยจากปุ่มด้านล่าง']
+  if (s.status === 'READY') return ['Planner ของคุณเสร็จแล้ว', `${s.emailed ? `ส่งลิงก์ไปที่ ${s.email} แล้ว` : 'ดาวน์โหลดได้เลยจากปุ่มด้านล่าง'} ${AGAIN}`]
   if (s.status === 'FAILED') return ['ทำเล่มไม่สำเร็จ', `เงินของคุณเข้าระบบแล้ว แจ้งเลขที่คำสั่งซื้อ ${s.receipt.orderId} กับทีมงานได้เลย`]
-  return ['ชำระเงินสำเร็จ กำลังทำเล่มของคุณ', `ปิดหน้านี้ได้ เสร็จแล้วจะส่งลิงก์ไปที่ ${s.email}`]
+  return ['ชำระเงินสำเร็จ กำลังทำเล่มของคุณ', 'ปิดหน้านี้ได้ เล่มเสร็จแล้วดาวน์โหลดได้ที่โปรไฟล์ของคุณ ใน Planner ของฉัน']
 }
 
 export default function PlannerDeliveryPage() {
