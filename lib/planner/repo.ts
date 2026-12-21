@@ -64,6 +64,12 @@ async function settledPayment(order: PlannerOrder, db: Db) {
   return p ?? null
 }
 
+/** เล่มที่คนนี้จ่ายแล้ว ใหม่สุดก่อน — "Planner ของฉัน" ในโปรไฟล์ (ทางกลับมาโหลดเล่มที่ไม่พึ่งอีเมล) */
+export async function paidOrdersOf(userId: string, db: Db = defaultDb): Promise<{ token: string; coverName: string; theme: number; status: string; progress: number }[]> {
+  return rowsOf<{ token: string; coverName: string; theme: number; status: string; progress: number }>(await db.execute(sql`SELECT token, cover_name AS "coverName", theme::int AS theme, status, progress
+    FROM planner_order WHERE user_id = ${userId} AND ${paidExists} ORDER BY created_at DESC LIMIT 20`))
+}
+
 /** หน้า result ของระบบจ่ายเงินรู้แค่ charge/order → หาลิงก์หน้ารับเล่มของเจ้าของ */
 export async function tokenForPayment(userId: string, ref: { charge?: string; order?: string }, db: Db = defaultDb): Promise<string | null> {
   if (!ref.charge && !ref.order) return null
