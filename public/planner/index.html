@@ -41,7 +41,7 @@ svg{max-width:100%}
 a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 .btn,button,summary{touch-action:manipulation}
 /* yellow marker highlight, bold */
-mark,.hl{background:linear-gradient(transparent 52%,var(--hl) 52%,var(--hl) 92%,transparent 92%);color:inherit;font-weight:700;padding:0 .08em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+mark,.hl{background:linear-gradient(var(--hl),var(--hl)) no-repeat 0 calc(50% + .17em)/100% .46em;color:inherit;font-weight:700;padding:0 .08em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 b,strong{font-weight:700;color:var(--ink)}
 .skip{position:absolute;left:12px;top:-60px;z-index:10;background:var(--ink);color:#fff;padding:10px 16px;border-radius:100px;text-decoration:none}
 .skip:focus{top:12px}
@@ -520,7 +520,7 @@ footer .ghost:hover{background:rgba(225,255,0,.08)}
       <div class="thpick">
         <p class="lbl">ธีมปก</p>
         <button type="button" class="thopt" data-t="1" aria-pressed="false"><img src="/images/planner/sales/c86f6b114d13.webp" width="300" height="211" alt=""><span><b>ธีม 1</b><span class="d">ท้องฟ้าพาสเทล ม่วง ฟ้า ชมพู</span><span class="dots"><i style="background:#C5D3F6"></i><i style="background:#E0D2F2"></i><i style="background:#F2CFE3"></i><i style="background:#E2A577"></i></span></span><span class="rad"></span></button>
-        <button type="button" class="thopt" data-t="2" disabled aria-pressed="true"><img src="/images/planner/sales/92e859f63388.webp" width="300" height="211" alt=""><span><b>ธีม 2 เร็วๆ นี้</b><span class="d">กระดาษขาวครีม เนินเขาสีชมพูส้ม</span><span class="dots"><i style="background:#F7F2EA"></i><i style="background:#EBCFCB"></i><i style="background:#E0965C"></i><i style="background:#C8434C"></i></span></span><span class="rad"></span></button>
+        <button type="button" class="thopt" data-t="2" aria-pressed="true"><img src="/images/planner/sales/92e859f63388.webp" width="300" height="211" alt=""><span><b>ธีม 2</b><span class="d">กระดาษขาวครีม เนินเขาสีชมพูส้ม</span><span class="dots"><i style="background:#F7F2EA"></i><i style="background:#EBCFCB"></i><i style="background:#E0965C"></i><i style="background:#C8434C"></i></span></span><span class="rad"></span></button>
         <label class="lbl" for="thIn">ชื่อบนปก</label>
         <input id="thIn" type="text" maxlength="22" placeholder="เช่น คุณมูมิ" autocomplete="off">
         <div class="thfoot"><div><p class="sm" id="thSel">ธีม 2 · ไฟล์ PDF</p><p class="pr">เริ่มต้น ฿790</p></div><a class="btn" href="#price" id="thGo">เลือกแพ็ก ธีม 2</a></div>
