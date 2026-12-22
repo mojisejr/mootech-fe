@@ -21,10 +21,12 @@ export default function V2QrPage() {
   const router = useRouter()
   // เช็ค login จริงราย user (SSR gate เป็น team preview ไม่ใช่ auth): anon → เด้งไป /v2/login
   const { status: authStatus } = useV2AuthGate()
-  useEffect(() => {
-    if (authStatus === 'anon') window.location.replace('/v2/login')
-  }, [authStatus, router])
   const q = router.query
+  // Planner ซื้อได้โดยไม่ล็อกอิน (lib/planner/buyer)
+  const needsLogin = authStatus === 'anon' && !isPlannerPack(typeof q.package_code === 'string' ? q.package_code : '')
+  useEffect(() => {
+    if (needsLogin) window.location.replace('/v2/login')
+  }, [needsLogin])
   const charge = typeof q.charge === 'string' ? q.charge : ''
   const qr = typeof q.qr === 'string' ? q.qr : ''
   const amount = typeof q.amount === 'string' ? Number(q.amount) : 0

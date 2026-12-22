@@ -1,14 +1,14 @@
 // GET /api/v2/payment/status (mootech-fe#355) — the caller's OWN v2 payment records, scoped by the session
-// user_id (never a user_id from the query).
+// user_id (never a user_id from the query). A Planner buyer who has not signed in is scoped by their signed guest cookie.
 import type { NextApiRequest, NextApiResponse } from 'next'
-import { resolveSessionUserId } from '@/lib/v2/resolve-user'
+import { resolveBuyer } from '@/lib/planner/buyer'
 import { listUserPayments } from '@/lib/payment/repo'
 import { qrStatusFields } from '@/lib/payment/qr-deadline'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' })
 
-  const who = await resolveSessionUserId(req, res)
+  const who = await resolveBuyer(req, res)
   if (!who.ok) return res.status(who.status).json({ error: who.error })
 
   const now = new Date()

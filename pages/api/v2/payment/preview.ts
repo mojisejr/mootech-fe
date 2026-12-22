@@ -7,6 +7,8 @@
 // priced at full).
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { resolveSessionUserId } from '@/lib/v2/resolve-user'
+import { isPlannerPack } from '@/lib/planner/config'
+import { resolveBuyer } from '@/lib/planner/buyer'
 import { priceFor } from '@/lib/discount/preview-flow'
 import { insertQuote } from '@/lib/discount/repo'
 import { decidePurchaseFor } from '@/lib/payment/repo'
@@ -19,11 +21,11 @@ export const QUOTE_TTL_MS = 15 * 60 * 1000
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
 
-  const who = await resolveSessionUserId(req, res)
-  if (!who.ok) return res.status(who.status).json({ error: who.error })
-
   const body = (req.body ?? {}) as Record<string, unknown>
   const packageCode = typeof body.package_code === 'string' ? body.package_code : ''
+  // Planner sells without sign-in (lib/planner/buyer); every other package still needs a member.
+  const who = isPlannerPack(packageCode) ? await resolveBuyer(req, res, { create: true }) : await resolveSessionUserId(req, res)
+  if (!who.ok) return res.status(who.status).json({ error: who.error })
   const codeStr = typeof body.code === 'string' && body.code.trim() !== '' ? body.code.trim() : null
   if (!packageCode) return res.status(400).json({ error: 'missing package_code' })
 
