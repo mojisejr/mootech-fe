@@ -13,6 +13,7 @@ import { gatewayNameFromEnv } from './select-gateway'
 import { isCoursePackage } from '@/lib/course/content'
 import { isPlannerPack } from '@/lib/planner/config'
 import { linkPayment, payableOrder } from '@/lib/planner/repo'
+import { resolveBuyer } from '@/lib/planner/buyer'
 
 export function makeOrderId(): string {
   // parity with v1: 10 random decimal digits (crypto.randomInt)
@@ -35,14 +36,16 @@ export async function runChargeFlow(
   }
 
   // Identity from the signed session ONLY — the request never names the subject. body.user_id is ignored.
-  const who = await resolveSessionUserId(req, res)
+  // One exception: a Planner pack may be bought before signing in, by the holder of the signed guest cookie that
+  // preview / the order form issued (lib/planner/buyer). It is never minted here.
+  const body = (req.body ?? {}) as Record<string, unknown>
+  const packageCode = typeof body.package_code === 'string' ? body.package_code : ''
+  const who = isPlannerPack(packageCode) ? await resolveBuyer(req, res) : await resolveSessionUserId(req, res)
   if (!who.ok) {
     res.status(who.status).json({ error: who.error }) // 401/404/409 — and NO charge is created
     return
   }
 
-  const body = (req.body ?? {}) as Record<string, unknown>
-  const packageCode = typeof body.package_code === 'string' ? body.package_code : ''
   const token = typeof body.token === 'string' ? body.token : undefined
   const quoteId = typeof body.quote_id === 'string' ? body.quote_id : null
   // 🔴 body.user_id / body.amount / body.discount / body.percent are DELIBERATELY IGNORED — the amount and

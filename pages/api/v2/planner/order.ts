@@ -1,4 +1,4 @@
-// /api/v2/planner/order — คำสั่งซื้อ MU MY PLAN 2027 (ก่อนจ่าย). ตัวตนจาก session เท่านั้น.
+// /api/v2/planner/order — คำสั่งซื้อ MU MY PLAN 2027 (ก่อนจ่าย). ตัวตนจาก session หรือผู้ซื้อชั่วคราว (lib/planner/buyer).
 //   POST { form, orderId? } → { id }            สร้าง/แก้คำสั่งซื้อก่อนกดจ่าย
 //   GET  ?charge= | ?order= → { token }          หน้า result หาลิงก์หน้ารับเล่มของเจ้าของ
 //   GET  (ไม่มี query)      → { prefill }        เติมวันเกิดและอีเมลจากบัญชีให้ก่อน (แก้ได้)
@@ -6,7 +6,7 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { user } from '@/lib/db/schema'
-import { resolveSessionUserId } from '@/lib/v2/resolve-user'
+import { resolveBuyer } from '@/lib/planner/buyer'
 import { bkkToday, validateForm } from '@/lib/planner/order-rules'
 import { saveOrder, tokenForPayment } from '@/lib/planner/repo'
 
@@ -16,7 +16,7 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
-  const who = await resolveSessionUserId(req, res)
+  const who = await resolveBuyer(req, res, { create: req.method === 'POST' })
   if (!who.ok) return res.status(who.status).json({ error: who.error })
 
   if (req.method === 'GET') {

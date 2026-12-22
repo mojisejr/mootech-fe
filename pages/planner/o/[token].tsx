@@ -9,9 +9,13 @@ import { formatSatang } from '@/features/v2-shop/usePackagePrice'
 import { PLANNER_PACKS, STICKER_URL, type PlannerPackCode, type PlannerTheme } from '@/lib/planner/config'
 import { REDEEM_STEPS } from '@/lib/planner/redeem-steps'
 import { clearDraft } from '@/lib/planner/draft'
+import { useCurrentUser } from '@/lib/auth/use-current-user'
+import { rememberPendingCheckout } from '@/lib/v2/pending-checkout'
 
 type Paid = {
   paid: true
+  /** ซื้อไว้ตอนยังไม่ล็อกอิน และยังไม่มีบัญชีไหนเก็บไป */
+  guest: boolean
   status: 'NEW' | 'BUILDING' | 'READY' | 'FAILED'
   progress: number
   packageCode: PlannerPackCode
@@ -36,11 +40,12 @@ export async function getServerSideProps() {
 
 // ทางกลับมาโหลดที่ไม่พึ่งอีเมล: การ์ด "Planner ของฉัน" ใน /v2/account
 const AGAIN = 'กลับมาโหลดได้อีกที่โปรไฟล์ของคุณ ใน Planner ของฉัน'
+const KEEP = 'บันทึกลิงก์นี้ไว้ หรือเข้าสู่ระบบด้านล่างเพื่อเก็บเล่มไว้ในโปรไฟล์'
 
 function headline(s: Paid): [string, string] {
-  if (s.status === 'READY') return ['Planner ของคุณเสร็จแล้ว', `${s.emailed ? `ส่งลิงก์ไปที่ ${s.email} แล้ว` : 'ดาวน์โหลดได้เลยจากปุ่มด้านล่าง'} ${AGAIN}`]
+  if (s.status === 'READY') return ['Planner ของคุณเสร็จแล้ว', `${s.emailed ? `ส่งลิงก์ไปที่ ${s.email} แล้ว` : 'ดาวน์โหลดได้เลยจากปุ่มด้านล่าง'} ${s.guest ? KEEP : AGAIN}`]
   if (s.status === 'FAILED') return ['ทำเล่มไม่สำเร็จ', `เงินของคุณเข้าระบบแล้ว แจ้งเลขที่คำสั่งซื้อ ${s.receipt.orderId} กับทีมงานได้เลย`]
-  return ['ชำระเงินสำเร็จ กำลังทำเล่มของคุณ', 'ปิดหน้านี้ได้ เล่มเสร็จแล้วดาวน์โหลดได้ที่โปรไฟล์ของคุณ ใน Planner ของฉัน']
+  return ['ชำระเงินสำเร็จ กำลังทำเล่มของคุณ', s.guest ? `ก่อนปิดหน้านี้ ${KEEP}` : 'ปิดหน้านี้ได้ เล่มเสร็จแล้วดาวน์โหลดได้ที่โปรไฟล์ของคุณ ใน Planner ของฉัน']
 }
 
 export default function PlannerDeliveryPage() {
@@ -50,6 +55,7 @@ export default function PlannerDeliveryPage() {
   const [gone, setGone] = useState(false)
   const [note, setNote] = useState('')
   const [sending, setSending] = useState(false)
+  const { status: auth } = useCurrentUser()
 
   const load = useCallback(async () => {
     if (!token) return
@@ -69,6 +75,22 @@ export default function PlannerDeliveryPage() {
     const id = setInterval(() => void load(), 5000)
     return () => clearInterval(id)
   }, [load, settled])
+
+  // ซื้อก่อน ล็อกอินทีหลัง: กลับมาจากหน้าล็อกอินพร้อม ?save=1 → เก็บเข้าบัญชีให้เลย
+  const save = useCallback(async () => {
+    try {
+      const r = await fetch('/api/v2/planner/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token }) })
+      setNote(r.ok ? 'เก็บเล่มไว้ในโปรไฟล์ของคุณแล้ว' : 'เก็บเข้าบัญชีไม่สำเร็จ ลองอีกครั้ง')
+      if (r.ok) await load()
+    } catch { setNote('เชื่อมต่อไม่ได้ ลองอีกครั้ง') }
+  }, [token, load])
+  const guest = s?.paid === true && s.guest
+  const autoSave = guest && auth === 'authed' && router.query.save === '1'
+  useEffect(() => { if (autoSave) void save() }, [autoSave, save])
+  function login() {
+    rememberPendingCheckout(`/planner/o/${token}?save=1`)
+    window.location.assign('/v2/login')
+  }
 
   async function resend() {
     setSending(true); setNote('')
@@ -119,6 +141,14 @@ export default function PlannerDeliveryPage() {
             </div>
           )}
         </section>
+
+        {s.guest && (
+          <section className={CARD} data-testid="keep-book">
+            <h2 className="text-lg font-bold text-v3-navy">เก็บเล่มนี้ไว้ในบัญชี</h2>
+            <p className="text-[15px]">กลับมาโหลดซ้ำได้จากโปรไฟล์ และใช้โค้ดสมาชิกด้านล่างได้เลย</p>
+            <button type="button" disabled={auth === 'loading'} onClick={() => (auth === 'authed' ? void save() : login())} className={GHOST}>{auth === 'authed' ? 'เก็บไว้ในบัญชีของฉัน' : 'เข้าสู่ระบบหรือสมัคร'}</button>
+          </section>
+        )}
 
         <section className={CARD}>
           <h2 className="text-lg font-bold text-v3-navy">สติกเกอร์แถม</h2>

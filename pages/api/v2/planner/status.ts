@@ -1,6 +1,7 @@
 // GET /api/v2/planner/status?t=<token> — สถานะเล่มสำหรับหน้ารับ Planner. token ในลิงก์คือกุญแจ (เปิดจากอีเมลได้โดยไม่ล็อกอิน)
 // จึงไม่ส่งวันเกิดกลับ และปิดบังอีเมล.
 import type { NextApiRequest, NextApiResponse } from 'next'
+import { isGuest } from '@/lib/planner/buyer'
 import { orderByToken, ensureMemberCode } from '@/lib/planner/repo'
 
 const mask = (e: string) => e.replace(/^(.{1,2})[^@]*(@.*)$/, '$1•••$2')
@@ -15,6 +16,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!payment) return res.status(200).json({ paid: false, packageCode: o.packageCode })
   return res.status(200).json({
     paid: true,
+    guest: await isGuest(o.userId),
     status: o.status,
     progress: o.progress,
     packageCode: o.packageCode,

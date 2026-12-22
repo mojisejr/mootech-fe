@@ -71,7 +71,6 @@ export default function PlannerOrderPage() {
   }
   function toReview() {
     if (missing.length) return
-    if (auth === 'anon') { login(); return }
     setStep('review'); window.scrollTo(0, 0)
   }
 
@@ -157,10 +156,10 @@ export default function PlannerOrderPage() {
             </section>
 
             <div className="flex flex-col gap-2">
-              <button type="submit" data-testid="to-review" disabled={missing.length > 0 || auth === 'loading'} className={PRIMARY}>
-                {missing.length ? `ยังขาด ${missing.join(', ')}` : auth === 'anon' ? 'เข้าสู่ระบบเพื่อสั่งซื้อ' : `ตรวจสอบคำสั่งซื้อ ${total}`}
+              <button type="submit" data-testid="to-review" disabled={missing.length > 0} className={PRIMARY}>
+                {missing.length ? `ยังขาด ${missing.join(', ')}` : `ตรวจสอบคำสั่งซื้อ ${total}`}
               </button>
-              {auth === 'anon' && <p className="text-center text-[13px]">ข้อมูลที่กรอกไว้จะยังอยู่หลังเข้าสู่ระบบ</p>}
+              {auth === 'anon' && <p className="text-center text-[13px]">สั่งซื้อได้เลยโดยไม่ต้องเข้าสู่ระบบ <button type="button" onClick={login} className="min-h-11 px-1 font-semibold text-v3-sapphire underline underline-offset-4">มีบัญชีแล้ว เข้าสู่ระบบ</button></p>}
             </div>
           </form>
         ) : (
