@@ -1,5 +1,5 @@
-// lib/planner/email.ts — เมลส่งเล่ม Planner ผ่าน SendGrid (บริการเดียวกับ mootech-be เดิม). SERVER ONLY.
-// ส่งเป็นลิงก์ ไม่แนบไฟล์: เล่ม ~25 MB แปลงเป็น base64 แล้วเกินเพดาน 30 MB ของ SendGrid และเกิน 25 MB ของ Gmail.
+// lib/planner/email.ts — เมลส่งเล่ม Planner จาก Gmail ของทีม ผ่าน Google Apps Script (scripts/planner-mail.gs). SERVER ONLY.
+// droplet ส่ง SMTP ตรงไม่ได้ (DigitalOcean ปิดพอร์ต) จึงเรียกผ่าน https. ส่งเป็นลิงก์ ไม่แนบไฟล์: เล่ม 24-37 MB เกินเพดาน 25 MB ของ Gmail.
 import { PLANNER_PACKS, STICKER_URL, isPlannerPack } from './config'
 import { REDEEM_STEPS } from './redeem-steps'
 import type { PlannerOrder } from './repo'
@@ -33,27 +33,22 @@ ${btn(STICKER_URL, 'โหลดสติกเกอร์แถม', false)}
   return { subject: 'MU MY PLAN 2027 ของคุณพร้อมดาวน์โหลดแล้ว', html, text }
 }
 
-/** true = SendGrid รับไว้ส่ง. ไม่ throw: เมลล้มต้องไม่ทำให้เล่มที่เสร็จแล้วกลายเป็นล้มเหลว (หน้ารับเล่มยังโหลดได้) */
+/** true = Gmail รับไว้ส่ง. ไม่ throw: เมลล้มต้องไม่ทำให้เล่มที่เสร็จแล้วกลายเป็นล้มเหลว (หน้ารับเล่มยังโหลดได้) */
 export async function sendPlannerEmail(o: PlannerOrder, code: string): Promise<boolean> {
-  const key = process.env.SENDGRID_API_KEY
-  const from = process.env.SENDGRID_FROM_EMAIL
-  if (!key || !from) { console.error('[planner] SENDGRID_API_KEY / SENDGRID_FROM_EMAIL not set — email not sent', { order: o.id }); return false }
-  const m = buildEmail(o, code, siteOrigin())
+  const url = process.env.PLANNER_MAIL_URL
+  const secret = process.env.PLANNER_MAIL_SECRET
+  if (!url || !secret) { console.error('[planner] PLANNER_MAIL_URL / PLANNER_MAIL_SECRET not set — email not sent', { order: o.id }); return false }
   try {
-    const r = await fetch(`${(process.env.SENDGRID_API_BASE || 'https://api.sendgrid.com').replace(/\/+$/, '')}/v3/mail/send`, {
+    const r = await fetch(url, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        personalizations: [{ to: [{ email: o.deliveryEmail }] }],
-        from: { email: from, name: process.env.SENDGRID_FROM_NAME || 'Mumate' },
-        subject: m.subject,
-        content: [{ type: 'text/plain', value: m.text }, { type: 'text/html', value: m.html }],
-        // ลิงก์มี token ของลูกค้า — ห้ามให้ SendGrid เขียนทับเป็นลิงก์ติดตาม
-        tracking_settings: { click_tracking: { enable: false, enable_text: false } },
-      }),
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({ secret, to: o.deliveryEmail, ...buildEmail(o, code, siteOrigin()) }),
+      signal: AbortSignal.timeout(30_000),
     })
-    if (!r.ok) console.error('[planner] SendGrid refused the email', { order: o.id, status: r.status })
-    return r.ok
+    // Apps Script ตอบ 200 เสมอแม้ส่งไม่ได้ → เชื่อเฉพาะ ok ใน body
+    const j = (await r.json().catch(() => null)) as { ok?: boolean; error?: string } | null
+    if (j?.ok !== true) console.error('[planner] Gmail refused the email', { order: o.id, status: r.status, error: j?.error ?? 'not JSON' })
+    return j?.ok === true
   } catch (e) {
     console.error('[planner] email failed', { order: o.id, error: e instanceof Error ? e.message : String(e) })
     return false

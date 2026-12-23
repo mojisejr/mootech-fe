@@ -39,6 +39,7 @@ const NEUTRALIZE = {
   LINE_HOST: 'https://line.invalid',
   SMS_8X8_HOST: 'https://sms.8x8.invalid',
   SENDGRID_API_KEY: 'SG.blocked-by-prod-run',
+  PLANNER_MAIL_URL: 'https://mail.invalid',
   OMISE_SECRET_KEY: 'skey_blocked-by-prod-run',
   OMISE_PUBLIC_KEY: 'pkey_blocked-by-prod-run',
   OMISE_WEBHOOK_SECRET: 'blocked-by-prod-run',

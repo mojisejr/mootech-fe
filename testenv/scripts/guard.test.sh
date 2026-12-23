@@ -38,7 +38,7 @@ rm -f "$tmpf"
 # hosts must PASS; a comment mentioning a provider must NOT false-refuse. Mutant: drop a PROVIDER_PATTERN
 # (or the whole-file scan) → a real host slips through → the refuse case below flips → RED.
 tmpf="$(mktemp)"
-for real in 'SMS_8X8_HOST=https://sms.8x8.com' 'LINE_HOST=https://api.line.me' 'X=https://api.omise.co/charges' 'Y=https://api.sendgrid.com/v3/mail'; do
+for real in 'SMS_8X8_HOST=https://sms.8x8.com' 'LINE_HOST=https://api.line.me' 'X=https://api.omise.co/charges' 'Y=https://api.sendgrid.com/v3/mail' 'PLANNER_MAIL_URL=https://script.google.com/macros/s/x/exec'; do
   printf 'DB_HOST=localhost\n%s\n' "$real" > "$tmpf"
   if bash "$G" "$tmpf" >/dev/null 2>&1; then echo "  ✗ ALLOWED real provider: $real"; fail=1; else echo "  ✓ refused real provider: ${real%%=*}"; pass=$((pass+1)); fi
 done
