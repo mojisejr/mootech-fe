@@ -1,10 +1,10 @@
 // MU MY PLAN 2027 — สิ่งที่ผิดแล้วลูกค้าเสียเงินหรือได้เล่มผิด: ราคา 3 ที่ต้องตรงกัน · ฟอร์มต้องไม่ปล่อยข้อมูลผิดผ่าน · โค้ดต้องไม่เดาได้
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OPEN_THEMES, PLANNER_PACKS, PLANNER_PACK_CODES, packCodeFromId } from '@/lib/planner/config'
 import { validateForm } from '@/lib/planner/order-rules'
 import { newMemberCode } from '@/lib/planner/repo'
-import { buildEmail } from '@/lib/planner/email'
+import { buildEmail, sendPlannerEmail } from '@/lib/planner/email'
 import type { PlannerOrder } from '@/lib/planner/repo'
 import { myBookRow, parseMyBooks } from '@/lib/planner/my-books'
 
@@ -54,6 +54,36 @@ it('อีเมลมีลิงก์โหลด สติกเกอร์
   const m = buildEmail({ packageCode: 'PLANNER_2027_PRO', coverName: 'a<b>&"', token: 'TOK' } as PlannerOrder, 'CODE-1', 'https://x.test')
   for (const s of ['https://x.test/api/v2/planner/download?t=TOK', 'drive.google.com', 'CODE-1']) { expect(m.html).toContain(s); expect(m.text).toContain(s) }
   expect(m.html).not.toContain('<b>&"')
+})
+
+// ต่อสองฝั่งเข้าด้วยกัน: เว็บ → สคริปต์ Apps Script ตัวจริง (แทนแค่บริการของ Google)
+describe('ส่งเมลผ่าน Gmail ของทีม', () => {
+  const order = { id: 'o1', packageCode: 'PLANNER_2027_PRO', coverName: 'มูมู่', token: 'TOK', deliveryEmail: 'a@b.co' } as PlannerOrder
+  const sent = vi.fn()
+  const gs = (secret: string | null) => new Function('PropertiesService', 'MailApp', 'ContentService', `${readFileSync('scripts/planner-mail.gs', 'utf8')}; return doPost`)(
+    { getScriptProperties: () => ({ getProperty: () => secret }) }, { sendEmail: sent },
+    { MimeType: { JSON: 'json' }, createTextOutput: (t: string) => ({ setMimeType: () => t }) },
+  ) as (e: { postData: { contents: string } }) => string
+  const wire = (secret: string | null) => vi.stubGlobal('fetch', async (_: string, i: { body: string }) => new Response(gs(secret)({ postData: { contents: i.body } })))
+  beforeEach(() => { sent.mockReset(); vi.stubEnv('PLANNER_MAIL_URL', 'https://mail.test'); vi.stubEnv('PLANNER_MAIL_SECRET', 's3'); vi.spyOn(console, 'error').mockImplementation(() => {}) })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks() })
+
+  it('รหัสตรง → ส่งถึงลูกค้า พร้อมลิงก์โหลดและโค้ด', async () => {
+    wire('s3')
+    expect(await sendPlannerEmail(order, 'CODE-1')).toBe(true)
+    const [to, subject, text, opt] = sent.mock.calls[0]
+    expect([to, subject.length > 0, opt.name]).toEqual(['a@b.co', true, 'MuMate'])
+    for (const s of ['/api/v2/planner/download?t=TOK', 'CODE-1']) { expect(text).toContain(s); expect(opt.htmlBody).toContain(s) }
+  })
+  it('รหัสผิด · ยังไม่ setup · หลายผู้รับ · Gmail ล้ม · ตอบเป็นหน้า HTML · ไม่ได้ตั้งค่า → false ไม่ throw', async () => {
+    wire('other'); expect(await sendPlannerEmail(order, 'C')).toBe(false)
+    wire(null); expect(await sendPlannerEmail(order, 'C')).toBe(false)
+    wire('s3'); expect(await sendPlannerEmail({ ...order, deliveryEmail: 'a@b.co,c@d.co' }, 'C')).toBe(false)
+    expect(sent).not.toHaveBeenCalled()
+    sent.mockImplementation(() => { throw new Error('quota') }); expect(await sendPlannerEmail(order, 'C')).toBe(false)
+    vi.stubGlobal('fetch', async () => new Response('<html>')); expect(await sendPlannerEmail(order, 'C')).toBe(false)
+    vi.stubEnv('PLANNER_MAIL_URL', ''); expect(await sendPlannerEmail(order, 'C')).toBe(false)
+  })
 })
 
 // "Planner ของฉัน" ในโปรไฟล์ — ทางกลับมาโหลดเล่มโดยไม่ต้องมีอีเมล
