@@ -52,6 +52,7 @@ export default function PlannerDeliveryPage() {
   const [gone, setGone] = useState(false)
   const [note, setNote] = useState('')
   const [confirmRedeem, setConfirmRedeem] = useState(false)
+  const [preview,setPreview]=useState<{account:string;start:string;days:number;eligible:boolean;challenge:string}|null>(null)
   const [redeeming, setRedeeming] = useState(false)
   const [redeemed, setRedeemed] = useState(false)
   const { status: auth } = useCurrentUser()
@@ -87,6 +88,14 @@ export default function PlannerDeliveryPage() {
   const autoSave = guest && auth === 'authed' && router.query.save === '1'
   useEffect(() => { if (autoSave) void save() }, [autoSave, save])
   useEffect(() => { if (auth === 'authed' && router.query.redeem === '1') setConfirmRedeem(true) }, [auth, router.query.redeem])
+  useEffect(()=>{
+    if(!confirmRedeem||!token) {setPreview(null);return}
+    let live=true
+    fetch('/api/v2/planner/redeem',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'preview',t:token})})
+    .then(async r=>{if(!r.ok)throw Error('preview');return r.json()}).then(j=>{if(live)setPreview(j)})
+    .catch(()=>{if(live){setNote('ตรวจสอบบัญชีไม่ได้ กรุณาเข้าสู่ระบบใหม่');setConfirmRedeem(false)}})
+    return()=>{live=false}
+  },[confirmRedeem,token])
   function beginRedeem() {
     if (auth !== 'authed') {
       rememberPendingCheckout('/planner/o/' + token + '?redeem=1')
@@ -94,10 +103,10 @@ export default function PlannerDeliveryPage() {
     } else setConfirmRedeem(true)
   }
   async function grantMembership() {
-    if (!confirmRedeem || redeeming || redeemed) return
+    if (!confirmRedeem || !preview?.eligible || redeeming || redeemed) return
     setRedeeming(true)
     try {
-      const r = await fetch('/api/v2/planner/redeem', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({t:token,confirm:true})})
+      const r = await fetch('/api/v2/planner/redeem', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({t:token,confirm:true,challenge:preview.challenge})})
       const j = await r.json()
       if(r.ok && j.ok) {setRedeemed(true);setConfirmRedeem(false);setNote('รับสิทธิ์สมาชิกสำเร็จแล้ว')}
       else if(j.reason==='active'||j.reason==='unknown') {setConfirmRedeem(false);setNote('บัญชีนี้มีสมาชิกอยู่หรือยังตรวจสิทธิ์ไม่ได้ เก็บโค้ดไว้ก่อนเพื่อไม่กระทบสิทธิ์เดิม')}
@@ -183,7 +192,8 @@ export default function PlannerDeliveryPage() {
           <button type="button" disabled={auth==='loading'||redeemed} onClick={beginRedeem} className={MAIN}>{redeemed?'รับสิทธิ์แล้ว':'รับสิทธิ์สมาชิกเลย'}</button>
           {confirmRedeem && <div className="space-y-2 rounded border p-3">
             <p>ยืนยันรับสิทธิ์เข้าในบัญชีที่ล็อกอินอยู่ ใช้ได้ครั้งเดียวและไม่มีค่าใช้จ่ายเพิ่ม หากมีสมาชิกปัจจุบันจะไม่เปลี่ยนสิทธิ์เดิม</p>
-            <button type="button" disabled={redeeming} onClick={()=>void grantMembership()} className={MAIN}>{redeeming?'กำลังตรวจสิทธิ์…':'ยืนยันรับสิทธิ์'}</button>
+            {preview ? <p>บัญชี {preview.account} · เริ่มวันที่ {preview.start} · {preview.days} วัน {!preview.eligible&&'· ยังรับสิทธิ์ไม่ได้ เก็บโค้ดไว้ก่อน'}</p> : <p>กำลังตรวจสอบบัญชี…</p>}
+            <button type="button" disabled={redeeming||!preview?.eligible} onClick={()=>void grantMembership()} className={MAIN}>{redeeming?'กำลังตรวจสิทธิ์…':'ยืนยันรับสิทธิ์'}</button>
             <button type="button" disabled={redeeming} onClick={()=>setConfirmRedeem(false)} className={GHOST}>ยกเลิก</button>
           </div>}
           <ol className="flex list-decimal flex-col gap-1 pl-5 text-[15px]">{REDEEM_STEPS.map((t) => <li key={t}>{t}</li>)}</ol>
