@@ -51,6 +51,9 @@ export default function PlannerDeliveryPage() {
   const [s, setS] = useState<Status | null>(null)
   const [gone, setGone] = useState(false)
   const [note, setNote] = useState('')
+  const [confirmRedeem, setConfirmRedeem] = useState(false)
+  const [redeeming, setRedeeming] = useState(false)
+  const [redeemed, setRedeemed] = useState(false)
   const { status: auth } = useCurrentUser()
 
   const load = useCallback(async () => {
@@ -83,6 +86,25 @@ export default function PlannerDeliveryPage() {
   const guest = s?.paid === true && s.guest
   const autoSave = guest && auth === 'authed' && router.query.save === '1'
   useEffect(() => { if (autoSave) void save() }, [autoSave, save])
+  useEffect(() => { if (auth === 'authed' && router.query.redeem === '1') setConfirmRedeem(true) }, [auth, router.query.redeem])
+  function beginRedeem() {
+    if (auth !== 'authed') {
+      rememberPendingCheckout('/planner/o/' + token + '?redeem=1')
+      window.location.assign('/v2/login')
+    } else setConfirmRedeem(true)
+  }
+  async function grantMembership() {
+    if (!confirmRedeem || redeeming || redeemed) return
+    setRedeeming(true)
+    try {
+      const r = await fetch('/api/v2/planner/redeem', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({t:token,confirm:true})})
+      const j = await r.json()
+      if(r.ok && j.ok) {setRedeemed(true);setConfirmRedeem(false);setNote('รับสิทธิ์สมาชิกสำเร็จแล้ว')}
+      else if(j.reason==='active'||j.reason==='unknown') {setConfirmRedeem(false);setNote('บัญชีนี้มีสมาชิกอยู่หรือยังตรวจสิทธิ์ไม่ได้ เก็บโค้ดไว้ก่อนเพื่อไม่กระทบสิทธิ์เดิม')}
+      else if(j.reason==='expired') {setConfirmRedeem(false);setNote('โค้ดหมดอายุแล้ว')}
+      else setNote('รับสิทธิ์ไม่สำเร็จ โค้ดอาจถูกใช้แล้ว กรุณาตรวจสอบสิทธิ์ในบัญชีหรือแจ้งทีมงาน')
+    } catch {setNote('เชื่อมต่อไม่ได้ ลองอีกครั้ง')} finally {setRedeeming(false)}
+  }
   function login() {
     rememberPendingCheckout(`/planner/o/${token}?save=1`)
     window.location.assign('/v2/login')
@@ -158,6 +180,12 @@ export default function PlannerDeliveryPage() {
             <b className="select-all break-all text-lg tracking-wide text-v3-navy">{s.memberCode}</b><span className="flex-none text-sm font-semibold text-v3-sapphire">คัดลอก</span>
           </button>
           <p className="text-sm">ใช้ได้ 1 ครั้ง 1 บัญชี ไม่ต้องจ่ายเพิ่ม แลกได้ถึง 31 ธันวาคม 2570</p>
+          <button type="button" disabled={auth==='loading'||redeemed} onClick={beginRedeem} className={MAIN}>{redeemed?'รับสิทธิ์แล้ว':'รับสิทธิ์สมาชิกเลย'}</button>
+          {confirmRedeem && <div className="space-y-2 rounded border p-3">
+            <p>ยืนยันรับสิทธิ์เข้าในบัญชีที่ล็อกอินอยู่ ใช้ได้ครั้งเดียวและไม่มีค่าใช้จ่ายเพิ่ม หากมีสมาชิกปัจจุบันจะไม่เปลี่ยนสิทธิ์เดิม</p>
+            <button type="button" disabled={redeeming} onClick={()=>void grantMembership()} className={MAIN}>{redeeming?'กำลังตรวจสิทธิ์…':'ยืนยันรับสิทธิ์'}</button>
+            <button type="button" disabled={redeeming} onClick={()=>setConfirmRedeem(false)} className={GHOST}>ยกเลิก</button>
+          </div>}
           <ol className="flex list-decimal flex-col gap-1 pl-5 text-[15px]">{REDEEM_STEPS.map((t) => <li key={t}>{t}</li>)}</ol>
           <a href="/v2/account" className={GHOST}>เปิดหน้าบัญชี Mumate</a>
         </section>

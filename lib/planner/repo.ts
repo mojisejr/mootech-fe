@@ -91,7 +91,7 @@ export function newMemberCode(sku: 'plus' | 'pro', days: number): string {
  */
 export async function ensureMemberCode(orderId: string, db: Db = defaultDb): Promise<string> {
   return db.transaction(async (tx) => {
-    const [o] = await tx.select({ code: plannerOrder.memberCode, pack: plannerOrder.packageCode }).from(plannerOrder).where(eq(plannerOrder.id, orderId)).for('update')
+    const [o] = await tx.select({ code: plannerOrder.memberCode, pack: plannerOrder.packageCode }).from(plannerOrder).where(and(eq(plannerOrder.id, orderId), paidExists)).for('update')
     if (!o || !isPlannerPack(o.pack)) throw new Error('planner order not found')
     if (o.code) return o.code
     const { sku, days } = PLANNER_PACKS[o.pack].member
