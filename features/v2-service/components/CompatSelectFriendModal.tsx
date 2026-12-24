@@ -39,6 +39,7 @@ export function CompatSelectFriendModal({ onClose, onSelect, onAddNew, friendQuo
   const userId = (cookies[CookieKey.MEMBER_ID] as string) || ''
   const [friends, setFriends] = useState<FriendItem[] | null>(null)
   const [failed, setFailed] = useState(false)
+  const atFriendLimit = friendQuota.state === 'known' && friendQuota.remaining === 0
 
   useEffect(() => {
     let alive = true
@@ -63,7 +64,7 @@ export function CompatSelectFriendModal({ onClose, onSelect, onAddNew, friendQuo
         <h2 className="text-center text-[20px] font-bold leading-7 text-v3-navy">{title}</h2>
 
         {/* add-new — dashed "+" row, same language as the empty person-2 slot → opens the V3 AddFriendSheet */}
-        <button type="button" onClick={onAddNew} data-testid="compat-select-add-new" className="flex h-[60px] w-full shrink-0 items-center gap-3 rounded-[56px] bg-v3-lemon-chiffon pl-2.5 pr-4 text-left">
+        <button type="button" onClick={onAddNew} disabled={atFriendLimit} aria-disabled={atFriendLimit} data-testid="compat-select-add-new" className={`flex h-[60px] w-full shrink-0 items-center gap-3 rounded-[56px] bg-v3-lemon-chiffon pl-2.5 pr-4 text-left ${atFriendLimit ? 'cursor-not-allowed opacity-50' : ''}`}>
           <span className="grid size-10 shrink-0 place-items-center rounded-full border border-dashed border-v3-sapphire bg-white text-v3-sapphire">
             <svg viewBox="0 0 18 18" className="size-[18px]" fill="none" aria-hidden><path d="M9 3.75v10.5M3.75 9h10.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
           </span>
@@ -73,6 +74,7 @@ export function CompatSelectFriendModal({ onClose, onSelect, onAddNew, friendQuo
         {/* #264 — directly under the action it constrains, so it is read BEFORE the form is filled in
             rather than after the effort is spent. Same quiet treatment as the calculation counter. */}
         <QuotaLine quota={friendQuota} label={(n) => `เพิ่มได้อีก ${n} คน`} testId="compat-quota-friend" />
+        {atFriendLimit && <p data-testid="compat-friend-limit-help" className="text-center text-[14px] leading-5 text-v3-navy">รายชื่อเพื่อนเต็มแล้ว เลือกจากรายชื่อเดิม หรือลบเพื่อนบางคนในหน้ารายชื่อเพื่อนก่อน</p>}
 
         {/* one scroll for both lists (slice 29): the in-app block kept its full height, so several invited friends
             squeezed the saved friends to nothing on a small phone */}

@@ -21,7 +21,7 @@
 //   M5  colleague takes the single-row branch (`maxCandidates >= 1`)  → the count case RED
 //   M6  the two tagline lines collapse into one element               → the authored-break case RED
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const { useCompatibility, getDetail } = vi.hoisted(() => ({
   useCompatibility: vi.fn(),
@@ -37,7 +37,8 @@ vi.mock('@/features/v2-shell/components/TopBarBell', () => ({ TopBarBell: () => 
 vi.mock('@/features/v2-shell/components/TopBarAvatar', () => ({ TopBarAvatar: () => null }))
 vi.mock('@/features/v2-shell/components/LoadingScreen', () => ({ LoadingScreen: () => <div data-testid="loading" /> }))
 vi.mock('react-cookie', () => ({ useCookies: () => [{ 'cookie-mumate-id': 'u-1' }] }))
-vi.mock('@/lib/auth/use-current-user', () => ({ useCurrentUser: () => ({ userId: 'u-1', status: 'authed' }) }))
+const auth = vi.hoisted(() => ({ status: 'authed' as 'authed' | 'loading' | 'anon' }))
+vi.mock('@/lib/auth/use-current-user', () => ({ useCurrentUser: () => ({ userId: auth.status === 'authed' ? 'u-1' : '', status: auth.status }) }))
 vi.mock('@/features/v2-service/hooks/useCompatibility', () => ({ useCompatibility: () => useCompatibility() }))
 
 // The friend-detail read behind slot enrichment. Answering `null` is the real "detail unavailable" path:
@@ -50,8 +51,9 @@ vi.mock('@/constants/api/api-member-with-friend-get-detail', () => ({
 // stands in for the modal and hands back a fixed friend on demand, so the assertion is about the screen's
 // wiring rather than about driving a list UI.
 vi.mock('@/features/v2-service/components/CompatSelectFriendModal', () => ({
-  CompatSelectFriendModal: ({ onSelect }: { onSelect: (input: unknown) => void }) => (
+  CompatSelectFriendModal: ({ onSelect, onAddNew }: { onSelect: (input: unknown) => void, onAddNew: () => void }) => (
     <>
+      <button type="button" data-testid="pick-new" onClick={onAddNew} />
       <button type="button" data-testid="pick-a"
         onClick={() => onSelect({ id: 'f-1', name: 'กัสสรนาดี', surname: '', picture_url: '', dob: '', time: '' })} />
       <button type="button" data-testid="pick-b"
@@ -84,6 +86,7 @@ function mountColleague() {
 }
 
 beforeEach(() => {
+  auth.status = 'authed'
   window.localStorage.clear()
   getDetail.mockResolvedValue(null)
   vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: false, status: 500, json: async () => ({}) })))
@@ -183,4 +186,91 @@ describe('#585 ก้อน 3 — the three co-worker slots', () => {
     expect(screen.getByTestId('compat-person2')).toBeTruthy()
     expect(screen.queryAllByTestId(/^compat-candidate-\d+$/)).toHaveLength(0)
   })
+})
+
+
+describe('colleague entry: do not offer a friend picker before identity is ready', () => {
+  it('loading cannot open any candidate or add sheet; once hydrated the 3 slots work as before', () => {
+    auth.status = 'loading'
+    useCompatibility.mockReturnValue({
+      person1: null, person2: null, matchingType: 'FRIEND',
+      canViewResult: false, loadingPerson1: false, loadingPerson2: false,
+      selectFriend: vi.fn(), clearFriend: vi.fn(), createFriend: vi.fn(), updateFriendProfile: vi.fn(),
+    })
+    const r = render(<CompatibilityScreen config={COLLEAGUE} />)
+    expect(screen.getByText('กำลังโหลด...')).toBeTruthy()
+    expect(screen.queryByTestId('compat-candidate-0')).toBeNull()
+    expect(screen.queryByTestId('add-friend-sheet')).toBeNull()
+    auth.status = 'authed'
+    r.rerender(<CompatibilityScreen config={COLLEAGUE} />)
+    expect(screen.queryByText('กำลังโหลด...')).toBeNull()
+    expect(screen.queryAllByTestId(/^compat-candidate-\d+$/)).toHaveLength(3)
+  })
+})
+
+
+describe('auth recovery and adding one real coworker row', () => {
+  it('persistent invalid/missing cookie gets shared manual reload/re-login fallback; anon remains the login gate', () => {
+    auth.status = 'loading'
+    vi.useFakeTimers()
+    try {
+      const r = render(<CompatibilityScreen config={COLLEAGUE} />)
+      act(() => { vi.advanceTimersByTime(20000) })
+      expect(screen.getByText('โหลดใหม่อีกครั้ง')).toBeTruthy()
+      expect(screen.getByText('เข้าสู่ระบบใหม่')).toBeTruthy()
+      expect(screen.queryByTestId('compat-candidate-0')).toBeNull()
+      auth.status = 'anon'
+      r.rerender(<CompatibilityScreen config={COLLEAGUE} />)
+      expect(screen.getByTestId('compat-auth-gate')).toBeTruthy()
+      expect(screen.queryByTestId('compat-candidate-0')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('successful create through colleague sheet closes and appends exactly one slot', async () => {
+    mountColleague()
+    const create = useCompatibility().createFriend
+    create.mockResolvedValue({ ok: true, selected: true, friend: { id: 'f-new', name: 'ทดสอบ', dob: '1985-03-29', time: '09:30' } })
+    fireEvent.click(screen.getByTestId('compat-candidate-0'))
+    fireEvent.click(await screen.findByTestId('pick-new'))
+    const sheet = await screen.findByTestId('add-friend-sheet')
+    expect(sheet).toBeTruthy()
+    fireEvent.change(screen.getByTestId('add-friend-name'), { target: { value: 'ทดสอบ' } })
+    fireEvent.change(screen.getByTestId('add-friend-year'), { target: { value: '2528' } })
+    fireEvent.change(screen.getByTestId('add-friend-month'), { target: { value: '3' } })
+    fireEvent.change(screen.getByTestId('add-friend-day'), { target: { value: '29' } })
+    fireEvent.change(screen.getByTestId('add-friend-hour'), { target: { value: '9' } })
+    fireEvent.change(screen.getByTestId('add-friend-minute'), { target: { value: '30' } })
+    fireEvent.click(screen.getByTestId('add-friend-save'))
+    await waitFor(() => expect(screen.queryByTestId('add-friend-sheet')).toBeNull())
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(create).toHaveBeenCalledWith({ name: 'ทดสอบ', birthDay: '1985-03-29', time: '09:30', isRememberTime: true, imageProfile: '', gender: 'MALE' })
+    expect(screen.getByTestId('compat-candidate-0-name').textContent).toBe('ทดสอบ')
+    expect(screen.getByTestId('compat-candidate-1-empty')).toBeTruthy()
+    expect(screen.getByTestId('compat-candidate-2-empty')).toBeTruthy()
+  })
+})
+
+
+it('raced quota 410 keeps the colleague draft, does not place a row, and refetches quota', async () => {
+  mountColleague()
+  const create = useCompatibility().createFriend
+  create.mockResolvedValue({ ok: false, reason: 'quota', error: 'PRIVATE-DETAIL' })
+  const quotaReads = () => (global.fetch as ReturnType<typeof vi.fn>).mock.calls.filter(([url]) => String(url).startsWith('/api/v2/quota')).length
+  await waitFor(() => expect(quotaReads()).toBe(1))
+  fireEvent.click(screen.getByTestId('compat-candidate-0'))
+  fireEvent.click(await screen.findByTestId('pick-new'))
+  fireEvent.change(screen.getByTestId('add-friend-name'), { target: { value: 'ทดสอบ' } })
+  fireEvent.change(screen.getByTestId('add-friend-year'), { target: { value: '2528' } })
+  fireEvent.change(screen.getByTestId('add-friend-month'), { target: { value: '3' } })
+  fireEvent.change(screen.getByTestId('add-friend-day'), { target: { value: '29' } })
+  fireEvent.click(screen.getByTestId('add-friend-notime'))
+  fireEvent.click(screen.getByTestId('add-friend-save'))
+  await waitFor(() => expect(screen.getByTestId('add-friend-error').textContent).toContain('รายชื่อเพื่อนเต็มแล้ว'))
+  expect((screen.getByTestId('add-friend-name') as HTMLInputElement).value).toBe('ทดสอบ')
+  expect((screen.getByTestId('add-friend-save') as HTMLButtonElement).disabled).toBe(false)
+  expect(screen.getByTestId('compat-candidate-0-empty')).toBeTruthy()
+  expect(screen.queryByTestId('compat-candidate-0-name')).toBeNull()
+  await waitFor(() => expect(quotaReads()).toBe(2))
 })

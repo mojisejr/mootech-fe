@@ -20,7 +20,7 @@
 //  • image upload: the affordance is rendered; wiring the file→URL upload needs v1's upload endpoint — NOT in
 //    Slice 1, so imageProfile is sent '' for now (flagged; the row is honest, not a dead-silent control).
 import { useEffect, useRef, useState } from 'react'
-import type { NewFriendForm, Gender, EditFriendForm } from '../compatibility-api'
+import type { NewFriendForm, Gender, EditFriendForm, CreateFriendFailureReason } from '../compatibility-api'
 import type { CreateFriendResult, UpdateFriendResult } from '../hooks/useCompatibility'
 import { ComingSoonAction } from '@/features/v2-shell/components/ComingSoon'
 import { toBuddhistYear, toGregorianYear } from '@/lib/v2/thai-date'
@@ -72,11 +72,14 @@ export type EditFriendMode = {
 // Save-failure copy in the vocabulary #263 set for this whole line: name what happened, then say what to
 // do — and never show the raw server message. Wording is specific to SAVING (not calculating), so the two
 // screens read as one product without one file quietly owning the other's strings.
-const SAVE_ERROR_COPY: Record<'system' | 'network' | 'opened', [string, string]> = {
+const SAVE_ERROR_COPY: Record<CreateFriendFailureReason | 'opened', [string, string]> = {
   network: ['เชื่อมต่อไม่ได้', 'ตรวจสัญญาณอินเทอร์เน็ตแล้วลองอีกครั้ง'],
   system: ['บันทึกไม่สำเร็จ', 'ไม่ใช่ข้อมูลของคุณผิด ลองอีกครั้งได้เลย'],
   // slice 31: a friend whose reading is opened keeps their birth; the name can still be changed
   opened: ['แก้วันเกิดเพื่อนคนนี้ไม่ได้', 'เปิดดูดวงเพื่อนคนนี้แล้ว ถ้าจะดูดวงคนอื่น เพิ่มเป็นเพื่อนใหม่ได้เลย'],
+  quota: ['รายชื่อเพื่อนเต็มแล้ว', 'เลือกจากรายชื่อเดิม หรือลบเพื่อนบางคนในหน้ารายชื่อเพื่อนก่อน'],
+  identity: ['ยืนยันบัญชีไม่ได้', 'ออกจากระบบแล้วเข้าสู่ระบบใหม่ จากนั้นลองอีกครั้ง'],
+  invalid: ['ข้อมูลที่ส่งไม่ถูกต้อง', 'ตรวจข้อมูลเพื่อนแล้วลองบันทึกอีกครั้ง'],
 }
 
 /** 'YYYY-MM-DD' (CE) → the three form fields, with the year in พ.ศ. as the input shows it. */
@@ -106,7 +109,7 @@ export function AddFriendSheet({ onClose, onCreate, edit, title = 'เลือ�
   const [gender, setGender] = useState<Gender>(edit?.initial.gender ?? 'MALE') // VISIBLE default (บอง: seen, not hidden)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
-  const [saveReason, setSaveReason] = useState<'system' | 'network' | 'opened' | null>(null)
+  const [saveReason, setSaveReason] = useState<CreateFriendFailureReason | 'opened' | null>(null)
   // N2 — รูปเพื่อน: อัปไฟล์ไป object-storage ได้ s3_key (เดียวกับ modal-image-crop) แล้วส่งเป็น picture_url ตอน create.
   // preview เป็น object-URL ฝั่ง client เพื่อโชว์ทันที (ไม่ยิงอ่านกลับ). edit mode: ดู FLAG ท้ายไฟล์.
   const [imageKey, setImageKey] = useState('') // s3_key ที่อัปแล้ว → imageProfile
@@ -181,7 +184,7 @@ export function AddFriendSheet({ onClose, onCreate, edit, title = 'เลือ�
 
   async function submit() {
     if (!canSave) return
-    setSaving(true); setError(false)
+    setSaving(true); setError(false); setSaveReason(null)
     const birthDay = `${toGregorianYear(Number(yearBE))}-${month.padStart(2, '0')}-${day.padStart(2, '0')}` // BE→CE 'YYYY-MM-DD'
     const form: AddFriendForm = {
       name: name.trim(),
@@ -211,7 +214,7 @@ export function AddFriendSheet({ onClose, onCreate, edit, title = 'เลือ�
     const res = await onCreate!(form)
     setSaving(false)
     if (res.ok) onClose()
-    else setError(true)
+    else { setError(true); setSaveReason(res.reason) }
   }
 
   return (
@@ -339,18 +342,13 @@ export function AddFriendSheet({ onClose, onCreate, edit, title = 'เลือ�
             </span>
           </button>
 
-          {/* #266 — in edit mode the failure says WHICH failure (goo's seam carries the reason), in the
-              same shape #263 gave the calculation: bold what happened, then what to do. Create keeps its
-              existing single line: its seam does not carry a reason yet, and inventing one here would be
-              the screen claiming to know something it does not. */}
+          {/* Both create and edit keep the entered fields and explain known refusals. A quota limit is an
+              account fact, not a system failure; unknown errors remain the honest generic saving copy. */}
           {error && (
-            <p role="alert" data-testid="add-friend-error" className="text-center text-[14px] font-medium text-v3-error">
-              {edit && saveReason ? (
-                <>
-                  <span className="block font-bold">{SAVE_ERROR_COPY[saveReason][0]}</span>
-                  <span className="block font-normal">{SAVE_ERROR_COPY[saveReason][1]}</span>
-                </>
-              ) : 'บันทึกไม่สำเร็จ ลองอีกครั้ง'}
+            <p role="alert" data-testid="add-friend-error"
+              className={`text-center text-[14px] font-medium ${saveReason === 'quota' || saveReason === 'identity' ? 'text-v3-navy' : 'text-v3-error'}`}>
+              <span className="block font-bold">{SAVE_ERROR_COPY[saveReason ?? 'system'][0]}</span>
+              <span className="block font-normal">{SAVE_ERROR_COPY[saveReason ?? 'system'][1]}</span>
             </p>
           )}
 

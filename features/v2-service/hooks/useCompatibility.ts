@@ -14,14 +14,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useCookies } from 'react-cookie'
 import { CookieKey } from '@/constants/cookie-key'
+import { UUID_RE } from '@/lib/auth/resolve-auth'
 import { UserGetById } from '@/constants/api/api-user-get'
-import { MemberWithFriendCreateApi } from '@/constants/api/api-member-with-friend-create'
+import { MemberWithFriendCreateWithStatusApi } from '@/constants/api/api-member-with-friend-create'
 import { MemberWithFriendGetDetailApi } from '@/constants/api/api-member-with-friend-get-detail'
 import { MemberWithFriendUpdateProfileWithStatusApi } from '@/constants/api/api-member-with-friend-update-profile'
 import { MemberWithFriendDeleteApi } from '@/constants/api/api-member-with-friend-delete'
 import type { CompatibilityConfig, CompatibilityKind, MatchingType } from '../compatibility'
 import {
   buildCreateFriendArgs,
+  createFriendFailureReason,
+  type CreateFriendFailureReason,
   buildEditFriendArgs,
   mapUpdateFriendResult,
   friendInputToPerson,
@@ -44,7 +47,7 @@ export type { CompatPerson, SelectFriendInput }
 // keeps that case from passing silently (the issue's DoD: say what is missing, do not swallow it).
 export type CreateFriendResult =
   | { ok: true; friend: unknown; selected: boolean }
-  | { ok: false; error: unknown }
+  | { ok: false; reason: CreateFriendFailureReason; error: unknown }
 
 // UpdateFriendResult + the failure classification live in compatibility-api (pure, unit-tested).
 export type { UpdateFriendResult }
@@ -90,7 +93,8 @@ type UserRow = {
 
 export function useCompatibility(config: CompatibilityConfig): UseCompatibility {
   const [cookies] = useCookies([CookieKey.MEMBER_ID, CookieKey.MEMBER_NAME])
-  const userId = (cookies[CookieKey.MEMBER_ID] as string) || ''
+  const rawUserId = (cookies[CookieKey.MEMBER_ID] as string) || ''
+  const userId = UUID_RE.test(rawUserId) ? rawUserId : '' // same resolved-id rule as useCurrentUser
   const cookieName = (cookies[CookieKey.MEMBER_NAME] as string) || ''
 
   // #585 — the work role is no longer state. It was state only because the colleague screen let the user
@@ -190,16 +194,21 @@ export function useCompatibility(config: CompatibilityConfig): UseCompatibility 
   // token race-guard and the same detail read as one picked from the list. One placement path, not two.
   const createFriend = useCallback(
     async (form: NewFriendForm): Promise<CreateFriendResult> => {
-      if (!userId) return { ok: false, error: 'no-user' }
+      if (!userId) return { ok: false, reason: 'identity', error: 'no-user' }
       try {
-        // v1 call made HERE (client-only) so the pure adapter stays node-testable; args from the tested builder.
-        const res = (await MemberWithFriendCreateApi(...buildCreateFriendArgs(userId, form))) as CreatedFriendRow | null
-        if (!res || res.error) return { ok: false, error: res?.error ?? 'create-failed' }
+        // Same endpoint and args, but retain the response status so a known refusal is actionable.
+        const result = await MemberWithFriendCreateWithStatusApi(...buildCreateFriendArgs(userId, form))
+        if (!result.ok) return {
+          ok: false, reason: createFriendFailureReason(result),
+          error: result.kind === 'network' ? result.error : result.data,
+        }
+        const res = result.data as CreatedFriendRow | null
+        if (!res || res.error) return { ok: false, reason: 'system', error: res?.error ?? 'create-failed' }
         const input = createdFriendToSelectInput(res, form.name)
         if (input) selectFriend(input)
         return { ok: true, friend: res, selected: input !== null }
       } catch (error) {
-        return { ok: false, error }
+        return { ok: false, reason: 'system', error }
       }
     },
     [userId, selectFriend],

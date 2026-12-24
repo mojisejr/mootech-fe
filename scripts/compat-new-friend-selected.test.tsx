@@ -16,18 +16,21 @@
 //
 // .tsx = invisible to the pre-push tsx lane by extension; registered in vitest.config.mts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderHook, waitFor, act, cleanup } from '@testing-library/react'
+import { renderHook, render, screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react'
 
 const cookies: Record<string, string> = {}
+const axiosMock = vi.hoisted(() => vi.fn())
+vi.mock('axios', () => ({ default: axiosMock }))
 vi.mock('react-cookie', () => ({ useCookies: () => [cookies] }))
 
+vi.mock('next/router', () => ({ useRouter: () => ({ query: {}, isReady: true, push: vi.fn() }) }))
 const userGet = vi.fn()
 const createApi = vi.fn()
 const detailApi = vi.fn()
 const updateProfileApi = vi.fn()
 vi.mock('@/constants/api/api-user-get', () => ({ UserGetById: (...a: unknown[]) => userGet(...a) }))
 vi.mock('@/constants/api/api-member-with-friend-create', () => ({
-  MemberWithFriendCreateApi: (...a: unknown[]) => createApi(...a),
+  MemberWithFriendCreateWithStatusApi: (...a: unknown[]) => createApi(...a),
 }))
 vi.mock('@/constants/api/api-member-with-friend-get-detail', () => ({
   MemberWithFriendGetDetailApi: (...a: unknown[]) => detailApi(...a),
@@ -38,9 +41,11 @@ vi.mock('@/constants/api/api-member-with-friend-update-profile', () => ({
 
 import { useCompatibility } from '@/features/v2-service/hooks/useCompatibility'
 import { resolveCompatibilityKind } from '@/features/v2-service/compatibility'
+import { AddFriendSheet } from '@/features/v2-service/components/AddFriendSheet'
 import { createdFriendToSelectInput, friendInputToPerson } from '@/features/v2-service/compatibility-api'
 
 const CONFIG = resolveCompatibilityKind('love')!
+const USER_ID = 'deadbeef-0000-4000-a000-000000000001'
 
 const FORM = {
   name: 'โปเตโต้',
@@ -57,7 +62,7 @@ const FORM = {
 // row's fields, snake_case as the entity declares them.
 const CREATED_ROW = {
   id: 'friend-uuid-1',
-  user_id: 'u-1',
+  user_id: USER_ID,
   name: 'โปเตโต้',
   surname: '',
   picture_url: 'https://x/f.png',
@@ -68,10 +73,10 @@ const CREATED_ROW = {
 }
 
 beforeEach(() => {
-  cookies['cookie-mumate-id'] = 'u-1'
+  cookies['cookie-mumate-id'] = USER_ID
   cookies['cookie-mumate-name'] = 'ฟีม'
-  userGet.mockReset().mockResolvedValue({ user_id: 'u-1', name: 'ฟีม', dob: '1990-01-01', time: '08:00' })
-  createApi.mockReset().mockResolvedValue(CREATED_ROW)
+  userGet.mockReset().mockResolvedValue({ user_id: USER_ID, name: 'ฟีม', dob: '1990-01-01', time: '08:00' })
+  createApi.mockReset().mockResolvedValue({ ok: true, status: 200, data: CREATED_ROW })
   detailApi.mockReset().mockResolvedValue({ dob: '1992-02-02', time: '09:30' })
   updateProfileApi.mockReset()
 })
@@ -131,7 +136,7 @@ describe('#570 — บันทึกเพื่อนใหม่แล้ว�
   })
 
   it('ไม่มี id แปลว่าไม่ได้เลือก และผลลัพธ์ต้องบอกออกมา ไม่ใช่เงียบ', async () => {
-    createApi.mockReset().mockResolvedValue({ ...CREATED_ROW, id: '' })
+    createApi.mockReset().mockResolvedValue({ ok: true, status: 200, data: { ...CREATED_ROW, id: '' } })
     const r = await mounted()
     let res: unknown
     await act(async () => {
@@ -145,13 +150,13 @@ describe('#570 — บันทึกเพื่อนใหม่แล้ว�
   })
 
   it('สร้างไม่สำเร็จห้ามแตะ person2', async () => {
-    createApi.mockReset().mockResolvedValue({ error: 'quota' })
+    createApi.mockReset().mockResolvedValue({ ok: false, kind: 'http', status: 410, data: { error: 'quota' } })
     const r = await mounted()
     let res: unknown
     await act(async () => {
       res = await r.result.current.createFriend(FORM)
     })
-    expect(res).toMatchObject({ ok: false })
+    expect(res).toMatchObject({ ok: false, reason: 'quota' })
     expect(r.result.current.person2).toBeNull()
     expect(detailApi).not.toHaveBeenCalled()
   })
@@ -195,5 +200,108 @@ describe('#570 — createdFriendToSelectInput (pure)', () => {
 
   it('แถวไม่มีชื่อ → ใช้ชื่อที่ผู้ใช้พิมพ์ ไม่ใช่ช่องว่าง', () => {
     expect(createdFriendToSelectInput({ id: 'x', name: null }, 'ชื่อจากฟอร์ม')?.name).toBe('ชื่อจากฟอร์ม')
+  })
+})
+
+
+describe('friend-create failure: preserve the form and explain only what the API proved', () => {
+  const cases = [
+    { response: { ok: false, kind: 'http', status: 401, data: { error: 'PRIVATE-DETAIL' } }, reason: 'identity', copy: 'ยืนยันบัญชีไม่ได้' },
+    { response: { ok: false, kind: 'http', status: 404, data: { error: 'PRIVATE-DETAIL' } }, reason: 'identity', copy: 'ยืนยันบัญชีไม่ได้' },
+    { response: { ok: false, kind: 'http', status: 409, data: { error: 'PRIVATE-DETAIL' } }, reason: 'identity', copy: 'ยืนยันบัญชีไม่ได้' },
+    { response: { ok: false, kind: 'http', status: 410, data: { error: 'PRIVATE-DETAIL' } }, reason: 'quota', copy: 'รายชื่อเพื่อนเต็มแล้ว' },
+    { response: { ok: false, kind: 'http', status: 400, data: { error: 'PRIVATE-DETAIL' } }, reason: 'invalid', copy: 'ข้อมูลที่ส่งไม่ถูกต้อง' },
+    { response: { ok: false, kind: 'http', status: 500, data: { error: 'PRIVATE-DETAIL' } }, reason: 'system', copy: 'บันทึกไม่สำเร็จ' },
+    { response: { ok: false, kind: 'network', error: Error('PRIVATE-DETAIL') }, reason: 'network', copy: 'เชื่อมต่อไม่ได้' },
+    { response: { ok: true, status: 200, data: { error: 'PRIVATE-DETAIL' } }, reason: 'system', copy: 'บันทึกไม่สำเร็จ' },
+  ]
+
+  function fillForm() {
+    fireEvent.change(screen.getByTestId('add-friend-name'), { target: { value: 'ทดสอบ' } })
+    fireEvent.change(screen.getByTestId('add-friend-year'), { target: { value: '2528' } })
+    fireEvent.change(screen.getByTestId('add-friend-month'), { target: { value: '3' } })
+    fireEvent.change(screen.getByTestId('add-friend-day'), { target: { value: '29' } })
+    fireEvent.change(screen.getByTestId('add-friend-hour'), { target: { value: '9' } })
+    fireEvent.change(screen.getByTestId('add-friend-minute'), { target: { value: '30' } })
+  }
+
+  it.each(cases)('$reason ($copy) keeps valid synthetic BE date and fields on screen', async ({ response, reason, copy }) => {
+    const r = await mounted()
+    const onClose = vi.fn()
+    createApi.mockResolvedValue(response)
+    const create = vi.fn(r.result.current.createFriend)
+    render(<AddFriendSheet title="เลือกหุ้นส่วน" onCreate={create} onClose={onClose} />)
+    fillForm()
+    fireEvent.click(screen.getByTestId('add-friend-save'))
+    await waitFor(() => expect(screen.getByTestId('add-friend-error').textContent).toContain(copy))
+    expect(await create.mock.results[0].value).toMatchObject({ ok: false, reason })
+    expect(createApi).toHaveBeenCalledWith(USER_ID, '1985-03-29', 'ทดสอบ', '', '09:30', 'MALE', true, '')
+    expect(screen.getByTestId('add-friend-error').textContent).not.toContain('PRIVATE-DETAIL')
+    expect((screen.getByTestId('add-friend-name') as HTMLInputElement).value).toBe('ทดสอบ')
+    expect((screen.getByTestId('add-friend-day') as HTMLSelectElement).value).toBe('29')
+    expect((screen.getByTestId('add-friend-hour') as HTMLSelectElement).value).toBe('9')
+    expect((screen.getByTestId('add-friend-minute') as HTMLSelectElement).value).toBe('30')
+    expect(onClose).not.toHaveBeenCalled()
+    expect(r.result.current.person2).toBeNull()
+    expect(detailApi).not.toHaveBeenCalled()
+  })
+
+  it.each([undefined, 'not-a-valid-id'])('missing/invalid MEMBER_ID (%s) fails locally before HTTP, actionable identity copy', async (id) => {
+    if (id === undefined) delete cookies['cookie-mumate-id']
+    else cookies['cookie-mumate-id'] = id
+    const r = await mounted()
+    const onClose = vi.fn()
+    render(<AddFriendSheet onCreate={r.result.current.createFriend} onClose={onClose} />)
+    fillForm()
+    fireEvent.click(screen.getByTestId('add-friend-save'))
+    await waitFor(() => expect(screen.getByTestId('add-friend-error').textContent).toContain('ยืนยันบัญชีไม่ได้'))
+    expect(createApi).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    expect((screen.getByTestId('add-friend-name') as HTMLInputElement).value).toBe('ทดสอบ')
+  })
+
+  it('valid BE date/time sends exact API payload and closes only on real success', async () => {
+    const r = await mounted()
+    const onClose = vi.fn()
+    render(<AddFriendSheet onCreate={r.result.current.createFriend} onClose={onClose} />)
+    fillForm()
+    fireEvent.click(screen.getByTestId('add-friend-save'))
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(createApi).toHaveBeenCalledWith(USER_ID, '1985-03-29', 'ทดสอบ', '', '09:30', 'MALE', true, '')
+    expect(screen.queryByTestId('add-friend-error')).toBeNull()
+    expect(r.result.current.person2?.id).toBe(CREATED_ROW.id)
+  })
+
+  it('malformed civil date is blocked before HTTP', async () => {
+    const r = await mounted()
+    render(<AddFriendSheet onCreate={r.result.current.createFriend} onClose={vi.fn()} />)
+    fillForm()
+    fireEvent.change(screen.getByTestId('add-friend-month'), { target: { value: '2' } })
+    expect(screen.getByTestId('add-friend-date-error')).toBeTruthy()
+    expect((screen.getByTestId('add-friend-save') as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByTestId('add-friend-save'))
+    expect(createApi).not.toHaveBeenCalled()
+  })
+})
+
+
+describe('real client wrapper contract (network stub only, no server call)', () => {
+  it('status-aware variant POSTs same-origin with the same synthetic birth fields and keeps the response status; legacy remains bare-data', async () => {
+    const api = await vi.importActual<typeof import('@/constants/api/api-member-with-friend-create')>('@/constants/api/api-member-with-friend-create')
+    axiosMock.mockReset().mockResolvedValue({ status: 200, data: CREATED_ROW })
+    const args = [USER_ID, '1985-03-29', 'ทดสอบ', '', '09:30', 'MALE', true, ''] as const
+    expect(await api.MemberWithFriendCreateWithStatusApi(...args)).toEqual({ ok: true, status: 200, data: CREATED_ROW })
+    expect(axiosMock).toHaveBeenCalledWith(expect.objectContaining({
+      method: 'POST', url: '/api/member-with-friend',
+      data: { user_id: USER_ID, dob: '1985-03-29', name: 'ทดสอบ', surname: '', time: '09:30', gender: 'MALE', is_remember_time: true, picture_url: '' },
+    }))
+    expect(await api.MemberWithFriendCreateApi(...args)).toEqual(CREATED_ROW)
+    axiosMock.mockRejectedValueOnce({ response: { status: 410, data: { error: 'quota' } } })
+    expect(await api.MemberWithFriendCreateWithStatusApi(...args)).toEqual({ ok: false, kind: 'http', status: 410, data: { error: 'quota' } })
+    axiosMock.mockRejectedValueOnce({ response: { status: 410, data: { error: 'quota' } } })
+    expect(await api.MemberWithFriendCreateApi(...args)).toEqual({ error: 'quota' })
+    axiosMock.mockRejectedValueOnce(new Error('offline'))
+    expect(await api.MemberWithFriendCreateWithStatusApi(...args)).toMatchObject({ ok: false, kind: 'network' })
+    axiosMock.mockReset()
   })
 })

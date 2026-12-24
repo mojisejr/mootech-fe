@@ -21,6 +21,7 @@ import { TopBarBell } from '@/features/v2-shell/components/TopBarBell'
 import { TopBarAvatar } from '@/features/v2-shell/components/TopBarAvatar'
 import { LogoutModal } from '@/features/v2-shell/components/LogoutModal'
 import { LoadingScreen } from '@/features/v2-shell/components/LoadingScreen'
+import { AuthLoadingGate } from '@/features/v2-shell/components/AuthLoadingGate'
 import { useV2Logout } from '@/features/auth/hooks/useV2Logout'
 import { useCookies } from 'react-cookie'
 import { CookieKey } from '@/constants/cookie-key'
@@ -483,6 +484,11 @@ export function CompatibilityScreen({ config }: { config: CompatibilityConfig })
   // run-compat-2f.ts checks role=status is present every frame across the handoff).
   // เอ็ม 2026-09-20: ยังไม่ login เดิม person1 resolve เป็น null เงียบๆ (ไม่มี error) → ผู้ใช้เห็นแค่ dropdown
   // เลือกโปรไฟล์ว่างๆ กดปุ่ม "ดูผลลัพธ์เลย" ไม่ติด งงว่าเกิดอะไรขึ้น. โชว์ gate พาไป /v2/login แทน.
+  // If a cookie is lost while a form is ALREADY open, leave its entered fields in place: submit
+  // explains the identity failure rather than silently discarding what the member just typed.
+  // A signed session can hydrate before MEMBER_ID lands. Do not offer a picker with no userId.
+  // The shared gate includes a bounded reload/re-login fallback after the global self-heal runway.
+  if (authStatus === 'loading' && !addOpen && editForm === null) return <AuthLoadingGate timeoutMs={20000} />
   if (authStatus === 'anon') {
     return (
       <div data-testid="compat-screen" className="relative min-h-screen w-full overflow-x-hidden bg-v3-bg-cream font-ibm">
@@ -814,7 +820,7 @@ export function CompatibilityScreen({ config }: { config: CompatibilityConfig })
             const res = await c.createFriend(form)
             // #264 — this is the one change that spends quota WITHOUT leaving the screen, so mount-time
             // loading cannot cover it: refetch or the next open shows a count that is one too generous.
-            if (res.ok) quota.refetch()
+            if (res.ok || res.reason === 'quota') quota.refetch()
             // #585 ก้อน 3 — a friend created from the THREE-SLOT screen has to land in a slot. createFriend
             // makes them `person2` (useCompatibility), and this screen does not render person2 at all when
             // maxCandidates > 1 ⇒ without this the sheet would close on success and the new friend would be
