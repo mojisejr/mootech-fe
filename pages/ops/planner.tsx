@@ -22,7 +22,7 @@ export default function PlannerOps() {
   }
   return <main className="mx-auto max-w-2xl space-y-4 p-6">
     <Head><title>Planner support · Mumate Ops</title><meta name="robots" content="noindex"/><meta name="referrer" content="no-referrer"/></Head>
-    <a href="/ops">กลับ Ops</a><h1 className="text-xl font-bold">ค้นหาคำสั่งซื้อ Planner</h1>
+    <button type="button" onClick={()=>window.location.assign("/ops")}>กลับ Ops</button><h1 className="text-xl font-bold">ค้นหาคำสั่งซื้อ Planner</h1>
     <form onSubmit={e=>{e.preventDefault();setRows([]);setVerified('');void request({action:'search',query:q})}}>
       <label>เลขคำสั่งซื้อหรืออีเมลตรงตัว <input className="border p-2" value={q} onChange={e=>setQ(e.target.value)}/></label>
       <button disabled={busy||!q.trim()} className="border p-2">ค้นหา</button>

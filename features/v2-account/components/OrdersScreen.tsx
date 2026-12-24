@@ -203,7 +203,7 @@ export function OrdersScreen() {
               </div>
             ))}
 
-            {plannerError&&<p role="alert">เปิด Planner ไม่ได้ กรุณาลองที่ <a href="/planner/my">Planner ของฉัน</a></p>}
+            {plannerError&&<p role="alert">เปิด Planner ไม่ได้ กรุณาลองที่ <button type="button" onClick={()=>window.location.assign("/planner/my")}>Planner ของฉัน</button></p>}
             <p className="px-1 pt-1 text-center text-[11px] leading-4 text-v3-text-muted">ดูใบเสร็จย้อนหลัง 24 เดือน · Planner รับจากหน้าเว็บ</p>
           </>
         )}

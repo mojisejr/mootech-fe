@@ -147,7 +147,7 @@ export default function OpsPage(props: Props) {
 
           {/* #377 — the first /ops screen that WRITES: package price + on-sale, no deploy needed. */}
           <nav className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-            <a href="/ops/planner" className="underline">ช่วยเหลือคำสั่งซื้อ Planner →</a>
+            <button type="button" onClick={()=>window.location.assign("/ops/planner")} className="underline">ช่วยเหลือคำสั่งซื้อ Planner →</button>
             <Link className="underline" href="/ops/users">
               จัดการผู้ใช้ (tier / QI / วันเกิด) →
             </Link>

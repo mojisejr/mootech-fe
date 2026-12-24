@@ -164,7 +164,7 @@ export default function PlannerDeliveryPage() {
         <section className={CARD}>
           <h2 className="text-lg font-bold text-v3-navy">กลับมารับเล่มภายหลัง</h2>
           <p>ในเบราว์เซอร์เดิม เปิด Planner ของฉันได้เลย หากเปลี่ยนเครื่องให้เก็บลิงก์ส่วนตัวไว้ ลิงก์นี้เป็นกุญแจเข้าถึงเล่มและโค้ดสมาชิก อย่าส่งให้คนอื่น</p>
-          <a href="/planner/my" className={GHOST}>Planner ของฉัน</a>
+          <button type="button" onClick={()=>window.location.assign("/planner/my")} className={GHOST}>Planner ของฉัน</button>
           <button type="button" onClick={() => void copy(window.location.origin + '/planner/o/' + token)} className={GHOST}>คัดลอกลิงก์ส่วนตัว</button>
           <button type="button" onClick={() => void copy(s.receipt.orderId)} className={GHOST}>คัดลอกเลขคำสั่งซื้อ (ใช้ติดต่อทีมงาน)</button>
           <a href="https://line.me/ti/p/~@mumate" target="_blank" rel="noopener noreferrer" className={GHOST}>ติดต่อทีมงานทาง LINE</a>
@@ -197,7 +197,7 @@ export default function PlannerDeliveryPage() {
             <button type="button" disabled={redeeming} onClick={()=>setConfirmRedeem(false)} className={GHOST}>ยกเลิก</button>
           </div>}
           <ol className="flex list-decimal flex-col gap-1 pl-5 text-[15px]">{REDEEM_STEPS.map((t) => <li key={t}>{t}</li>)}</ol>
-          <a href="/v2/account" className={GHOST}>เปิดหน้าบัญชี Mumate</a>
+          <button type="button" onClick={()=>window.location.assign("/v2/account")} className={GHOST}>เปิดหน้าบัญชี Mumate</button>
         </section>
 
         <section className={CARD}>
