@@ -35,6 +35,7 @@ import { useTourActive } from '@/features/v2-guide/OnboardingTour'
 import { formatCountdown, type LimitedOffer } from '../limited-offer'
 import { readLimitedOffer } from '../read-limited-offer'
 import { track } from '@/lib/analytics/track'
+import { isPlannerPack } from '@/lib/planner/config'
 
 /** slice 26 (D5, เจ้าของ 2026-12-08): ป๊อปอัปบอกว่าขายแพ็กเกจไหน — ชื่อ + รอบ จากข้อเสนอที่ server ส่งมา เช่น "Mumate Pro รายเดือน" */
 export const packageLabel = (o: Pick<LimitedOffer, 'name' | 'period'>): string => (o.period ? `${o.name} ${o.period}` : o.name)
@@ -88,6 +89,13 @@ export function isPromoPath(path: string): boolean {
   return !EXCLUDE.some((p) => path === p || path.startsWith(`${p}/`))
 }
 
+// Planner uses the shared /v2 payment screens. Wait until their query has hydrated before deciding
+// whether a promotion is eligible; the dedicated /planner pages are already outside /v2.
+const SHARED_PAYMENT_PATHS = new Set(['/v2/shop/checkout', '/v2/shop/qrcode', '/v2/shop/result'])
+export function suppressPlannerPaymentPromo(path: string, packageCode: unknown, routerReady: boolean): boolean {
+  return SHARED_PAYMENT_PATHS.has(path) && (!routerReady || (typeof packageCode === 'string' && isPlannerPack(packageCode)))
+}
+
 function hiddenNow(): boolean {
   try {
     const until = Number(window.localStorage.getItem(HIDE_KEY))
@@ -125,6 +133,7 @@ export function PromoPopup() {
   const [now, setNow] = useState(() => Date.now())
   // ทัวร์แนะนำแอปกำลังเล่น → ป็อปอัปรอก่อน (ไม่บังส่วนที่ส่อง) แล้วค่อยขึ้นหลังจบทัวร์
   const touring = useTourActive()
+  const plannerPayment = suppressPlannerPaymentPromo(router.pathname, router.query?.package_code, router.isReady !== false)
 
   useEffect(() => {
     if (open !== 'limited' || !offer?.endsAt) return
@@ -133,6 +142,13 @@ export function PromoPopup() {
   }, [open, offer?.endsAt])
 
   useEffect(() => {
+    if (plannerPayment) {
+      // Clear an already-open promotion and cancel in-flight decisions on entry. Do not count the
+      // payment screen as a promotion impression or mutate the session's dismissal preferences.
+      setOpen(null)
+      setOffer(null)
+      return
+    }
     if (!isPromoPath(router.pathname)) return
     if (noticeActive()) {
       // ประกาศ: ทุกคน ไม่ดู status/wallet · โปรฯ เช็กอินไม่เด้งช่วงนี้
@@ -164,7 +180,7 @@ export function PromoPopup() {
       if (!done) setOpen('checkin')
     })
     return () => { alive = false }
-  }, [status, router.pathname])
+  }, [status, router.pathname, plannerPayment])
 
   const close = () => {
     if (open === 'notice') {
@@ -197,7 +213,8 @@ export function PromoPopup() {
     setOpen(null)
   }
 
-  if (!open || touring) return null
+  // Render guard also prevents an existing popup flashing over the QR before the effect runs.
+  if (plannerPayment || !open || touring) return null
 
   const notice = open === 'notice'
   const limited = open === 'limited' ? offer : null

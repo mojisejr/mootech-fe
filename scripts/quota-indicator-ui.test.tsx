@@ -207,3 +207,27 @@ describe('#264 quota indicator — ตัวเลขที่ช่วยตั
     expect(quotaReads()).toBe(1)
   })
 })
+
+
+describe('friend list ceiling prevents wasted entry but never blocks picking existing records', () => {
+  it('known-zero disables only add new; picker still opens and explains remedy', async () => {
+    stubQuota({ ...FREE(97), friend: { unlimited: false, limit: 20, used: 20, remaining: 0 } })
+    renderScreen({ noFriendPicked: true })
+    await waitFor(() => expect(line()).toBeTruthy())
+    screen.getByTestId('compat-person2').click()
+    await waitFor(() => expect(screen.getByTestId('compat-friend-limit-help')).toBeTruthy())
+    expect((screen.getByTestId('compat-select-add-new') as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByTestId('compat-friend-list')).toBeTruthy()
+    expect(screen.getByTestId('compat-friend-limit-help').textContent).toContain('เลือกจากรายชื่อเดิม')
+  })
+
+  it('unknown quota allows a valid create attempt (server remains authoritative)', async () => {
+    stubQuota('fail')
+    renderScreen({ noFriendPicked: true })
+    await waitFor(() => expect(quotaReads()).toBe(1))
+    screen.getByTestId('compat-person2').click()
+    await waitFor(() => expect(screen.getByTestId('compat-select-add-new')).toBeTruthy())
+    expect((screen.getByTestId('compat-select-add-new') as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.queryByTestId('compat-friend-limit-help')).toBeNull()
+  })
+})

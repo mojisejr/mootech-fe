@@ -252,3 +252,16 @@ export function mapUpdateFriendResult(res: ApiResult): UpdateFriendResult {
   if (res.status === 409 && (res.data as { reason?: unknown } | null)?.reason === 'opened') return { ok: false, reason: 'opened', error: res.data }
   return { ok: false, reason: 'system', error: res.data } // any error status → system (no quota on edit)
 }
+
+
+/** Why a v2 add-friend request failed. Never display a raw server body or invent a quota reason. */
+export type CreateFriendFailureReason = 'quota' | 'identity' | 'invalid' | 'network' | 'system'
+
+export function createFriendFailureReason(res: ApiResult): CreateFriendFailureReason {
+  if (res.ok) return 'system' // malformed/legacy error inside a 2xx response
+  if (res.kind === 'network') return 'network'
+  if (res.status === 410) return 'quota'
+  if (res.status === 401 || res.status === 404 || res.status === 409) return 'identity'
+  if (res.status === 400) return 'invalid'
+  return 'system'
+}

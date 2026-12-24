@@ -1,6 +1,7 @@
 // MuMate v2 — จอ QR พร้อมเพย์ (mootech-fe#363). Behind the v2 gate. Glue only; the rules live in QrScreen.
 import { useEffect } from 'react'
 import Head from 'next/head'
+import Link from 'next/link'
 import { useRouter } from 'next/router'
 import type { GetServerSideProps } from 'next'
 import { v2RedirectIfUnauthed } from '@/lib/v2/gate'
@@ -23,7 +24,7 @@ export default function V2QrPage() {
   const { status: authStatus } = useV2AuthGate()
   const q = router.query
   // Planner ซื้อได้โดยไม่ล็อกอิน (lib/planner/buyer)
-  const needsLogin = authStatus === 'anon' && !isPlannerPack(typeof q.package_code === 'string' ? q.package_code : '')
+  const needsLogin = router.isReady && authStatus === 'anon' && !isPlannerPack(typeof q.package_code === 'string' ? q.package_code : '')
   useEffect(() => {
     if (needsLogin) window.location.replace('/v2/login')
   }, [needsLogin])
@@ -36,8 +37,17 @@ export default function V2QrPage() {
   const pkgQuery = packageCode ? `&package_code=${encodeURIComponent(packageCode)}` : ''
 
   if (!charge || !qr) {
-    // Landing here without a charge means a stale link or a refresh after the flow ended. Sending them to a
-    // blank QR would look broken; the shop is the only honest place to be.
+    // A stale/incomplete Planner QR should never strand a guest at a blank screen. Do not mint a
+    // replacement charge automatically: if someone already paid, check My Planner first.
+    if (router.isReady && isPlannerPack(packageCode)) {
+      return <div className="flex min-h-screen w-full flex-col items-center justify-center gap-4 bg-v3-bg-cream px-6 text-center font-ibm">
+        <Head><title>เปิด QR ไม่ได้ · MuMate</title></Head>
+        <h1 className="text-xl font-bold text-v3-navy">เปิด QR ชำระเงินไม่ได้</h1>
+        <p>ลิงก์อาจไม่ครบ หากชำระเงินไปแล้ว ให้ตรวจสอบที่ Planner ของฉันก่อน ไม่ต้องจ่ายซ้ำ</p>
+        <Link href="/planner/my" prefetch={false} className="w-full max-w-sm rounded-pill bg-v3-sapphire px-6 py-3 font-bold text-v3-lime">Planner ของฉัน</Link>
+        <Link href="/planner/order" prefetch={false} className="w-full max-w-sm rounded-pill border border-v3-sapphire px-6 py-3 font-semibold text-v3-sapphire">กลับไปดูคำสั่งซื้อ</Link>
+      </div>
+    }
     return null
   }
 

@@ -482,6 +482,7 @@ export default defineConfig({
       'scripts/planner-recovery-routes.test.ts',
       'scripts/planner-guest-db.test.ts',
       'scripts/planner-my-books.test.tsx',
+      'scripts/planner-support-clean.test.tsx',
     ],
   },
   resolve: {

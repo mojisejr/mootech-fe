@@ -19,6 +19,7 @@
 // the same about itself. So the whole decision comes out, not the convenient half: this function owns the
 // ORDER too, and the page is left with no branch to reorder.
 import { isRefusedState } from './result-state'
+import { isPlannerPack } from '@/lib/planner/config'
 
 export type PayLane = 'card' | 'promptpay'
 
@@ -85,7 +86,10 @@ export function payDestination(args: {
   if (lane === 'promptpay') {
     if (!ok || !body.chargeId || !body.qr) {
       // ❌ never CARD_DECLINED here: there is no card on this lane to decline.
-      return { kind: 'route', href: '/v2/shop/result?state=OFFLINE', keepPaying: false }
+      // Keep the Planner lane on failures too: it must not pick the unrelated shop or check-in
+      // promotion, and the retry still points back to the existing Planner order.
+      const href = isPlannerPack(packageCode) ? `/v2/shop/result?state=OFFLINE&package_code=${pkg}` : '/v2/shop/result?state=OFFLINE'
+      return { kind: 'route', href, keepPaying: false }
     }
     // package_code เดินทางไปกับหน้า QR ด้วย เพื่อส่งต่อเข้า /v2/shop/result ตอนจ่ายเสร็จ (ไม่งั้นจอ success
     // เลือกเลนจาก tierCode อย่างเดียว และ label/จำนวนจะจางลง) และให้ "ขอ QR ใหม่" กลับมา checkout ใบเดิมได้.

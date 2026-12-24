@@ -17,9 +17,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, screen } from '@testing-library/react'
 
 const auth = vi.hoisted(() => ({ status: 'anon' as 'anon' | 'loading' | 'authed' }))
-const nav = vi.hoisted(() => ({ pathname: '/v2', push: vi.fn() }))
+const nav = vi.hoisted(() => ({ pathname: '/v2', query: {} as Record<string, string>, isReady: true, push: vi.fn() }))
 
-vi.mock('next/router', () => ({ useRouter: () => ({ pathname: nav.pathname, push: nav.push }) }))
+vi.mock('next/router', () => ({ useRouter: () => ({ pathname: nav.pathname, query: nav.query, isReady: nav.isReady, push: nav.push }) }))
 vi.mock('next/image', () => ({ default: () => null }))
 vi.mock('@/lib/auth/use-current-user', () => ({
   useCurrentUser: () => ({ userId: auth.status === 'authed' ? 'u-1' : '', status: auth.status }),
@@ -46,6 +46,8 @@ beforeEach(() => {
   vi.setSystemTime(AFTER_NOTICE)
   auth.status = 'anon'
   nav.pathname = '/v2'
+  nav.query = {}
+  nav.isReady = true
   fetchMock.mockReset()
   vi.stubGlobal('fetch', fetchMock)
   window.localStorage.clear()
@@ -164,5 +166,73 @@ describe('PromoPopup — unchanged rules', () => {
     await settle()
     expect(popup()).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('Planner payment routes must never be covered by a promotion', () => {
+  it.each(['/v2/shop/qrcode', '/v2/shop/result', '/v2/shop/checkout'])('does not request promotions at %s for any Planner pack, even with late hydration', async pathname => {
+    auth.status = 'authed'
+    nav.pathname = pathname
+    nav.isReady = false
+    const { rerender } = render(<PromoPopup />)
+    await settle()
+    expect(popup()).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+    nav.isReady = true
+    for (const code of ['PLANNER_2027','PLANNER_2027_PLUS','PLANNER_2027_PRO']) {
+      nav.query = { package_code: code }
+      rerender(<PromoPopup />)
+      await settle()
+      expect(popup()).toBeNull()
+      expect(screen.queryByTestId('promo-offer-scrim')).toBeNull()
+      expect(fetchMock).not.toHaveBeenCalled()
+    }
+    expect(window.sessionStorage.getItem('mumate:promo-shown')).toBeNull()
+  })
+
+  it('clears an already-visible check-in on navigation into Planner QR', async () => {
+    auth.status = 'authed'
+    fetchMock.mockResolvedValue(walletWith([]))
+    const { rerender } = render(<PromoPopup />)
+    await settle()
+    expect(popup()).not.toBeNull()
+    nav.pathname = '/v2/shop/qrcode'
+    nav.query = { package_code: 'PLANNER_2027' }
+    rerender(<PromoPopup />)
+    expect(popup()).toBeNull()
+    await settle()
+    expect(popup()).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('cancels an unresolved check-in decision when the buyer enters Planner QR', async () => {
+    auth.status = 'authed'
+    let resolveWallet!: (r: ReturnType<typeof walletWith>) => void
+    fetchMock.mockImplementation((url: string) => url === '/api/qi-wallet'
+      ? new Promise(resolve => { resolveWallet = resolve })
+      : Promise.resolve({ ok: true, json: async () => ({ offer: null }) }))
+    const { rerender } = render(<PromoPopup />)
+    expect(callsTo('/api/qi-wallet')).toHaveLength(1)
+    nav.pathname = '/v2/shop/qrcode'
+    nav.query = { package_code: 'PLANNER_2027_PRO' }
+    rerender(<PromoPopup />)
+    resolveWallet(walletWith([]))
+    await settle()
+    expect(popup()).toBeNull()
+    expect(window.sessionStorage.getItem('mumate:promo-shown')).toBeNull()
+  })
+
+  it('keeps the existing behavior for non-Planner payment screens', async () => {
+    auth.status = 'authed'
+    fetchMock.mockResolvedValue(walletWith([]))
+    nav.pathname = '/v2/shop/qrcode'
+    nav.query = { package_code: 'QI_200' }
+    const { rerender } = render(<PromoPopup />)
+    await settle()
+    expect(popup()).not.toBeNull()
+    expect(callsTo('/api/qi-wallet')).toHaveLength(1)
+    nav.query = { package_code: 'PLANNER_2027' }
+    rerender(<PromoPopup />)
+    expect(popup()).toBeNull()
   })
 })

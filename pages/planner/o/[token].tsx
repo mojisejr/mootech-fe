@@ -2,10 +2,11 @@
 // เปิดจากอีเมลได้โดยไม่ล็อกอิน (token คือกุญแจ) จึงห้าม index และห้ามส่ง URL นี้ออกไปกับ Referer.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Head from 'next/head'
+import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { Cover } from '@/features/planner/Cover'
 import { formatSatang } from '@/features/v2-shop/usePackagePrice'
-import { PLANNER_PACKS, STICKER_URL, type PlannerPackCode, type PlannerTheme } from '@/lib/planner/config'
+import { PLANNER_PACKS, PLANNER_SUPPORT_LINE_ID, PLANNER_SUPPORT_LINE_URL, STICKER_URL, type PlannerPackCode, type PlannerTheme } from '@/lib/planner/config'
 import { REDEEM_STEPS } from '@/lib/planner/redeem-steps'
 import { clearDraft } from '@/lib/planner/draft'
 import { useCurrentUser } from '@/lib/auth/use-current-user'
@@ -128,6 +129,14 @@ export default function PlannerDeliveryPage({oneClick}: {oneClick:boolean}) {
     try { await navigator.clipboard.writeText(code); setNote('คัดลอกแล้ว') } catch { setNote('คัดลอกไม่ได้ แตะค้างที่โค้ดเพื่อคัดลอก') }
   }
 
+  // A successful copy is transient feedback, not a sticky bar obscuring the next action.
+  // Keep actionable errors visible; don't clear a newer message when the timer fires.
+  useEffect(() => {
+    if (note !== 'คัดลอกแล้ว') return
+    const id = setTimeout(() => setNote(current => current === 'คัดลอกแล้ว' ? '' : current), 3000)
+    return () => clearTimeout(id)
+  }, [note])
+
   useEffect(()=>{
     if(!showQr||!token||!qrCanvas.current)return
     let live=true
@@ -138,7 +147,7 @@ export default function PlannerDeliveryPage({oneClick}: {oneClick:boolean}) {
   },[showQr,token])
   let body: React.ReactNode
   if (gone) {
-    body = <section className={CARD}><h1 className="text-xl font-bold text-v3-navy">ไม่พบคำสั่งซื้อนี้</h1><p>ตรวจลิงก์ส่วนตัว หรือกลับไปที่ Planner ของฉัน</p></section>
+    body = <section className={CARD}><h1 className="text-xl font-bold text-v3-navy">ไม่พบคำสั่งซื้อนี้</h1><p>ตรวจลิงก์ส่วนตัว หรือกลับไปที่ Planner ของฉัน</p><Link href="/planner/my" prefetch={false} className={GHOST}>Planner ของฉัน</Link><a href={PLANNER_SUPPORT_LINE_URL} target="_blank" rel="noopener noreferrer" className={GHOST}>ติดต่อทีมงานทาง LINE {PLANNER_SUPPORT_LINE_ID}</a></section>
   } else if (!s) {
     body = <p role="status" className="py-24 text-center">กำลังเปิดคำสั่งซื้อ</p>
   } else if (!s.paid) {
@@ -182,7 +191,7 @@ export default function PlannerDeliveryPage({oneClick}: {oneClick:boolean}) {
           <button type="button" onClick={()=>setShowQr(v=>!v)} className={GHOST}>{showQr?'ซ่อน QR ส่วนตัว':'แสดง QR ส่วนตัว'}</button>
           {showQr&&<div className="grid justify-items-center gap-2"><canvas ref={qrCanvas} data-testid="private-recovery-qr" aria-label="QR ลิงก์ส่วนตัวสำหรับรับเล่ม" width={220} height={220}/><p className="text-sm">สแกนด้วยเครื่องของคุณเท่านั้น ไม่ให้ผู้อื่นถ่ายหรือแชร์</p></div>}
           <button type="button" onClick={() => void copy(s.receipt.orderId)} className={GHOST}>คัดลอกเลขคำสั่งซื้อ (ใช้ติดต่อทีมงาน)</button>
-          <a href="https://line.me/ti/p/~@mumate" target="_blank" rel="noopener noreferrer" className={GHOST}>ติดต่อทีมงานทาง LINE</a>
+          <a href={PLANNER_SUPPORT_LINE_URL} target="_blank" rel="noopener noreferrer" className={GHOST}>ติดต่อทีมงานทาง LINE {PLANNER_SUPPORT_LINE_ID}</a>
         </section>
         {s.guest && (
           <section className={CARD} data-testid="keep-book">
