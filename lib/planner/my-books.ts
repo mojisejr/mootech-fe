@@ -8,7 +8,7 @@ export type MyBookRow = { title: string; detail: string; action: string; href: s
 export function myBookRow(b: MyBook): MyBookRow {
   const title = `MU MY PLAN 2027 · ${b.coverName}`
   const page = `/planner/o/${b.token}`
-  if (b.status === 'READY') return { title, detail: `ธีม ${b.theme} · พร้อมดาวน์โหลด`, action: 'ดาวน์โหลด', href: `/api/v2/planner/download?t=${b.token}`, ready: true }
+  if (b.status === 'READY') return { title, detail: `ธีม ${b.theme} · พร้อมดาวน์โหลด`, action: 'ดูเล่ม', href: page, ready: true }
   if (b.status === 'FAILED') return { title, detail: `ธีม ${b.theme} · ทีมงานกำลังตรวจสอบเล่มนี้`, action: 'ดูสถานะ', href: page, ready: false }
   const pct = b.status === 'BUILDING' && b.progress > 0 ? ` ${Math.min(99, Math.round(b.progress))}%` : ''
   return { title, detail: `ธีม ${b.theme} · กำลังทำเล่ม${pct}`, action: 'ดูสถานะ', href: page, ready: false }

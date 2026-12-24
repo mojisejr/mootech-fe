@@ -8,7 +8,6 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { safeEqual } from '@/lib/security/constant-time'
 import { claimNext, markFailed, markReady, reportProgress } from '@/lib/planner/repo'
 import { signUpload } from '@/lib/planner/storage'
-import { deliverEmail } from '@/lib/planner/deliver'
 import { PLANNER_YEAR } from '@/lib/planner/config'
 
 const keyOf = (id: string, attempt: number) => `${PLANNER_YEAR}/${id}/${attempt}.pdf`
@@ -44,7 +43,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (b.action === 'done') {
     const o = await markReady(id, attempt, keyOf(id, attempt))
     if (!o) return res.status(409).json({ error: 'this attempt no longer holds the order' })
-    return res.status(200).json({ ok: true, email: await deliverEmail(o) })
+    return res.status(200).json({ ok: true })
   }
   if (b.action === 'fail') {
     const next = await markFailed(id, attempt, typeof b.error === 'string' ? b.error : 'unknown')

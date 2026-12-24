@@ -221,7 +221,14 @@ const PAYMENT_LANE_CSP = [
 // path, not on where the response ends up, so a rewrite to /maintenance is still covered and the rule
 // stays something a test can state in one line.
 function withPaymentLaneCsp(req: NextRequest, res: NextResponse): NextResponse {
-  if (!isPaymentLane(req.nextUrl.pathname)) return res;
+  const path = req.nextUrl.pathname;
+  const privatePlanner = path.startsWith('/planner/o/') || path === '/planner/my' || path === '/ops/planner';
+  if (!isPaymentLane(path) && !privatePlanner) return res;
+  if (privatePlanner) {
+    res.headers.set('Cache-Control', 'no-store');
+    res.headers.set('Referrer-Policy', 'no-referrer');
+    res.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
   res.headers.set('Content-Security-Policy', PAYMENT_LANE_CSP);
   return res;
 }

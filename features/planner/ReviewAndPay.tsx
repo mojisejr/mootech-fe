@@ -62,7 +62,7 @@ export function ReviewAndPay({ form, orderId, onOrderSaved, onEdit, onLogin }: P
       const r = await fetch(lane === 'promptpay' ? '/api/v2/payment/promptpay' : '/api/v2/payment/charge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       if (r.status === 401) { onLogin(); return } // เบราว์เซอร์ไม่เก็บคุกกี้ผู้ซื้อ: เหลือทางเดียวคือล็อกอิน
       const d = (await r.json()) as PayBody & { plannerError?: string; quoteChanged?: boolean }
-      if (d.plannerError === 'paid') { setBusy(false); setError('คำสั่งซื้อนี้ชำระเงินแล้ว ไม่มีการเก็บเงินซ้ำ เปิดดูเล่มได้จากอีเมลของคุณ'); return }
+      if (d.plannerError === 'paid') { setBusy(false); setError('คำสั่งซื้อนี้ชำระเงินแล้ว ไม่มีการเก็บเงินซ้ำ เปิดดูเล่มได้จาก Planner ของฉัน'); return }
       if (d.quoteChanged) { setBusy(false); setError('ราคาหมดเวลาแล้ว เราโหลดราคาล่าสุดให้ใหม่ กดชำระเงินอีกครั้ง'); co.clearCode(); return }
       const dest = payDestination({ lane, status: r.status, ok: r.ok, body: d, packageCode: form.packageCode, amountSatang: co.quote.amountSatang })
       if (!dest.keepPaying) setBusy(false)

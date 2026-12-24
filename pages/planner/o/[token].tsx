@@ -2,7 +2,6 @@
 // เปิดจากอีเมลได้โดยไม่ล็อกอิน (token คือกุญแจ) จึงห้าม index และห้ามส่ง URL นี้ออกไปกับ Referer.
 import { useCallback, useEffect, useState } from 'react'
 import Head from 'next/head'
-import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { Cover } from '@/features/planner/Cover'
 import { formatSatang } from '@/features/v2-shop/usePackagePrice'
@@ -21,8 +20,6 @@ type Paid = {
   packageCode: PlannerPackCode
   theme: PlannerTheme
   coverName: string
-  email: string
-  emailed: boolean
   memberCode: string
   receipt: { orderId: string; amountSatang: number; method: string; paidAt: string }
 }
@@ -39,11 +36,11 @@ export async function getServerSideProps() {
 }
 
 // ทางกลับมาโหลดที่ไม่พึ่งอีเมล: การ์ด "Planner ของฉัน" ใน /v2/account
-const AGAIN = 'กลับมาโหลดได้อีกที่โปรไฟล์ของคุณ ใน Planner ของฉัน'
-const KEEP = 'บันทึกลิงก์นี้ไว้ หรือเข้าสู่ระบบด้านล่างเพื่อเก็บเล่มไว้ในโปรไฟล์'
+const AGAIN = 'กลับมาโหลดได้อีกที่ Planner ของฉัน'
+const KEEP = 'บันทึกลิงก์ส่วนตัวนี้ไว้ หรือกลับมาในเบราว์เซอร์เดิมที่ Planner ของฉัน'
 
 function headline(s: Paid): [string, string] {
-  if (s.status === 'READY') return ['Planner ของคุณเสร็จแล้ว', `${s.emailed ? `ส่งลิงก์ไปที่ ${s.email} แล้ว` : 'ดาวน์โหลดได้เลยจากปุ่มด้านล่าง'} ${s.guest ? KEEP : AGAIN}`]
+  if (s.status === 'READY') return ['Planner ของคุณเสร็จแล้ว', `ดาวน์โหลดได้เลยจากปุ่มด้านล่าง ${s.guest ? KEEP : AGAIN}`]
   if (s.status === 'FAILED') return ['ทำเล่มไม่สำเร็จ', `เงินของคุณเข้าระบบแล้ว แจ้งเลขที่คำสั่งซื้อ ${s.receipt.orderId} กับทีมงานได้เลย`]
   return ['ชำระเงินสำเร็จ กำลังทำเล่มของคุณ', s.guest ? `ก่อนปิดหน้านี้ ${KEEP}` : 'ปิดหน้านี้ได้ เล่มเสร็จแล้วดาวน์โหลดได้ที่โปรไฟล์ของคุณ ใน Planner ของฉัน']
 }
@@ -54,7 +51,6 @@ export default function PlannerDeliveryPage() {
   const [s, setS] = useState<Status | null>(null)
   const [gone, setGone] = useState(false)
   const [note, setNote] = useState('')
-  const [sending, setSending] = useState(false)
   const { status: auth } = useCurrentUser()
 
   const load = useCallback(async () => {
@@ -92,20 +88,13 @@ export default function PlannerDeliveryPage() {
     window.location.assign('/v2/login')
   }
 
-  async function resend() {
-    setSending(true); setNote('')
-    try {
-      const r = await fetch('/api/v2/planner/email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token }) })
-      setNote(r.ok ? 'ส่งแล้ว ถ้าไม่เจอให้ดูในโฟลเดอร์สแปม' : r.status === 429 ? 'เพิ่งส่งไป รอ 1 นาทีแล้วลองอีกครั้ง ส่งได้รวม 5 ครั้ง' : 'ส่งอีเมลไม่สำเร็จ ดาวน์โหลดจากหน้านี้ได้เลย')
-    } catch { setNote('เชื่อมต่อไม่ได้ ลองอีกครั้ง') } finally { setSending(false) }
-  }
   async function copy(code: string) {
-    try { await navigator.clipboard.writeText(code); setNote('คัดลอกโค้ดแล้ว') } catch { setNote('คัดลอกไม่ได้ แตะค้างที่โค้ดเพื่อคัดลอก') }
+    try { await navigator.clipboard.writeText(code); setNote('คัดลอกแล้ว') } catch { setNote('คัดลอกไม่ได้ แตะค้างที่โค้ดเพื่อคัดลอก') }
   }
 
   let body: React.ReactNode
   if (gone) {
-    body = <section className={CARD}><h1 className="text-xl font-bold text-v3-navy">ไม่พบคำสั่งซื้อนี้</h1><p>ตรวจลิงก์ในอีเมลอีกครั้ง ต้องเป็นลิงก์เต็มทั้งบรรทัด</p></section>
+    body = <section className={CARD}><h1 className="text-xl font-bold text-v3-navy">ไม่พบคำสั่งซื้อนี้</h1><p>ตรวจลิงก์ส่วนตัว หรือกลับไปที่ Planner ของฉัน</p></section>
   } else if (!s) {
     body = <p role="status" className="py-24 text-center">กำลังเปิดคำสั่งซื้อ</p>
   } else if (!s.paid) {
@@ -129,7 +118,6 @@ export default function PlannerDeliveryPage() {
           {s.status === 'READY' && (
             <>
               <a data-testid="download" href={`/api/v2/planner/download?t=${token}`} className={MAIN}>ดาวน์โหลด Planner (PDF)</a>
-              <button type="button" disabled={sending} onClick={() => void resend()} className={GHOST}>{sending ? 'กำลังส่ง' : s.emailed ? 'ส่งเข้าอีเมลอีกครั้ง' : 'ส่งเข้าอีเมล'}</button>
             </>
           )}
           {(s.status === 'NEW' || s.status === 'BUILDING') && (
@@ -137,11 +125,19 @@ export default function PlannerDeliveryPage() {
               <div role="progressbar" aria-label="ความคืบหน้าการทำเล่ม" aria-valuemin={0} aria-valuemax={100} aria-valuenow={s.progress} className="h-2.5 overflow-hidden rounded-full bg-v3-border-input">
                 <div className="h-full rounded-full bg-v3-sapphire transition-[width] duration-700" style={{ width: `${Math.max(3, s.progress)}%` }} />
               </div>
-              <p className="mt-2 text-sm">{s.status === 'NEW' ? 'อยู่ในคิวทำเล่ม ได้รับภายใน 1 ชั่วโมง' : `ทำไปแล้ว ${s.progress}% เล่มหนึ่งใช้เวลาราว 5 ถึง 7 นาที`}</p>
+              <p className="mt-2 text-sm">{s.status === 'NEW' ? 'อยู่ในคิวทำเล่ม ระยะเวลาขึ้นอยู่กับจำนวนคิว' : `ทำไปแล้ว ${s.progress}% ติดตามความคืบหน้าได้ที่นี่`}</p>
             </div>
           )}
         </section>
 
+        <section className={CARD}>
+          <h2 className="text-lg font-bold text-v3-navy">กลับมารับเล่มภายหลัง</h2>
+          <p>ในเบราว์เซอร์เดิม เปิด Planner ของฉันได้เลย หากเปลี่ยนเครื่องให้เก็บลิงก์ส่วนตัวไว้ ลิงก์นี้เป็นกุญแจเข้าถึงเล่มและโค้ดสมาชิก อย่าส่งให้คนอื่น</p>
+          <a href="/planner/my" className={GHOST}>Planner ของฉัน</a>
+          <button type="button" onClick={() => void copy(window.location.origin + '/planner/o/' + token)} className={GHOST}>คัดลอกลิงก์ส่วนตัว</button>
+          <button type="button" onClick={() => void copy(s.receipt.orderId)} className={GHOST}>คัดลอกเลขคำสั่งซื้อ (ใช้ติดต่อทีมงาน)</button>
+          <a href="https://lin.ee/mumate" target="_blank" rel="noopener noreferrer" className={GHOST}>ติดต่อทีมงานทาง LINE</a>
+        </section>
         {s.guest && (
           <section className={CARD} data-testid="keep-book">
             <h2 className="text-lg font-bold text-v3-navy">เก็บเล่มนี้ไว้ในบัญชี</h2>
@@ -163,7 +159,7 @@ export default function PlannerDeliveryPage() {
           </button>
           <p className="text-sm">ใช้ได้ 1 ครั้ง 1 บัญชี ไม่ต้องจ่ายเพิ่ม แลกได้ถึง 31 ธันวาคม 2570</p>
           <ol className="flex list-decimal flex-col gap-1 pl-5 text-[15px]">{REDEEM_STEPS.map((t) => <li key={t}>{t}</li>)}</ol>
-          <Link href="/v2/account" className={GHOST}>เปิดหน้าบัญชี Mumate</Link>
+          <a href="/v2/account" className={GHOST}>เปิดหน้าบัญชี Mumate</a>
         </section>
 
         <section className={CARD}>
