@@ -277,6 +277,7 @@ export default defineConfig({
       'scripts/user-membership-db.test.ts', // #383 — real pg (skipIf !TEST_DATABASE_URL)
       'scripts/env-example-drift.test.ts', // #403 — .env.example ต้องประกาศทุก env ที่แอปอ่าน (lib/pages/features)
       'scripts/header-tier-badge.test.tsx', // #384 — 5 badge states + the "unknown" case + the 6-screen wiring
+      'scripts/svg-path-data.test.ts', // no Figma layer name left in a <path d=…> (the bell shipped four)
       'scripts/discount-code-field.test.tsx', // #363 — โค้ดส่วนลด 3 สถานะ + จอต้องคิดเลขไม่เป็น
       'scripts/charge-status.test.ts', // #363 — หาแถวด้วย chargeId + รอไม่ใช่สำเร็จ + ปักว่า query ห้ามมี limit
       'scripts/reconcile-window.test.ts', // #423 — จอห้ามยอมแพ้ก่อน cron ซ่อม + ปักว่าเลข cron ตรง vercel.json
