@@ -171,7 +171,8 @@ export function useV2Home(status: AuthStatus): V2Home {
         const pending = consumePendingCheckout()
         if (pending) {
           setPhase('redirecting')
-          routerRef.current.replace(pending)
+          if (pending.startsWith('/planner/')) window.location.replace(pending)
+          else routerRef.current.replace(pending)
           return
         }
         if (isChartFresh(userId, resultCode)) {
