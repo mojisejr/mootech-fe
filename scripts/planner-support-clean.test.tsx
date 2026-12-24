@@ -108,8 +108,16 @@ describe('Planner guest payment recovery', () => {
     render(<V2ResultPage />)
     fireEvent.click(screen.getByTestId('result-retry-same'))
     expect(nav.push).toHaveBeenCalledWith('/planner/my')
-    fireEvent.click(screen.getByTestId('result-done'))
-    expect(nav.push).toHaveBeenCalledWith('/planner')
-    expect(fetchMock).not.toHaveBeenCalled()
+    const location = window.location
+    const assign = vi.fn()
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...location, assign } })
+    try {
+      fireEvent.click(screen.getByTestId('result-done'))
+      expect(assign).toHaveBeenCalledWith('/planner')
+      expect(nav.push).not.toHaveBeenCalledWith('/v2/shop')
+      expect(fetchMock).not.toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: location })
+    }
   })
 })

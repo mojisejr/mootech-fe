@@ -161,7 +161,12 @@ export default function V2ResultPage() {
         // ฟีมเคาะ 2026-08-26: a refused purchase lands back on the package list. That falls out of the
         // existing rule — paid:false already goes to /v2/shop — so there is nothing special-cased here.
         // buy-qi: paid พากลับ /v2/qi (บ้านของชี่) แทน /v2 เพราะสิ่งที่ซื้อคือชี่ ไม่ใช่สมาชิก
-        onDone={() => router.push(planner ? '/planner' : RESULT_COPY[state].paid ? (qiQty !== null ? '/v2/qi' : '/v2') : '/v2/shop')}
+        onDone={() => {
+          // /planner is a static HTML rewrite, not a Next page. A full navigation avoids
+          // attempting to fetch a non-existent planner.js page chunk before falling back.
+          if (planner) { window.location.assign('/planner'); return }
+          void router.push(RESULT_COPY[state].paid ? (qiQty !== null ? '/v2/qi' : '/v2') : '/v2/shop')
+        }}
       />
     </div>
   )
