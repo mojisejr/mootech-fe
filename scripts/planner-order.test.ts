@@ -90,7 +90,7 @@ describe('ส่งเมลผ่าน Gmail ของทีม', () => {
 it('เล่มที่เสร็จแล้วในโปรไฟล์ลิงก์ไปโหลดตรง เล่มที่ยังไม่เสร็จพาไปหน้าความคืบหน้า', () => {
   const b = { token: 'TOK', coverName: 'คุณพล', theme: 2, progress: 40 }
   const ready = myBookRow({ ...b, status: 'READY' })
-  expect(ready).toMatchObject({ href: '/api/v2/planner/download?t=TOK', action: 'ดาวน์โหลด', ready: true })
+  expect(ready).toMatchObject({ href: '/planner/o/TOK', action: 'ดูเล่ม', ready: true })
   expect(ready.title).toContain('คุณพล')
   for (const status of ['NEW', 'BUILDING', 'FAILED'] as const) expect(myBookRow({ ...b, status })).toMatchObject({ href: '/planner/o/TOK', action: 'ดูสถานะ', ready: false })
   expect(myBookRow({ ...b, status: 'BUILDING' }).detail).toContain('40%')
@@ -98,4 +98,28 @@ it('เล่มที่เสร็จแล้วในโปรไฟล์�
 it('คำตอบที่รูปร่างผิดหรือ API ล้ม = ไม่มีเล่ม (การ์ดไม่ขึ้น ไม่พังทั้งหน้าโปรไฟล์)', () => {
   for (const bad of [null, undefined, {}, { books: 'x' }, { error: 'unauthorized' }, { books: [null, { token: 1 }, { token: 'T', coverName: 'a', theme: 1, status: 'PAID' }] }]) expect(parseMyBooks(bad)).toEqual([])
   expect(parseMyBooks({ books: [{ token: 'T', coverName: 'a', theme: 1, status: 'READY', progress: '100', birthDate: '1990-01-01' }] })).toEqual([{ token: 'T', coverName: 'a', theme: 1, status: 'READY', progress: 100 }])
+})
+
+it('หน้าเว็บไม่สัญญาส่งไฟล์ทางอีเมลหรือรับประกันเวลาสร้าง', () => {
+  expect(page).toContain('href="/planner/my"')
+  expect(page).not.toMatch(/ส่งถึงอีเมล|รับ PDF ทางอีเมล|1 ชั่วโมง/)
+})
+
+it('QR local encoder round-trips exact private receipt URL without network', async()=>{
+ const {default:qr}=await import('qrcode')
+ const {default:jsQR}=await import('jsqr')
+ const {PNG}=await import('pngjs')
+ const url='https://example.test/planner/o/'+'S'.repeat(32)
+ const png=PNG.sync.read(await qr.toBuffer(url,{width:220,margin:4,errorCorrectionLevel:'M'}))
+ expect(jsQR(new Uint8ClampedArray(png.data),png.width,png.height)?.data).toBe(url)
+})
+
+it('receipt login handoff encrypts bearer and rejects tampered/expired cookie', async()=>{
+ const {sealHandoff,openHandoff}=await import('@/lib/planner/handoff')
+ const t='S'.repeat(32),now=Date.now(),v={t,action:'save' as const,exp:now+1000}
+ const sealed=sealHandoff(v,'test')
+ expect(sealed).not.toContain(t)
+ expect(openHandoff(sealed,'test',now)).toEqual(v)
+ expect(openHandoff(sealed,'wrong',now)).toBeNull()
+ expect(openHandoff(sealed,'test',now+2000)).toBeNull()
 })

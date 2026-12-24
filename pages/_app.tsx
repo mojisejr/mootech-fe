@@ -25,6 +25,7 @@ export default function App({ Component, pageProps: { session, ...pageProps } }:
   // font-family สืบทอดผ่านได้) เฉพาะเส้นทาง /v2 เพื่อไม่แตะหน้า v1 ที่ยังใช้ Prompt/Sarabun
   const { pathname } = useRouter();
   const isV2 = pathname === "/v2" || pathname.startsWith("/v2/");
+  const privatePlanner = pathname.startsWith("/planner/o/") || pathname === "/planner/my" || pathname === "/planner/resume" || pathname === "/ops/planner";
   const gtm = "GTM-MLZC4FRC";
 
   // PWA (#285): register the Serwist-built service worker. Only in production — the SW is `disable`d
@@ -85,7 +86,7 @@ export default function App({ Component, pageProps: { session, ...pageProps } }:
                this very page view is attributed to the person, not the cookie. The values are read from
                document.cookie synchronously; nothing waits on a network call.
           The payment lane never sees any of this: its CSP (middleware.ts, #493) blocks the inline loader. */}
-      <Script id="gtm" strategy="afterInteractive">{`
+      {!privatePlanner && <Script id="gtm" strategy="afterInteractive">{`
         (function(w,d,s,l,i){w[l]=w[l]||[];w.gtag=w.gtag||function(){w[l].push(arguments)};
         var c=d.cookie,m=c.match(/(?:^|;\\s*)${ANALYTICS_CONSENT_COOKIE}=([01])/);
         w.gtag('consent','default',{analytics_storage:(m?m[1]==='1':${ANALYTICS_STORAGE_DEFAULT === "granted"})?'granted':'denied'});
@@ -94,7 +95,7 @@ export default function App({ Component, pageProps: { session, ...pageProps } }:
         j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
         'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
         })(window,document,'script','dataLayer','${gtm}');
-      `}</Script>
+      `}</Script>}
 
       <CookiesProvider>
         <SessionProvider session={session}>
@@ -106,7 +107,7 @@ export default function App({ Component, pageProps: { session, ...pageProps } }:
               ส่งต่อไป path นั้นเอง (งานที่ liff.init เคยทำให้). */}
           <LiffStateRoute />
           {/* Analytics identity: watches the member id land and sends login + user_id once per login. */}
-          <AnalyticsIdentity />
+          {!privatePlanner && <AnalyticsIdentity />}
           {/* #399 — a single render throw used to blank the whole app. The boundary keeps the
               rest of the page recoverable (reload / home) and still logs the trace. */}
           <AppErrorBoundary>

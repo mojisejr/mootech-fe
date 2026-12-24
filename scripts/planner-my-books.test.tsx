@@ -17,9 +17,9 @@ describe('MyPlannersCard', () => {
       { token: 'BBB', coverName: 'คุณมูมู่', theme: 2, status: 'BUILDING', progress: 30 },
     ]} />)
     const rows = screen.getAllByTestId('account-planner')
-    expect(rows.map((r) => r.getAttribute('href'))).toEqual(['/api/v2/planner/download?t=AAA', '/planner/o/BBB'])
+    expect(rows.map((r) => r.getAttribute('href'))).toEqual(['/planner/o/AAA', '/planner/o/BBB'])
     expect(rows[0].textContent).toContain('คุณพล')
-    expect(rows[0].textContent).toContain('ดาวน์โหลด')
+    expect(rows[0].textContent).toContain('ดูเล่ม')
     expect(rows[1].textContent).toContain('ดูสถานะ')
   })
 })

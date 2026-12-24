@@ -74,7 +74,7 @@ export async function paidOrdersOf(userId: string, db: Db = defaultDb): Promise<
 export async function tokenForPayment(userId: string, ref: { charge?: string; order?: string }, db: Db = defaultDb): Promise<string | null> {
   if (!ref.charge && !ref.order) return null
   const r = rowsOf<{ token: string }>(await db.execute(sql`SELECT o.token FROM v2_payment p JOIN planner_order o ON p.id = ANY(o.payment_ids)
-    WHERE p.user_id = ${userId} AND o.user_id = ${userId} AND ${ref.charge ? sql`p.charge_id = ${ref.charge}` : sql`p.order_id = ${ref.order}`} LIMIT 1`))
+    WHERE p.user_id = ${userId} AND o.user_id = ${userId} AND p.status='APPROVED' AND p.failure_code IS DISTINCT FROM ${REVERSED} AND ${ref.charge ? sql`p.charge_id = ${ref.charge}` : sql`p.order_id = ${ref.order}`} LIMIT 1`))
   return r[0]?.token ?? null
 }
 
@@ -91,7 +91,7 @@ export function newMemberCode(sku: 'plus' | 'pro', days: number): string {
  */
 export async function ensureMemberCode(orderId: string, db: Db = defaultDb): Promise<string> {
   return db.transaction(async (tx) => {
-    const [o] = await tx.select({ code: plannerOrder.memberCode, pack: plannerOrder.packageCode }).from(plannerOrder).where(eq(plannerOrder.id, orderId)).for('update')
+    const [o] = await tx.select({ code: plannerOrder.memberCode, pack: plannerOrder.packageCode }).from(plannerOrder).where(and(eq(plannerOrder.id, orderId), paidExists)).for('update')
     if (!o || !isPlannerPack(o.pack)) throw new Error('planner order not found')
     if (o.code) return o.code
     const { sku, days } = PLANNER_PACKS[o.pack].member

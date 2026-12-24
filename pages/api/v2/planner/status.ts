@@ -4,10 +4,10 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { isGuest } from '@/lib/planner/buyer'
 import { orderByToken, ensureMemberCode } from '@/lib/planner/repo'
 
-const mask = (e: string) => e.replace(/^(.{1,2})[^@]*(@.*)$/, '$1•••$2')
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader('Cache-Control', 'no-store')
+  res.setHeader('Referrer-Policy', 'no-referrer')
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' })
   const t = typeof req.query.t === 'string' ? req.query.t : ''
   const found = /^[\w-]{32}$/.test(t) ? await orderByToken(t) : null
@@ -22,8 +22,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     packageCode: o.packageCode,
     theme: o.theme,
     coverName: o.coverName,
-    email: mask(o.deliveryEmail),
-    emailed: o.emailedAt !== null,
     memberCode: await ensureMemberCode(o.id),
     receipt: { orderId: payment.orderId, amountSatang: payment.amountSatang, method: payment.method, paidAt: payment.createdAt.toISOString() },
   })

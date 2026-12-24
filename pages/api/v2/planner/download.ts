@@ -5,6 +5,7 @@ import { signDownload } from '@/lib/planner/storage'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader('Cache-Control', 'no-store')
+  res.setHeader('Referrer-Policy', 'no-referrer')
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' })
   const t = typeof req.query.t === 'string' ? req.query.t : ''
   const found = /^[\w-]{32}$/.test(t) ? await orderByToken(t) : null

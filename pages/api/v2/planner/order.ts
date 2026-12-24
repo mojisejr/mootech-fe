@@ -15,14 +15,16 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader('Cache-Control', 'no-store')
+  res.setHeader('Referrer-Policy','no-referrer')
   if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
   const who = await resolveBuyer(req, res, { create: req.method === 'POST' })
-  if (!who.ok) return res.status(who.status).json({ error: who.error })
+  if (!who.ok) return req.method === 'GET' && req.query.redirect === '1' ? res.redirect(302,'/planner/my') : res.status(who.status).json({ error: who.error })
 
   if (req.method === 'GET') {
     const ref = { charge: q(req.query.charge), order: q(req.query.order) }
     if (ref.charge || ref.order) {
       const token = await tokenForPayment(who.userId, ref)
+      if(req.query.redirect === '1') return res.redirect(302,token ? '/planner/o/'+token : '/planner/my')
       return token ? res.status(200).json({ token }) : res.status(404).json({ error: 'not found' })
     }
     const [u] = await db.select({ email: user.email, dob: user.dob, time: user.time, known: user.isRememberTime, gender: user.gender }).from(user).where(eq(user.userId, who.userId)).limit(1)

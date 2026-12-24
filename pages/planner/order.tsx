@@ -131,9 +131,9 @@ export default function PlannerOrderPage() {
                 <input id="p-name" className={INPUT} value={form.coverName} maxLength={COVER_NAME_MAX} placeholder="เช่น มูมู่" onChange={(e) => set({ coverName: e.target.value })} />
               </div>
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="p-email" className={LABEL}>อีเมลรับไฟล์ Planner</label>
+                <label htmlFor="p-email" className={LABEL}>อีเมลติดต่อ (สำหรับค้นหาคำสั่งซื้อ)</label>
                 <input id="p-email" type="email" inputMode="email" className={INPUT} value={form.deliveryEmail} autoComplete="email" placeholder="name@example.com" onChange={(e) => set({ deliveryEmail: e.target.value })} />
-                <p className="text-[13px]">เราส่งลิงก์ดาวน์โหลดและโค้ดสมาชิกไปที่อีเมลนี้</p>
+                <p className="text-[13px]">ใช้ค้นหาคำสั่งซื้อเมื่อขอความช่วยเหลือ ไม่ได้ส่งไฟล์ทางอีเมล</p>
               </div>
             </section>
 
