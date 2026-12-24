@@ -35,7 +35,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(200).json({account:(member?.name?.slice(0,1)||'')+'••• ('+who.userId.slice(-6)+')', start:bkkToday(), days, eligible:tier.isPaid===false,
       challenge:signMemberSeal({u:who.userId,exp:now+300},secret(t))})
   }
-  if(req.body?.confirm!==true||verifyMemberSeal(req.body?.challenge,secret(t),now)?.u!==who.userId) return res.status(400).json({error:'confirmation required'})
+  if(req.body?.confirm!==true||typeof req.body?.challenge!=='string'||verifyMemberSeal(req.body?.challenge,secret(t),now)?.u!==who.userId) return res.status(400).json({error:'confirmation required'})
   if(active.has(who.userId)) return res.status(409).json({reason:'busy'})
   active.add(who.userId)
   try {
