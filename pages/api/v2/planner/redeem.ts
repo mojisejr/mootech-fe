@@ -18,6 +18,7 @@ const secret=(t:string)=>process.env.NEXTAUTH_SECRET ? 'planner-redeem:'+t+':'+p
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader('Cache-Control', 'no-store')
+  if (process.env.PLANNER_ONE_CLICK_ENABLED !== '1') return res.status(503).json({error:'use membership code'})
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
   const who = await resolveSignedSessionUserId(req, res)
   if (!who.ok) return res.status(who.status).json({error:'sign in required'})

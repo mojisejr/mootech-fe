@@ -32,7 +32,7 @@ const GHOST = `${BTN} border border-v3-sapphire text-v3-sapphire disabled:opacit
 
 // token อยู่ใน URL: ไม่ทำหน้านิ่งไว้แคช
 export async function getServerSideProps() {
-  return { props: {} }
+  return { props: { oneClick: process.env.PLANNER_ONE_CLICK_ENABLED === '1' } }
 }
 
 // ทางกลับมาโหลดที่ไม่พึ่งอีเมล: การ์ด "Planner ของฉัน" ใน /v2/account
@@ -45,7 +45,7 @@ function headline(s: Paid): [string, string] {
   return ['ชำระเงินสำเร็จ กำลังทำเล่มของคุณ', s.guest ? `ก่อนปิดหน้านี้ ${KEEP}` : 'ปิดหน้านี้ได้ เล่มเสร็จแล้วดาวน์โหลดได้ที่โปรไฟล์ของคุณ ใน Planner ของฉัน']
 }
 
-export default function PlannerDeliveryPage() {
+export default function PlannerDeliveryPage({oneClick}: {oneClick:boolean}) {
   const router = useRouter()
   const token = typeof router.query.token === 'string' ? router.query.token : ''
   const [s, setS] = useState<Status | null>(null)
@@ -87,7 +87,7 @@ export default function PlannerDeliveryPage() {
   const guest = s?.paid === true && s.guest
   const autoSave = guest && auth === 'authed' && router.query.save === '1'
   useEffect(() => { if (autoSave) void save() }, [autoSave, save])
-  useEffect(() => { if (auth === 'authed' && router.query.redeem === '1') setConfirmRedeem(true) }, [auth, router.query.redeem])
+  useEffect(() => { if (oneClick && auth === 'authed' && router.query.redeem === '1') setConfirmRedeem(true) }, [auth, router.query.redeem,oneClick])
   useEffect(()=>{
     if(!confirmRedeem||!token) {setPreview(null);return}
     let live=true
@@ -189,8 +189,8 @@ export default function PlannerDeliveryPage() {
             <b className="select-all break-all text-lg tracking-wide text-v3-navy">{s.memberCode}</b><span className="flex-none text-sm font-semibold text-v3-sapphire">คัดลอก</span>
           </button>
           <p className="text-sm">ใช้ได้ 1 ครั้ง 1 บัญชี ไม่ต้องจ่ายเพิ่ม แลกได้ถึง 31 ธันวาคม 2570</p>
-          <button type="button" disabled={auth==='loading'||redeemed} onClick={beginRedeem} className={MAIN}>{redeemed?'รับสิทธิ์แล้ว':'รับสิทธิ์สมาชิกเลย'}</button>
-          {confirmRedeem && <div className="space-y-2 rounded border p-3">
+          {oneClick && <button type="button" disabled={auth==='loading'||redeemed} onClick={beginRedeem} className={MAIN}>{redeemed?'รับสิทธิ์แล้ว':'รับสิทธิ์สมาชิกเลย'}</button>}
+          {oneClick && confirmRedeem && <div className="space-y-2 rounded border p-3">
             <p>ยืนยันรับสิทธิ์เข้าในบัญชีที่ล็อกอินอยู่ ใช้ได้ครั้งเดียวและไม่มีค่าใช้จ่ายเพิ่ม หากมีสมาชิกปัจจุบันจะไม่เปลี่ยนสิทธิ์เดิม</p>
             {preview ? <p>บัญชี {preview.account} · เริ่มวันที่ {preview.start} · {preview.days} วัน {!preview.eligible&&'· ยังรับสิทธิ์ไม่ได้ เก็บโค้ดไว้ก่อน'}</p> : <p>กำลังตรวจสอบบัญชี…</p>}
             <button type="button" disabled={redeeming||!preview?.eligible} onClick={()=>void grantMembership()} className={MAIN}>{redeeming?'กำลังตรวจสิทธิ์…':'ยืนยันรับสิทธิ์'}</button>

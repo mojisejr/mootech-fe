@@ -15,13 +15,14 @@ const call=async(handler:any,body:any,cookies={})=>{
 }
 const confirm=(token=t)=>({t:token,confirm:true,challenge:signMemberSeal({u:h.who.userId,exp:Math.floor(Date.now()/1000)+60},'planner-redeem:'+token+':test-secret')})
 beforeEach(()=>{
- vi.stubEnv('NEXTAUTH_SECRET','test-secret');vi.stubEnv('OPS_DASHBOARD_KEY','test-ops-key')
+ vi.stubEnv('PLANNER_ONE_CLICK_ENABLED','1');vi.stubEnv('NEXTAUTH_SECRET','test-secret');vi.stubEnv('OPS_DASHBOARD_KEY','test-ops-key')
  h.who={ok:true,userId:'11111111-1111-4111-8111-111111111111'};h.paid=true;h.tier=false;h.rows=[]
  h.upstream.mockReset().mockResolvedValue({status:200,json:async()=>({ok:true})})
  h.execute.mockReset()
  h.select.mockReset().mockImplementation(()=>({from:()=>({where:()=>({limit:async()=>h.rows})})}))
 })
 describe('Planner one-click redemption',()=>{
+ it('default deployment fails closed',async()=>{vi.stubEnv('PLANNER_ONE_CLICK_ENABLED','');expect((await call(redeem,confirm())).statusCode).toBe(503);expect(h.upstream).not.toHaveBeenCalled()})
  it('refuses unpaid or absent confirmation without engine',async()=>{
   expect((await call(redeem,{t})).statusCode).toBe(400)
   h.paid=false;expect((await call(redeem,confirm())).statusCode).toBe(404)
