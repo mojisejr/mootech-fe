@@ -158,7 +158,7 @@ export default function PlannerDeliveryPage() {
           <a href="/planner/my" className={GHOST}>Planner ของฉัน</a>
           <button type="button" onClick={() => void copy(window.location.origin + '/planner/o/' + token)} className={GHOST}>คัดลอกลิงก์ส่วนตัว</button>
           <button type="button" onClick={() => void copy(s.receipt.orderId)} className={GHOST}>คัดลอกเลขคำสั่งซื้อ (ใช้ติดต่อทีมงาน)</button>
-          <a href="https://lin.ee/mumate" target="_blank" rel="noopener noreferrer" className={GHOST}>ติดต่อทีมงานทาง LINE</a>
+          <a href="https://line.me/ti/p/~@mumate" target="_blank" rel="noopener noreferrer" className={GHOST}>ติดต่อทีมงานทาง LINE</a>
         </section>
         {s.guest && (
           <section className={CARD} data-testid="keep-book">

@@ -112,6 +112,17 @@ function receiptHref(row: FullPaymentRow): string {
 
 export function OrdersScreen() {
   const { rows, done, errored, retry } = usePaymentRows()
+  const [plannerError, setPlannerError] = useState(false)
+  async function openPlanner(row:FullPaymentRow) {
+    setPlannerError(false)
+    try {
+      const ref=row.chargeId ? 'charge='+encodeURIComponent(row.chargeId) : 'order='+encodeURIComponent(row.orderId||'')
+      const r=await fetch('/api/v2/planner/order?'+ref,{cache:'no-store'})
+      const j=await r.json()
+      if(!r.ok||!/^\w[\w-]{31}$/.test(j.token)) throw Error('invalid')
+      window.location.assign('/planner/o/'+j.token)
+    }catch{setPlannerError(true)}
+  }
 
   const { thisMonth, allTotal, groups } = useMemo(() => {
     const list = rows ?? []
@@ -171,7 +182,7 @@ export function OrdersScreen() {
                 <p className="mb-1 mt-1 px-1 text-[12px] font-bold text-v3-text-muted">{grp.label}</p>
                 <ul className="flex flex-col divide-y divide-v3-border-card overflow-hidden rounded-[18px] border border-v3-border-card bg-white" data-testid="orders-list">
                   {grp.rows.map((row) => {
-                    const st = statusWord(row.status)
+                    const st = statusWord(isPlannerPack(row.packageCode) && row.failureCode === "gateway_reversed" ? "REVERSED" : row.status)
                     return (
                       <li key={row.chargeId || row.orderId || row.createdAt}>
                         <Link href={receiptHref(row)} data-testid="orders-row" className="flex items-center justify-between gap-3 px-4 py-3">
@@ -184,6 +195,7 @@ export function OrdersScreen() {
                             <span className={"rounded-full px-2 py-[1px] text-[10px] font-black " + (st.refunded ? "bg-v3-danger-bg text-v3-danger-text" : st.paid ? "bg-v3-paid-bg text-v3-paid-text" : "bg-v3-ghost-white text-v3-text-muted")}>{st.text}</span>
                           </div>
                         </Link>
+                        {isPlannerPack(row.packageCode)&&st.paid&&<button type="button" className="mx-4 mb-3 rounded-full border border-v3-sapphire px-4 py-2 text-sm font-bold text-v3-sapphire" onClick={()=>void openPlanner(row)}>ดูสถานะ Planner / ดาวน์โหลด</button>}
                       </li>
                     )
                   })}
@@ -191,7 +203,8 @@ export function OrdersScreen() {
               </div>
             ))}
 
-            <p className="px-1 pt-1 text-center text-[11px] leading-4 text-v3-text-muted">ใบเสร็จทุกใบส่งไปที่อีเมลของคุณ · เก็บย้อนหลัง 24 เดือน</p>
+            {plannerError&&<p role="alert">เปิด Planner ไม่ได้ กรุณาลองที่ <a href="/planner/my">Planner ของฉัน</a></p>}
+            <p className="px-1 pt-1 text-center text-[11px] leading-4 text-v3-text-muted">ดูใบเสร็จย้อนหลัง 24 เดือน · Planner รับจากหน้าเว็บ</p>
           </>
         )}
       </div>

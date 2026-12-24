@@ -21,7 +21,7 @@ export default function MyPlannerPage() {
     <h1 className="text-2xl font-bold text-v3-navy">Planner ของฉัน</h1>
     {failure ? <p role="alert">เปิดรายการไม่ได้ กรุณาลองใหม่</p> : books === null ? <p role="status">กำลังโหลด...</p> : books.length ? <MyPlannersCard books={books} /> : <p>ยังไม่พบเล่มในเบราว์เซอร์หรือบัญชีนี้ หากซื้อแล้วให้เปิดลิงก์ส่วนตัว หรือเข้าสู่ระบบบัญชีเดิม</p>}
     <button className="min-h-[52px] rounded-pill bg-v3-sapphire font-bold text-v3-lime" onClick={() => { rememberPendingCheckout('/planner/my'); window.location.assign('/v2/login') }}>เข้าสู่ระบบหรือสมัคร</button>
-    <a href="https://lin.ee/mumate" target="_blank" rel="noopener noreferrer">ติดต่อทีมงานทาง LINE หากหาลิงก์ไม่พบ (แจ้งเลขคำสั่งซื้อ)</a>
+    <a href="https://line.me/ti/p/~@mumate" target="_blank" rel="noopener noreferrer">ติดต่อทีมงานทาง LINE หากหาลิงก์ไม่พบ (แจ้งเลขคำสั่งซื้อ)</a>
     <a href="/planner">กลับหน้าสั่ง Planner</a>
   </main>
 }
