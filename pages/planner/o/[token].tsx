@@ -1,6 +1,6 @@
 // /planner/o/<token> — หน้ารับเล่ม MU MY PLAN 2027: ความคืบหน้า → ดาวน์โหลด · สติกเกอร์ · โค้ดสมาชิก · ส่งเมลซ้ำ.
 // เปิดจากอีเมลได้โดยไม่ล็อกอิน (token คือกุญแจ) จึงห้าม index และห้ามส่ง URL นี้ออกไปกับ Referer.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Head from 'next/head'
 import { useRouter } from 'next/router'
 import { Cover } from '@/features/planner/Cover'
@@ -55,6 +55,8 @@ export default function PlannerDeliveryPage({oneClick}: {oneClick:boolean}) {
   const [preview,setPreview]=useState<{account:string;start:string;days:number;eligible:boolean;challenge:string}|null>(null)
   const [redeeming, setRedeeming] = useState(false)
   const [redeemed, setRedeemed] = useState(false)
+  const [showQr,setShowQr]=useState(false)
+  const qrCanvas=useRef<HTMLCanvasElement>(null)
   const { status: auth } = useCurrentUser()
 
   const load = useCallback(async () => {
@@ -123,6 +125,14 @@ export default function PlannerDeliveryPage({oneClick}: {oneClick:boolean}) {
     try { await navigator.clipboard.writeText(code); setNote('คัดลอกแล้ว') } catch { setNote('คัดลอกไม่ได้ แตะค้างที่โค้ดเพื่อคัดลอก') }
   }
 
+  useEffect(()=>{
+    if(!showQr||!token||!qrCanvas.current)return
+    let live=true
+    import('qrcode').then(qr=>{
+      if(live&&qrCanvas.current) return qr.toCanvas(qrCanvas.current,window.location.origin+'/planner/o/'+token,{width:220,margin:4,errorCorrectionLevel:'M'})
+    }).catch(()=>{if(live){setShowQr(false);setNote('สร้าง QR ไม่สำเร็จ ใช้ปุ่มคัดลอกลิงก์แทนได้')}})
+    return()=>{live=false}
+  },[showQr,token])
   let body: React.ReactNode
   if (gone) {
     body = <section className={CARD}><h1 className="text-xl font-bold text-v3-navy">ไม่พบคำสั่งซื้อนี้</h1><p>ตรวจลิงก์ส่วนตัว หรือกลับไปที่ Planner ของฉัน</p></section>
@@ -166,6 +176,8 @@ export default function PlannerDeliveryPage({oneClick}: {oneClick:boolean}) {
           <p>ในเบราว์เซอร์เดิม เปิด Planner ของฉันได้เลย หากเปลี่ยนเครื่องให้เก็บลิงก์ส่วนตัวไว้ ลิงก์นี้เป็นกุญแจเข้าถึงเล่มและโค้ดสมาชิก อย่าส่งให้คนอื่น</p>
           <button type="button" onClick={()=>window.location.assign("/planner/my")} className={GHOST}>Planner ของฉัน</button>
           <button type="button" onClick={() => void copy(window.location.origin + '/planner/o/' + token)} className={GHOST}>คัดลอกลิงก์ส่วนตัว</button>
+          <button type="button" onClick={()=>setShowQr(v=>!v)} className={GHOST}>{showQr?'ซ่อน QR ส่วนตัว':'แสดง QR ส่วนตัว'}</button>
+          {showQr&&<div className="grid justify-items-center gap-2"><canvas ref={qrCanvas} data-testid="private-recovery-qr" aria-label="QR ลิงก์ส่วนตัวสำหรับรับเล่ม" width={220} height={220}/><p className="text-sm">สแกนด้วยเครื่องของคุณเท่านั้น ไม่ให้ผู้อื่นถ่ายหรือแชร์</p></div>}
           <button type="button" onClick={() => void copy(s.receipt.orderId)} className={GHOST}>คัดลอกเลขคำสั่งซื้อ (ใช้ติดต่อทีมงาน)</button>
           <a href="https://line.me/ti/p/~@mumate" target="_blank" rel="noopener noreferrer" className={GHOST}>ติดต่อทีมงานทาง LINE</a>
         </section>

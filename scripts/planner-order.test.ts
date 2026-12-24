@@ -104,3 +104,12 @@ it('หน้าเว็บไม่สัญญาส่งไฟล์ทา�
   expect(page).toContain('href="/planner/my"')
   expect(page).not.toMatch(/ส่งถึงอีเมล|รับ PDF ทางอีเมล|1 ชั่วโมง/)
 })
+
+it('QR local encoder round-trips exact private receipt URL without network', async()=>{
+ const {default:qr}=await import('qrcode')
+ const {default:jsQR}=await import('jsqr')
+ const {PNG}=await import('pngjs')
+ const url='https://example.test/planner/o/'+'S'.repeat(32)
+ const png=PNG.sync.read(await qr.toBuffer(url,{width:220,margin:4,errorCorrectionLevel:'M'}))
+ expect(jsQR(new Uint8ClampedArray(png.data),png.width,png.height)?.data).toBe(url)
+})
