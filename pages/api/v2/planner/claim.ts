@@ -3,13 +3,13 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { claimGuestOrder } from '@/lib/planner/buyer'
 import { orderByToken } from '@/lib/planner/repo'
-import { resolveSessionUserId } from '@/lib/v2/resolve-user'
+import { resolveRouteMember } from '@/lib/v2/resolve-user'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
-  const who = await resolveSessionUserId(req, res)
-  if (!who.ok) return res.status(who.status).json({ error: who.error })
+  const who = await resolveRouteMember(req, res)
+  if (!who.ok) return res.status(who.status).json(who.body)
   const t = typeof req.body?.t === 'string' ? req.body.t : ''
   const found = /^[\w-]{32}$/.test(t) ? await orderByToken(t) : null
   if (!found?.paid) return res.status(404).json({ error: 'not found' })

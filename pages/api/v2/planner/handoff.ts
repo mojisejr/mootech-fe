@@ -14,6 +14,7 @@ export default async function handler(req:NextApiRequest,res:NextApiResponse){
  if(req.method==='POST'){
   const t=typeof req.body?.t==='string'?req.body.t:''
   const action=req.body?.action
+  if(action==='redeem'&&process.env.PLANNER_ONE_CLICK_ENABLED!=='1')return res.status(503).json({error:'use code'})
   if(!/^[\w-]{32}$/.test(t)||!['save','redeem'].includes(action))return res.status(400).json({error:'invalid'})
   if(!(await orderByToken(t))?.paid)return res.status(404).json({error:'not found'})
   res.setHeader('Set-Cookie',cookie(sealHandoff({t,action,exp:Date.now()+TTL*1000},secret),TTL))

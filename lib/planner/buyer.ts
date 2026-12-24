@@ -9,7 +9,7 @@ import { db as defaultDb } from '@/lib/db'
 import { discountRedemption, paymentQuote, plannerOrder, user, v2Payment } from '@/lib/db/schema'
 import { appendSetCookie, isSecureDeploy } from '@/lib/auth/liff-carry'
 import { signMemberSeal, verifyMemberSeal } from '@/lib/auth/member-seal'
-import { resolveSessionUserId, type ResolvedIdentity } from '@/lib/v2/resolve-user'
+import { memberCookieMismatch, resolveSessionUserId, type ResolvedIdentity } from '@/lib/v2/resolve-user'
 
 type Db = typeof defaultDb
 /** user.account_name ของแถวชั่วคราว — ตัวแยกจากสมาชิกจริง */
@@ -46,6 +46,7 @@ export async function resolveBuyer(req: NextApiRequest, res: NextApiResponse, op
   const who = await resolveSessionUserId(req, res)
   const guest = readGuest(req)
   if (who.ok) {
+    if (memberCookieMismatch(req,who.userId)) return {ok:false,status:409,error:'identity mismatch'}
     if (guest) {
       await claimGuest(guest, who.userId, db)
       setCookie(res, '', 0)

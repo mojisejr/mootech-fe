@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 const h=vi.hoisted(()=>({who:{ok:true,userId:'11111111-1111-4111-8111-111111111111'} as any,paid:true,tier:false as boolean|null,rows:[] as any[],upstream:vi.fn(),execute:vi.fn(),select:vi.fn()}))
-vi.mock('@/lib/v2/resolve-user',()=>({resolveSignedSessionUserId:async()=>h.who}))
+vi.mock('@/lib/v2/resolve-user',()=>({resolveSignedSessionUserId:async()=>h.who,resolveRouteMember:async()=>h.who}))
 vi.mock('@/lib/v2/subscription',()=>({resolveSubscription:async()=>({isPaid:h.tier})}))
 vi.mock('@/lib/planner/repo',()=>({orderByToken:async()=>({paid:h.paid,order:{id:'test',packageCode:'PLANNER_2027'}}),ensureMemberCode:async()=>'TEST-CODE'}))
 vi.mock('@/lib/bazi/fetch',()=>({baziFetch:h.upstream}))
 vi.mock('@/lib/db',()=>({db:{execute:h.execute,select:h.select}}))
+vi.mock('@/lib/planner/buyer',()=>({claimGuestOrder:vi.fn()}))
+import claim from '@/pages/api/v2/planner/claim'
+import {claimGuestOrder} from '@/lib/planner/buyer'
 import redeem from '@/pages/api/v2/planner/redeem'
 import handoff from '@/pages/api/v2/planner/handoff'
 import { getServerSideProps as resume } from '@/pages/planner/resume'
@@ -55,6 +58,11 @@ describe('Planner one-click redemption',()=>{
  })
 })
 describe('receipt login handoff',()=>{
+ it('mismatched signed account refuses bearer claim before transfer',async()=>{
+  h.who={ok:false,status:409,body:{reason:'identity'}}
+  expect((await call(claim,{t})).statusCode).toBe(409)
+  expect(claimGuestOrder).not.toHaveBeenCalled()
+ })
  it('uses encrypted HttpOnly scoped cookie and one server redirect, fails closed on refund',async()=>{
   const x=await call(handoff,{t,action:'save'})
   const cookie=x.setHeader.mock.calls.find((c:any)=>c[0]==='Set-Cookie')[1] as string

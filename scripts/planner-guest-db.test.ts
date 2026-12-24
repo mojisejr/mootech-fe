@@ -5,8 +5,8 @@ import postgres from 'postgres'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ who: { ok: false, status: 401, error: 'not signed in' } as { ok: true; userId: string } | { ok: false; status: 401 | 404 | 409; error: string } }))
-vi.mock('@/lib/v2/resolve-user', () => ({ resolveSessionUserId: vi.fn(async () => h.who) }))
+const h = vi.hoisted(() => ({ who: { ok: false, status: 401, error: 'not signed in' } as { ok: true; userId: string } | { ok: false; status: 401 | 404 | 409; error: string }, mismatch:false }))
+vi.mock('@/lib/v2/resolve-user', () => ({ resolveSessionUserId: vi.fn(async () => h.who), memberCookieMismatch:()=>h.mismatch }))
 vi.mock('@/lib/db', () => ({ db: {} }))
 
 import { claimGuest, claimGuestOrder, isGuest, resolveBuyer } from '@/lib/planner/buyer'
@@ -44,7 +44,7 @@ describe.skipIf(!TEST_URL)('ซื้อก่อน ล็อกอินที
     return { id: r.userId, cookie: v.set[0] }
   }
 
-  beforeEach(() => { process.env.NEXTAUTH_SECRET = 'test-secret'; h.who = { ok: false, status: 401, error: 'not signed in' } })
+  beforeEach(() => { h.mismatch=false; process.env.NEXTAUTH_SECRET = 'test-secret'; h.who = { ok: false, status: 401, error: 'not signed in' } })
   afterAll(async () => {
     await client`DELETE FROM planner_order WHERE user_id = ANY(${made})`
     await client`DELETE FROM v2_payment WHERE user_id = ANY(${made})`
@@ -84,6 +84,14 @@ describe.skipIf(!TEST_URL)('ซื้อก่อน ล็อกอินที
     expect(v.set[0]).toMatch(/Max-Age=0/)
   })
 
+  it('stale member cookie cannot transfer guest orders into a mismatched session account',async()=>{
+    const g=await guest(),o=await paidOrder(g.id),m=await member()
+    h.who={ok:true,userId:m};h.mismatch=true
+    const v=visit(g.cookie)
+    expect(await resolveBuyer(v.req,v.res,{},db)).toMatchObject({ok:false,status:409})
+    expect((await paidOrdersOf(g.id,db)).map(b=>b.token)).toEqual([o.token])
+    expect(await paidOrdersOf(m,db)).toEqual([])
+  })
   it('bearer claim moves only one paid order, leaves other guest book and denies second account',async()=>{
     const g=await guest(),one=await paidOrder(g.id),two=await paidOrder(g.id),m=await member(),other=await member()
     expect(await claimGuestOrder(one.id,g.id,m,db)).toBe(true)
