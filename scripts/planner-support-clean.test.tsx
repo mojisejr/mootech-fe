@@ -1,7 +1,7 @@
 // The two real Planner support entry points must identify the same official OA. No external link is opened.
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import MyPlannerPage from '@/pages/planner/my'
 import PlannerDeliveryPage from '@/pages/planner/o/[token]'
 import { ReviewAndPay } from '@/features/planner/ReviewAndPay'
@@ -46,6 +46,30 @@ describe('Planner clean no-email purchase flow', () => {
     assertOfficialLink(support())
     expect(support().getAttribute('href')).not.toContain('ORDER123')
     expect(screen.queryByRole('button', { name: 'รับสิทธิ์สมาชิกเลย' })).toBeNull()
+  })
+
+  it('dismisses only successful copy feedback so it cannot permanently obscure the receipt', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => paid })
+    render(<PlannerDeliveryPage oneClick={false} />)
+    await waitFor(() => expect(screen.getByText('Planner ของคุณเสร็จแล้ว')).toBeTruthy())
+    const prior = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value:{writeText} })
+    vi.useFakeTimers()
+    try {
+      await act(async () => { fireEvent.click(screen.getByRole('button', {name:'คัดลอกเลขคำสั่งซื้อ (ใช้ติดต่อทีมงาน)'})) })
+      expect(screen.getByText('คัดลอกแล้ว')).toBeTruthy()
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+      expect(screen.queryByText('คัดลอกแล้ว')).toBeNull()
+      writeText.mockRejectedValueOnce(new Error('clipboard denied'))
+      await act(async () => { fireEvent.click(screen.getByRole('button', {name:'คัดลอกเลขคำสั่งซื้อ (ใช้ติดต่อทีมงาน)'})) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+      expect(screen.getByText('คัดลอกไม่ได้ แตะค้างที่โค้ดเพื่อคัดลอก')).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+      if (prior) Object.defineProperty(navigator, 'clipboard', prior)
+      else Reflect.deleteProperty(navigator, 'clipboard')
+    }
   })
 
   it('offers a real recovery path and official support link for an invalid or expired token', async () => {

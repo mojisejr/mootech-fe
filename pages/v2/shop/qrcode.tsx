@@ -1,6 +1,7 @@
 // MuMate v2 — จอ QR พร้อมเพย์ (mootech-fe#363). Behind the v2 gate. Glue only; the rules live in QrScreen.
 import { useEffect } from 'react'
 import Head from 'next/head'
+import Link from 'next/link'
 import { useRouter } from 'next/router'
 import type { GetServerSideProps } from 'next'
 import { v2RedirectIfUnauthed } from '@/lib/v2/gate'
@@ -43,8 +44,8 @@ export default function V2QrPage() {
         <Head><title>เปิด QR ไม่ได้ · MuMate</title></Head>
         <h1 className="text-xl font-bold text-v3-navy">เปิด QR ชำระเงินไม่ได้</h1>
         <p>ลิงก์อาจไม่ครบ หากชำระเงินไปแล้ว ให้ตรวจสอบที่ Planner ของฉันก่อน ไม่ต้องจ่ายซ้ำ</p>
-        <a href="/planner/my" className="w-full max-w-sm rounded-pill bg-v3-sapphire px-6 py-3 font-bold text-v3-lime">Planner ของฉัน</a>
-        <a href="/planner/order" className="w-full max-w-sm rounded-pill border border-v3-sapphire px-6 py-3 font-semibold text-v3-sapphire">กลับไปดูคำสั่งซื้อ</a>
+        <Link href="/planner/my" prefetch={false} className="w-full max-w-sm rounded-pill bg-v3-sapphire px-6 py-3 font-bold text-v3-lime">Planner ของฉัน</Link>
+        <Link href="/planner/order" prefetch={false} className="w-full max-w-sm rounded-pill border border-v3-sapphire px-6 py-3 font-semibold text-v3-sapphire">กลับไปดูคำสั่งซื้อ</Link>
       </div>
     }
     return null

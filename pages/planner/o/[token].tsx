@@ -2,6 +2,7 @@
 // เปิดจากอีเมลได้โดยไม่ล็อกอิน (token คือกุญแจ) จึงห้าม index และห้ามส่ง URL นี้ออกไปกับ Referer.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Head from 'next/head'
+import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { Cover } from '@/features/planner/Cover'
 import { formatSatang } from '@/features/v2-shop/usePackagePrice'
@@ -128,6 +129,14 @@ export default function PlannerDeliveryPage({oneClick}: {oneClick:boolean}) {
     try { await navigator.clipboard.writeText(code); setNote('คัดลอกแล้ว') } catch { setNote('คัดลอกไม่ได้ แตะค้างที่โค้ดเพื่อคัดลอก') }
   }
 
+  // A successful copy is transient feedback, not a sticky bar obscuring the next action.
+  // Keep actionable errors visible; don't clear a newer message when the timer fires.
+  useEffect(() => {
+    if (note !== 'คัดลอกแล้ว') return
+    const id = setTimeout(() => setNote(current => current === 'คัดลอกแล้ว' ? '' : current), 3000)
+    return () => clearTimeout(id)
+  }, [note])
+
   useEffect(()=>{
     if(!showQr||!token||!qrCanvas.current)return
     let live=true
@@ -138,7 +147,7 @@ export default function PlannerDeliveryPage({oneClick}: {oneClick:boolean}) {
   },[showQr,token])
   let body: React.ReactNode
   if (gone) {
-    body = <section className={CARD}><h1 className="text-xl font-bold text-v3-navy">ไม่พบคำสั่งซื้อนี้</h1><p>ตรวจลิงก์ส่วนตัว หรือกลับไปที่ Planner ของฉัน</p><a href="/planner/my" className={GHOST}>Planner ของฉัน</a><a href={PLANNER_SUPPORT_LINE_URL} target="_blank" rel="noopener noreferrer" className={GHOST}>ติดต่อทีมงานทาง LINE {PLANNER_SUPPORT_LINE_ID}</a></section>
+    body = <section className={CARD}><h1 className="text-xl font-bold text-v3-navy">ไม่พบคำสั่งซื้อนี้</h1><p>ตรวจลิงก์ส่วนตัว หรือกลับไปที่ Planner ของฉัน</p><Link href="/planner/my" prefetch={false} className={GHOST}>Planner ของฉัน</Link><a href={PLANNER_SUPPORT_LINE_URL} target="_blank" rel="noopener noreferrer" className={GHOST}>ติดต่อทีมงานทาง LINE {PLANNER_SUPPORT_LINE_ID}</a></section>
   } else if (!s) {
     body = <p role="status" className="py-24 text-center">กำลังเปิดคำสั่งซื้อ</p>
   } else if (!s.paid) {
