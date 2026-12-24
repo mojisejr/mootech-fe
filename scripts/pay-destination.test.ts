@@ -142,3 +142,14 @@ describe('#466 the success paths are unchanged', () => {
     expect(d.href).not.toContain('APPROVED')
   })
 })
+
+describe('Planner payment lane', () => {
+  it('retains the Planner code on an offline QR response without changing other products', () => {
+    for (const packageCode of ['PLANNER_2027','PLANNER_2027_PLUS','PLANNER_2027_PRO']) {
+      const d = payDestination({ ...base, packageCode, lane: 'promptpay', status: 500, ok: false, body: {} })
+      expect(d.href).toBe(`/v2/shop/result?state=OFFLINE&package_code=${packageCode}`)
+      expect(d.keepPaying).toBe(false)
+    }
+    expect(payDestination({ ...base, lane: 'promptpay', status: 500, ok: false, body: {} }).href).toBe('/v2/shop/result?state=OFFLINE')
+  })
+})

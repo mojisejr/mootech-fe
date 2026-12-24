@@ -5,6 +5,10 @@
 
 export const PLANNER_YEAR = 2027
 
+/** Official Mumate LINE OA, shown as an ID and opened without sending order details. */
+export const PLANNER_SUPPORT_LINE_ID = '@mumate.co'
+export const PLANNER_SUPPORT_LINE_URL = 'https://line.me/R/ti/p/%40mumate.co'
+
 export const PLANNER_PACKS = {
   PLANNER_2027: {
     id: 'planner', badge: 'PLANNER', title: 'MU MY PLAN 2027',

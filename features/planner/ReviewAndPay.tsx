@@ -76,7 +76,7 @@ export function ReviewAndPay({ form, orderId, onOrderSaved, onEdit, onLogin }: P
 
   const summary: Array<[string, string]> = [
     ['แพ็ก', pack.title], ['ธีมปก', PLANNER_THEMES[form.theme as PlannerTheme].name], ['ชื่อบนปก', form.coverName.trim()],
-    ['ส่งไฟล์ไปที่', form.deliveryEmail.trim()], ['วันเกิด', thaiDate(form.birthDate)],
+    ['อีเมลติดต่อ', form.deliveryEmail.trim()], ['วันเกิด', thaiDate(form.birthDate)],
     ['เวลาเกิด', form.birthTimeUnknown ? 'ไม่ทราบ' : `${form.birthTime} น.`], ['เพศกำเนิด', form.sexAtBirth === 'male' ? 'ชาย' : 'หญิง'],
   ]
 
@@ -89,6 +89,7 @@ export function ReviewAndPay({ form, orderId, onOrderSaved, onEdit, onLogin }: P
             <div key={k} className="flex justify-between gap-4"><dt className="flex-none">{k}</dt><dd className="min-w-0 break-words text-right font-semibold text-v3-navy">{v}</dd></div>
           ))}
         </dl>
+        <p className="text-[13px]">อีเมลใช้ค้นหาคำสั่งซื้อเมื่อขอความช่วยเหลือ ไม่ได้ส่งไฟล์ทางอีเมล</p>
         <p role="note" className="rounded-xl bg-[#FFF7D6] px-3 py-2.5 text-sm text-[#5C4600]">ตรวจวันเกิดและชื่อให้ถูกต้อง หลังชำระเงินแล้วแก้ไม่ได้</p>
         <button type="button" onClick={onEdit} className="min-h-11 font-semibold text-v3-sapphire underline underline-offset-4">แก้ไขข้อมูล</button>
       </section>

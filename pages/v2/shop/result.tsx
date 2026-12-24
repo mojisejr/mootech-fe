@@ -66,6 +66,7 @@ export default function V2ResultPage() {
   // without a router. That is not tidiness: the branch this ticket adds was missing precisely because the
   // only way to exercise the old nested ternary was to render this page.
   const state: ResultState = resolveResultState({ status, method, claimed, phase, qrDeadline, failureCode })
+  const planner = isPlannerPack(rowPackageCode ?? packageCode)
 
   // 🔴 เงินเข้าจริงแล้ว แต่ยังไม่รู้เลน (แถวยังโหลดไม่เสร็จ + URL ไม่มี package_code — เช่นเลน PromptPay) ⇒ รอ
   // ไม่เดาว่าเป็นสมาชิก. ถ้าเดา จะโชว์หน้าสมาชิกผิด ๆ ให้คนจ่ายค่าจองซินแสเห็นชั่ววูบ (บั๊กที่กำลังแก้).
@@ -149,18 +150,18 @@ export default function V2ResultPage() {
       <Head><title>ผลการชำระเงิน · MuMate</title></Head>
       <ResultScreen
         state={state}
-        onRetrySame={check}
+        onRetrySame={planner && !charge && !order ? () => router.push('/planner/my') : check}
         // 🔴 #438 — WITH the package, or not at all. Pushing a bare /v2/shop/checkout sends the user to a
         // screen that cannot price anything (checkout.tsx:34 → '' → /payment/preview 400), which turns
         // "try another method" into a second dead end. No package in the URL (an old link, a hand-typed
         // one) ⇒ send them somewhere that works: the package list.
-        onTryAnother={() => router.push(isPlannerPack(packageCode) ? '/planner/order' : tryAnotherHref(packageCode))}
+        onTryAnother={() => router.push(planner ? '/planner/order' : tryAnotherHref(packageCode))}
         planName={planName}
         successLine={qiLine}
         // ฟีมเคาะ 2026-08-26: a refused purchase lands back on the package list. That falls out of the
         // existing rule — paid:false already goes to /v2/shop — so there is nothing special-cased here.
         // buy-qi: paid พากลับ /v2/qi (บ้านของชี่) แทน /v2 เพราะสิ่งที่ซื้อคือชี่ ไม่ใช่สมาชิก
-        onDone={() => router.push(RESULT_COPY[state].paid ? (qiQty !== null ? '/v2/qi' : '/v2') : '/v2/shop')}
+        onDone={() => router.push(planner ? '/planner' : RESULT_COPY[state].paid ? (qiQty !== null ? '/v2/qi' : '/v2') : '/v2/shop')}
       />
     </div>
   )
