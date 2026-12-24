@@ -479,6 +479,7 @@ export default defineConfig({
       'scripts/welcome-target.test.ts', // #334 migrated tsx-lane→vitest
       'scripts/what-if-infra.test.ts', // #334 migrated tsx-lane→vitest
       'scripts/planner-order.test.ts',
+      'scripts/planner-recovery-routes.test.ts',
       'scripts/planner-guest-db.test.ts',
       'scripts/planner-my-books.test.tsx',
     ],
