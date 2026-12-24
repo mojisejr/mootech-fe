@@ -36,7 +36,18 @@ export function DayHeader({ membership }: { membership?: MembershipLike | null }
   // `items-center` (not ปฏิทินดวง's `items-start`): that page top-aligns a two-line title block against the
   // 40px tools. Here the left is a single line beside a 36px chevron, so centring is what keeps the chevron,
   // the title and the bell on one optical line. Same padding as ปฏิทินดวง otherwise.
+  //
+  // The title steps down with the screen so it stays on ONE line: beside the back chevron and the 84px tier
+  // pill the default 24px broke mid-word ("ราย/ละเอียดวัน" at 390px, three lines at 360px). Room for the
+  // title is 130/115/100px at 390/375/360; the text measures 120px at 20px, so 20/18/16px each fit.
   return (
-    <AppHeader testId="day-header" title="รายละเอียดวัน" backHref="/v2/calendar" membership={membership} className="items-center px-4 pb-2 pt-4" />
+    <AppHeader
+      testId="day-header"
+      title="รายละเอียดวัน"
+      titleClassName="truncate text-[16px] font-bold leading-7 text-v3-navy min-[375px]:text-[18px] min-[390px]:text-[20px]"
+      backHref="/v2/calendar"
+      membership={membership}
+      className="items-center px-4 pb-2 pt-4"
+    />
   )
 }
