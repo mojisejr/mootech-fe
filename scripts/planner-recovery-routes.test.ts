@@ -6,6 +6,8 @@ vi.mock('@/lib/planner/repo',()=>({orderByToken:async()=>({paid:h.paid,order:{id
 vi.mock('@/lib/bazi/fetch',()=>({baziFetch:h.upstream}))
 vi.mock('@/lib/db',()=>({db:{execute:h.execute,select:h.select}}))
 import redeem from '@/pages/api/v2/planner/redeem'
+import handoff from '@/pages/api/v2/planner/handoff'
+import { getServerSideProps as resume } from '@/pages/planner/resume'
 import recover from '@/pages/api/ops/planner'
 import { signMemberSeal } from '@/lib/auth/member-seal'
 const t='A'.repeat(32)
@@ -50,6 +52,21 @@ describe('Planner one-click redemption',()=>{
   await started
   expect((await call(redeem,confirm('B'.repeat(32)))).statusCode).toBe(409)
   finish();expect((await a).payload.ok).toBe(true);expect(h.upstream).toHaveBeenCalledTimes(1)
+ })
+})
+describe('receipt login handoff',()=>{
+ it('uses encrypted HttpOnly scoped cookie and one server redirect, fails closed on refund',async()=>{
+  const x=await call(handoff,{t,action:'save'})
+  const cookie=x.setHeader.mock.calls.find((c:any)=>c[0]==='Set-Cookie')[1] as string
+  expect(cookie).toContain('HttpOnly')
+  expect(cookie).toContain('Path=/planner/resume')
+  expect(cookie).not.toContain(t)
+  const value=cookie.split(';')[0].split('=')[1]
+  const ctx:any={req:{cookies:{'mumate.planner-handoff':value}},res:{setHeader:vi.fn()}}
+  expect(await resume(ctx)).toEqual({redirect:{destination:'/planner/o/'+t+'?save=1',permanent:false}})
+  expect(ctx.res.setHeader.mock.calls.some((c:any)=>String(c[1]).includes('Max-Age=0'))).toBe(true)
+  h.paid=false
+  expect(await resume(ctx)).toEqual({props:{}})
  })
 })
 describe('shared support recovery',()=>{

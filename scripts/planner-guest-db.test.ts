@@ -9,7 +9,7 @@ const h = vi.hoisted(() => ({ who: { ok: false, status: 401, error: 'not signed 
 vi.mock('@/lib/v2/resolve-user', () => ({ resolveSessionUserId: vi.fn(async () => h.who) }))
 vi.mock('@/lib/db', () => ({ db: {} }))
 
-import { claimGuest, isGuest, resolveBuyer } from '@/lib/planner/buyer'
+import { claimGuest, claimGuestOrder, isGuest, resolveBuyer } from '@/lib/planner/buyer'
 import { paidOrdersOf, saveOrder } from '@/lib/planner/repo'
 
 const TEST_URL = process.env.TEST_DATABASE_URL
@@ -84,6 +84,16 @@ describe.skipIf(!TEST_URL)('ซื้อก่อน ล็อกอินที
     expect(v.set[0]).toMatch(/Max-Age=0/)
   })
 
+  it('bearer claim moves only one paid order, leaves other guest book and denies second account',async()=>{
+    const g=await guest(),one=await paidOrder(g.id),two=await paidOrder(g.id),m=await member(),other=await member()
+    expect(await claimGuestOrder(one.id,g.id,m,db)).toBe(true)
+    expect((await paidOrdersOf(m,db)).map(b=>b.token)).toEqual([one.token])
+    expect((await paidOrdersOf(g.id,db)).map(b=>b.token)).toEqual([two.token])
+    expect(await claimGuestOrder(one.id,g.id,other,db)).toBe(false)
+    expect(await paidOrdersOf(other,db)).toEqual([])
+    await client`UPDATE v2_payment SET failure_code='gateway_reversed' WHERE id = ANY((SELECT payment_ids FROM planner_order WHERE id = ${two.id})::text[])`
+    expect(await claimGuestOrder(two.id,g.id,other,db)).toBe(false)
+  })
   it('🔴 เล่มของสมาชิกจริงถูกดึงไปบัญชีอื่นไม่ได้', async () => {
     const owner = await member(), other = await member()
     await paidOrder(owner)

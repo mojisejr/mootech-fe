@@ -113,3 +113,13 @@ it('QR local encoder round-trips exact private receipt URL without network', asy
  const png=PNG.sync.read(await qr.toBuffer(url,{width:220,margin:4,errorCorrectionLevel:'M'}))
  expect(jsQR(new Uint8ClampedArray(png.data),png.width,png.height)?.data).toBe(url)
 })
+
+it('receipt login handoff encrypts bearer and rejects tampered/expired cookie', async()=>{
+ const {sealHandoff,openHandoff}=await import('@/lib/planner/handoff')
+ const t='S'.repeat(32),now=Date.now(),v={t,action:'save' as const,exp:now+1000}
+ const sealed=sealHandoff(v,'test')
+ expect(sealed).not.toContain(t)
+ expect(openHandoff(sealed,'test',now)).toEqual(v)
+ expect(openHandoff(sealed,'wrong',now)).toBeNull()
+ expect(openHandoff(sealed,'test',now+2000)).toBeNull()
+})

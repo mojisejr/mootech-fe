@@ -25,7 +25,7 @@ export default function App({ Component, pageProps: { session, ...pageProps } }:
   // font-family สืบทอดผ่านได้) เฉพาะเส้นทาง /v2 เพื่อไม่แตะหน้า v1 ที่ยังใช้ Prompt/Sarabun
   const { pathname } = useRouter();
   const isV2 = pathname === "/v2" || pathname.startsWith("/v2/");
-  const privatePlanner = pathname.startsWith("/planner/o/") || pathname === "/planner/my" || pathname === "/ops/planner";
+  const privatePlanner = pathname.startsWith("/planner/o/") || pathname === "/planner/my" || pathname === "/planner/resume" || pathname === "/ops/planner";
   const gtm = "GTM-MLZC4FRC";
 
   // PWA (#285): register the Serwist-built service worker. Only in production — the SW is `disable`d

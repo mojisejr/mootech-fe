@@ -112,16 +112,9 @@ function receiptHref(row: FullPaymentRow): string {
 
 export function OrdersScreen() {
   const { rows, done, errored, retry } = usePaymentRows()
-  const [plannerError, setPlannerError] = useState(false)
-  async function openPlanner(row:FullPaymentRow) {
-    setPlannerError(false)
-    try {
-      const ref=row.chargeId ? 'charge='+encodeURIComponent(row.chargeId) : 'order='+encodeURIComponent(row.orderId||'')
-      const r=await fetch('/api/v2/planner/order?'+ref,{cache:'no-store'})
-      const j=await r.json()
-      if(!r.ok||!/^\w[\w-]{31}$/.test(j.token)) throw Error('invalid')
-      window.location.assign('/planner/o/'+j.token)
-    }catch{setPlannerError(true)}
+  function openPlanner(row:FullPaymentRow) {
+    const ref=row.chargeId ? 'charge='+encodeURIComponent(row.chargeId) : 'order='+encodeURIComponent(row.orderId||'')
+    window.location.assign('/api/v2/planner/order?'+ref+'&redirect=1')
   }
 
   const { thisMonth, allTotal, groups } = useMemo(() => {
@@ -203,7 +196,6 @@ export function OrdersScreen() {
               </div>
             ))}
 
-            {plannerError&&<p role="alert">เปิด Planner ไม่ได้ กรุณาลองที่ <button type="button" onClick={()=>window.location.assign("/planner/my")}>Planner ของฉัน</button></p>}
             <p className="px-1 pt-1 text-center text-[11px] leading-4 text-v3-text-muted">ดูใบเสร็จย้อนหลัง 24 เดือน · Planner รับจากหน้าเว็บ</p>
           </>
         )}

@@ -6,7 +6,7 @@ const KEY = 'v2:pending-checkout'
 const TTL_MS = 60 * 60 * 1000
 
 function isSafePath(p: string): boolean {
-  return (p.startsWith('/v2/shop/checkout') || p === '/planner/my' || p === '/planner/order' || p.startsWith('/planner/order?') || /^\/planner\/o\/[\w-]{32}\?(?:save|redeem)=1$/.test(p)) && !p.startsWith('//') && !p.includes('://') && !p.includes('\\')
+  return (p.startsWith('/v2/shop/checkout') || p === '/planner/resume' || p === '/planner/my' || p === '/planner/order' || p.startsWith('/planner/order?')) && !p.startsWith('//') && !p.includes('://') && !p.includes('\\')
 }
 
 export function rememberPendingCheckout(path: string): void {

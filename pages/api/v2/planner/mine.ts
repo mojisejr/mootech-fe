@@ -9,5 +9,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' })
   const who = await resolveBuyer(req, res)
   if (!who.ok) return res.status(who.status).json({ error: who.error })
-  return res.status(200).json({ books: await paidOrdersOf(who.userId) })
+  const books = await paidOrdersOf(who.userId)
+  return res.status(200).json(req.query.summary === "1" ? { count: books.length } : { books })
 }

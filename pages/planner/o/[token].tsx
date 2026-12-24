@@ -100,8 +100,7 @@ export default function PlannerDeliveryPage({oneClick}: {oneClick:boolean}) {
   },[confirmRedeem,token])
   function beginRedeem() {
     if (auth !== 'authed') {
-      rememberPendingCheckout('/planner/o/' + token + '?redeem=1')
-      window.location.assign('/v2/login')
+      void login('redeem')
     } else setConfirmRedeem(true)
   }
   async function grantMembership() {
@@ -116,9 +115,13 @@ export default function PlannerDeliveryPage({oneClick}: {oneClick:boolean}) {
       else setNote('รับสิทธิ์ไม่สำเร็จ โค้ดอาจถูกใช้แล้ว กรุณาตรวจสอบสิทธิ์ในบัญชีหรือแจ้งทีมงาน')
     } catch {setNote('เชื่อมต่อไม่ได้ ลองอีกครั้ง')} finally {setRedeeming(false)}
   }
-  function login() {
-    rememberPendingCheckout(`/planner/o/${token}?save=1`)
-    window.location.assign('/v2/login')
+  async function login(action:'save'|'redeem'='save') {
+    try {
+      const r=await fetch('/api/v2/planner/handoff',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({t:token,action})})
+      if(!r.ok)throw Error('handoff')
+      rememberPendingCheckout('/planner/resume')
+      window.location.assign('/v2/login')
+    }catch{setNote('เปิดหน้าล็อกอินไม่ได้ กรุณาคัดลอกลิงก์ส่วนตัวไว้ก่อน แล้วลองอีกครั้ง')}
   }
 
   async function copy(code: string) {

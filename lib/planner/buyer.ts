@@ -4,7 +4,7 @@
 // 🔴 แถวชั่วคราวใช้ได้เฉพาะเลน Planner: route อื่นอ่านตัวตนจาก resolveSessionUserId ซึ่งไม่รู้จักคุกกี้นี้.
 import { randomUUID } from 'node:crypto'
 import type { NextApiRequest, NextApiResponse } from 'next'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, inArray, notInArray, sql } from 'drizzle-orm'
 import { db as defaultDb } from '@/lib/db'
 import { discountRedemption, paymentQuote, plannerOrder, user, v2Payment } from '@/lib/db/schema'
 import { appendSetCookie, isSecureDeploy } from '@/lib/auth/liff-carry'
@@ -78,4 +78,28 @@ export async function claimGuest(guestId: string, memberId: string, db: Db = def
 export async function isGuest(userId: string, db: Db = defaultDb): Promise<boolean> {
   const r = await db.select({ one: sql`1` }).from(user).where(and(eq(user.userId, userId), eq(user.accountName, GUEST_MARK))).limit(1)
   return r.length > 0
+}
+
+/** Bearer link can claim ONE paid order, never the entire guest cookie account. */
+export async function claimGuestOrder(orderId:string,guestId:string,memberId:string,db:Db=defaultDb):Promise<boolean>{
+ return db.transaction(async tx=>{
+  // Same lock order as cookie-wide claim: guest row first, then linked order/payment rows.
+  const [g]=await tx.select({id:user.userId}).from(user).where(and(eq(user.userId,guestId),eq(user.accountName,GUEST_MARK))).for('update')
+  if(!g)return false
+  const [o]=await tx.select({id:plannerOrder.id,owner:plannerOrder.userId,ids:plannerOrder.paymentIds}).from(plannerOrder).where(eq(plannerOrder.id,orderId)).for('update')
+  if(!o||o.owner!==guestId||!o.ids.length)return false
+  const payments=await tx.select({id:v2Payment.id,owner:v2Payment.userId,quoteId:v2Payment.quoteId,status:v2Payment.status,failure:v2Payment.failureCode}).from(v2Payment).where(inArray(v2Payment.id,o.ids)).for('update')
+  if(payments.length!==o.ids.length||payments.some(p=>p.owner!==guestId)||!payments.some(p=>p.status==='APPROVED'&&p.failure!=='gateway_reversed'))return false
+  const quotes=payments.flatMap(p=>p.quoteId?[p.quoteId]:[])
+  // Refuse ambiguous shared quote ownership; never transfer a quote used by a different order.
+  if(quotes.length){
+    const shared=await tx.select({id:v2Payment.id}).from(v2Payment).where(and(inArray(v2Payment.quoteId,quotes),notInArray(v2Payment.id,o.ids))).limit(1)
+    if(shared.length)return false
+    await tx.update(paymentQuote).set({userId:memberId}).where(and(eq(paymentQuote.userId,guestId),inArray(paymentQuote.id,quotes)))
+  }
+  await tx.update(plannerOrder).set({userId:memberId}).where(eq(plannerOrder.id,o.id))
+  await tx.update(v2Payment).set({userId:memberId}).where(and(eq(v2Payment.userId,guestId),inArray(v2Payment.id,o.ids)))
+  await tx.update(discountRedemption).set({userId:memberId}).where(and(eq(discountRedemption.userId,guestId),inArray(discountRedemption.paymentId,o.ids)))
+  return true
+ })
 }

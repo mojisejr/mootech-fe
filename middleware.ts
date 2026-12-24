@@ -222,14 +222,14 @@ const PAYMENT_LANE_CSP = [
 // stays something a test can state in one line.
 function withPaymentLaneCsp(req: NextRequest, res: NextResponse): NextResponse {
   const path = req.nextUrl.pathname;
-  const privatePlanner = path.startsWith('/planner/o/') || path === '/planner/my' || path === '/ops/planner';
+  const privatePlanner = path.startsWith('/planner/o/') || path === '/planner/my' || path === '/planner/resume' || path === '/ops/planner';
   if (!isPaymentLane(path) && !privatePlanner) return res;
   if (privatePlanner) {
     res.headers.set('Cache-Control', 'no-store');
     res.headers.set('Referrer-Policy', 'no-referrer');
     res.headers.set('X-Robots-Tag', 'noindex, nofollow');
   }
-  res.headers.set('Content-Security-Policy', PAYMENT_LANE_CSP);
+  res.headers.set('Content-Security-Policy', privatePlanner ? PAYMENT_LANE_CSP.replace(/ https:\/\/(?:cdn|api|vault)\.omise\.co/g,'') : PAYMENT_LANE_CSP);
   return res;
 }
 
