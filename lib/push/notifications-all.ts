@@ -3,13 +3,16 @@
 export const NOTIFICATIONS_ALL_KIND = 'notifications_all'
 export const NOTIFICATIONS_ALL_VERSION = '2026-12-14'
 
-/** The latest answer of that kind in a /api/consent GET body; null when there is none or the body is unreadable. */
-export function notificationsAllFrom(body: unknown): boolean | null {
+/** The latest "เปิดการแจ้งเตือนทั้งหมด" answer in a /api/consent GET body. */
+export const notificationsAllFrom = (body: unknown): boolean | null => latestConsent(body, NOTIFICATIONS_ALL_KIND)
+
+/** The latest answer of `kind` in a /api/consent GET body; null when there is none or the body is unreadable. */
+export function latestConsent(body: unknown, kind: string): boolean | null {
   const list = (body as { consents?: unknown })?.consents
   if (!Array.isArray(list)) return null
   let best: { at: number; accepted: boolean } | null = null
   for (const c of list as Array<{ kind?: unknown; accepted?: unknown; createdAt?: unknown }>) {
-    if (c?.kind !== NOTIFICATIONS_ALL_KIND || typeof c.accepted !== 'boolean') continue
+    if (c?.kind !== kind || typeof c.accepted !== 'boolean') continue
     const at = Date.parse(String(c.createdAt ?? ''))
     const t = Number.isFinite(at) ? at : 0
     if (!best || t >= best.at) best = { at: t, accepted: c.accepted }

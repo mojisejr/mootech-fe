@@ -3,6 +3,7 @@
 //   • 3 คีย์เชื่อม engine จริง (GET/PUT /api/notification-prefs): dailyFortune, reminders, updates
 //   • ที่เหลือเก็บใน localStorage ต่ออุปกรณ์ (ยังไม่มี backend รองรับ) — behave เหมือนสวิตช์จริง
 //   • slice 31: สวิตช์รวม + "แจ้งเตือนในแอป (Push)" ส่งขึ้น server ด้วย (/api/consent kind notifications_all) — ปิด = ไม่มี push ใดส่งมา (lib/push/allowed)
+//   • "ใบเสร็จและการต่ออายุ" ก็อยู่บน server (/api/consent kind plan_expiry_notice) — ตัวส่งก่อนแพ็กเกจหมดอ่านค่านี้ (lib/push/plan-expiry)
 import Head from 'next/head'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
@@ -10,7 +11,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { SkyBackdrop, SkyHeader, Toggle } from '@/features/v2-profile/components/kit'
 import { ProfileGate } from '@/features/v2-account/components/ProfileGate'
 import { dailyReminderAccessNote, type DailyReminderAccess } from '@/lib/v2/daily-fortune-access'
-import { NOTIFICATIONS_ALL_KIND, NOTIFICATIONS_ALL_VERSION, notificationsAllFrom } from '@/lib/push/notifications-all'
+import { NOTIFICATIONS_ALL_KIND, NOTIFICATIONS_ALL_VERSION, latestConsent, notificationsAllFrom } from '@/lib/push/notifications-all'
+import { PLAN_EXPIRY_KIND, PLAN_EXPIRY_VERSION } from '@/lib/push/plan-expiry-pref'
 
 const CARD = 'flex w-full flex-col rounded-[24px] bg-white p-5 drop-shadow-[0_4px_15px_rgba(26,38,77,0.12)]'
 const LOCAL_STORE = 'mumate:notif-prefs-v1'
@@ -238,18 +240,25 @@ export function NotificationsScreen() {
       const server = notificationsAllFrom(j)
       if (server === false && here.master) saveLocal({ ...here, master: false })
       else if (server !== false && (!here.master || !here.channelPush)) void saveAll(false)
+      // the same for "ใบเสร็จและการต่ออายุ": the server's answer wins; an off kept only on this phone is sent up once
+      const billing = latestConsent(j, PLAN_EXPIRY_KIND)
+      if (billing !== null) {
+        const seen = readLocal()
+        if (seen.billing !== billing) saveLocal({ ...seen, billing })
+      } else if (j && !here.billing) void saveConsent(PLAN_EXPIRY_KIND, PLAN_EXPIRY_VERSION, false)
     }).catch(() => undefined)
     if (typeof Notification !== 'undefined') setPushState(Notification.permission)
     else setPushState('unsupported')
   }, [load, loadFortune])
 
   // slice 31: tell the server whether any push may come (POST /api/consent, insert-only; the latest wins)
-  const saveAll = async (on: boolean): Promise<boolean> => {
+  const saveAll = (on: boolean): Promise<boolean> => saveConsent(NOTIFICATIONS_ALL_KIND, NOTIFICATIONS_ALL_VERSION, on)
+  const saveConsent = async (kind: string, version: string, on: boolean): Promise<boolean> => {
     try {
       const res = await fetch('/api/consent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: NOTIFICATIONS_ALL_KIND, version: NOTIFICATIONS_ALL_VERSION, accepted: on }),
+        body: JSON.stringify({ kind, version, accepted: on }),
       })
       return res.ok
     } catch {
@@ -292,7 +301,20 @@ export function NotificationsScreen() {
     if (it.src === 'server') void toggleServer(it.key)
     else if (it.src === 'calendar') void toggleCalendar(it.key)
     else if (it.key === 'channelPush') setPushSwitch({ ...local, channelPush: !local.channelPush })
+    else if (it.key === 'billing') void toggleBilling()
     else saveLocal({ ...local, [it.key]: !local[it.key] })
+  }
+
+  // kept on the server, where the sender reads it; a failed save puts the switch back
+  const toggleBilling = async () => {
+    const on = !local.billing
+    setSavingKey('billing')
+    saveLocal({ ...local, billing: on })
+    try {
+      if (!(await saveConsent(PLAN_EXPIRY_KIND, PLAN_EXPIRY_VERSION, on))) saveLocal({ ...readLocal(), billing: !on })
+    } finally {
+      setSavingKey(null)
+    }
   }
 
   // the two switches that stop every push: saved here, then on the server; a failed save puts the switch back

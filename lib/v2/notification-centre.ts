@@ -1,6 +1,7 @@
 // lib/v2/notification-centre.ts — what the notification centre lists (CIEL mumate-home-v3-001 slice 18).
 // Figma noti-01 (55726:3541), built from what the app already records for the member, nothing invented:
 //   ปฏิทิน  member_notification — each good-day / caution-day push sent (slice 17)
+//   บัญชี   member_notification — the notice before a package ends (lib/push/plan-expiry); listed under ทั้งหมด only
 //   เพื่อน   a friend in the app ran a love reading on the member and the member has not looked back (04/06's data)
 //            a member who signed up with this member's invite code (the in-app friend link of slice 11)
 //            a friend request and its answer, while that part is open (slice 33; lib/v2/friend-share)
@@ -21,8 +22,8 @@ const first = (name: string) => name.trim().split(/\s+/)[0] || ''
 
 export type CentreItem = {
   id: string
-  group: 'friend' | 'calendar'
-  kind: 'good_day' | 'caution_day' | 'friend_ran' | 'friend_joined' | RequestKind
+  group: 'friend' | 'calendar' | 'account'
+  kind: 'good_day' | 'caution_day' | 'plan_expiry' | 'friend_ran' | 'friend_joined' | RequestKind
   title: string
   body: string
   url: string
@@ -93,6 +94,10 @@ export async function listCentre(userId: string): Promise<{ items: CentreItem[];
   ])
   const items: CentreItem[] = requestItems(pairs, new Date())
   for (const r of cal) {
+    if (r.kind === 'plan_expiry') {
+      items.push({ id: `n-${str(r.id)}`, group: 'account', kind: 'plan_expiry', title: str(r.title), body: str(r.body), url: str(r.url) || '/v2/shop', at: isoOf(r.created_at) })
+      continue
+    }
     const kind = r.kind === 'caution_day' ? 'caution_day' : 'good_day'
     items.push({ id: `n-${str(r.id)}`, group: 'calendar', kind, title: str(r.title), body: str(r.body), url: str(r.url) || '/v2/calendar', at: isoOf(r.created_at) })
   }

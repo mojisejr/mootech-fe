@@ -376,6 +376,7 @@ export default defineConfig({
       'scripts/home-favourites-account.test.ts', // ฟีเจอร์โปรดจำกับบัญชี (ชิ้นที่ 14, 2026-12-02)
       'scripts/course-done.test.tsx', // หน้าจบคอร์ส (ชิ้นที่ 15, 2026-12-02)
       'scripts/notifications-calendar-centre.test.tsx', // แจ้งเตือนวันดี/วันควรระวัง + ศูนย์แจ้งเตือน (ชิ้นที่ 17–18, 2026-12-02)
+      'scripts/plan-expiry-notice.test.tsx', // bug report 2: the notice before a package ends
       'scripts/fomo-set4.test.tsx', // FOMO ชุด 4 ส่วนแรก (ชิ้นที่ 11): เพื่อนในแอปจากโค้ดชวนเพื่อน + 06 หน้าเลือกคน + 04 หน้าแรก (2026-12-01)
       'scripts/somphong-figma.test.ts', // ดวงสมพงศ์ หน้าแรก + พื้นหลังหน้าเช็คความสมพงศ์ ตาม Figma เป๊ะ (2026-12-02)
       'scripts/inapp-hide-birth.test.ts', // เพื่อนในแอป: ซ่อนวันเกิด เวลาเกิด เสาดวง และตารางดวงในหน้าผล (2026-12-02)
