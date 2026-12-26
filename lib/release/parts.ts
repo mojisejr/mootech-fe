@@ -17,6 +17,8 @@ const SETTING = {
   dailyFortunePush: (env: Env) => env.DAILY_FORTUNE_PUSH_OPEN,
   /** the good-day and caution-day pushes, and their two switches */
   calendarPush: (env: Env) => env.CALENDAR_PUSH_OPEN,
+  /** the notice before a member's package ends (lib/push/plan-expiry) */
+  planExpiryNotice: (env: Env) => env.PLAN_EXPIRY_NOTICE_OPEN,
   /** friend requests: accepting one, and choosing what that friend sees (slice 33; lib/v2/friend-share) */
   friendRequests: (env: Env) => env.FRIEND_REQUESTS_OPEN,
   /** the Limited time offer: home's popup and the อัพเกรด pill (slice 31). The offer itself is still

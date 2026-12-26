@@ -9,12 +9,12 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { SkyBackdrop, SkyHeader } from '@/features/v2-profile/components/kit'
-import { CALENDAR_ICON, byTab, groupByDay, isRequest, isUnread, parseCentre, tabCounts, timeLabel, type CentreView, type Tab } from './centre'
+import { ACCOUNT_ICON, CALENDAR_ICON, byTab, groupByDay, isRequest, isUnread, parseCentre, tabCounts, timeLabel, type CentreView, type Tab } from './centre'
 import { FriendRequestActions } from './FriendRequestRow'
 
 function Icon({ item }: { item: CentreView }) {
-  if (item.group === 'calendar') {
-    const c = CALENDAR_ICON[item.kind === 'caution_day' ? 'caution_day' : 'good_day']
+  if (item.group !== 'friend') {
+    const c = item.group === 'account' ? ACCOUNT_ICON : CALENDAR_ICON[item.kind === 'caution_day' ? 'caution_day' : 'good_day']
     return <span aria-hidden className="grid size-10 flex-none place-items-center rounded-[14px] text-[18px]" style={{ backgroundColor: c.bg }}>{c.emoji}</span>
   }
   return (

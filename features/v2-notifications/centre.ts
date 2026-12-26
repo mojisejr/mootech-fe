@@ -10,8 +10,8 @@ export const isRequest = (i: Pick<CentreView, 'kind'>): boolean => REQUEST_KINDS
 
 export type CentreView = {
   id: string
-  group: 'friend' | 'calendar'
-  kind: 'good_day' | 'caution_day' | 'friend_ran' | 'friend_joined' | RequestKind
+  group: 'friend' | 'calendar' | 'account'
+  kind: 'good_day' | 'caution_day' | 'plan_expiry' | 'friend_ran' | 'friend_joined' | RequestKind
   title: string
   body: string
   url: string
@@ -35,7 +35,7 @@ export function parseCentre(raw: unknown): { items: CentreView[]; readAt: string
   const items = o.items.filter((x) => x && typeof x === 'object').map((x) => {
     const r = x as Record<string, unknown>
     return {
-      id: s(r.id), group: r.group === 'calendar' ? 'calendar' : 'friend', kind: s(r.kind) as CentreView['kind'],
+      id: s(r.id), group: r.group === 'calendar' || r.group === 'account' ? r.group : 'friend', kind: s(r.kind) as CentreView['kind'],
       title: s(r.title), body: s(r.body), url: s(r.url), at: s(r.at), pictureUrl: s(r.pictureUrl), name: s(r.name), pairId: s(r.pairId), source: s(r.source), share: parseShare(r.share) ?? undefined,
     } as CentreView
   }).filter((i) => i.id && i.title && !Number.isNaN(new Date(i.at).getTime()))
@@ -89,3 +89,5 @@ export const CALENDAR_ICON: Record<'good_day' | 'caution_day', { emoji: string; 
   good_day: { emoji: '📅', bg: '#EAF3FF' },
   caution_day: { emoji: '⚠️', bg: '#FDF3E0' },
 }
+/** the account tile: the notice before a package ends */
+export const ACCOUNT_ICON = { emoji: '⏳', bg: '#EAF3FF' }
