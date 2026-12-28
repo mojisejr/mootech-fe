@@ -244,7 +244,7 @@ describe('home v3 slice 2 — home-fortune reads the favourable elements', () =>
     expect(writes.length).toBe(1)
     expect(writes[0]).toContain('bazi_home_fortune_cache')
     expect(db.calls.join('\n')).not.toContain('bazi_destiny_cache')
-    expect(db.calls.find((c) => c.includes('SELECT payload'))).toContain('v2|')
+    expect(db.calls.find((c) => c.includes('SELECT payload'))).toContain('v3|')
   })
 
   it('a failed life-path costs only the colour row, never the fortune', async () => {

@@ -23,7 +23,7 @@ const rowsOf = (r: any): any[] => (Array.isArray(r) ? r : r?.rows ?? [])
 // เวอร์ชันของ "ก้อนผลดวงที่ cache" — bump เมื่อ engine เพิ่ม/แก้ฟิลด์ใน payload (เช่น elementNisai)
 // ต่อเข้า birthKey → ผลเก่าที่ cache ก่อน bump จะ miss แล้วคำนวณใหม่เองทันที ไม่ต้องล้างตาราง cache มือ.
 // v2 (2026-09-11): เพิ่ม elementAnalysis.elementNisai (นิสัย 5 ธาตุ แข็ง/อ่อน) ลงหน้าดวง.
-const CACHE_VERSION = "v10" // v10 2026-10-11: ข้อความนิสัย 5 ธาตุใหม่ตามเอกสารซินแส (strongText/weakText) · v9 2026-09-22: luck ปีจร/เดือนจร มีคำอธิบายไทยเต็ม (ผล/ระวัง/จังหวะเชี่ยงแซ) · v8: บัสต์ luck=null · v7: + luck ปีจร/เดือนจร · v6: นิสัยรวมราศีล่าง · v5: วันดีเดือนนี้กรองวันเก่า · v4: เทพชื่อจริง
+const CACHE_VERSION = "v11" // v11 2026-12-28: คะแนนสกิล/วันดี/เส้นทางชีวิตใช้สูตรเดียวกับเล่ม Planner Ver1 · v10 2026-10-11: ข้อความนิสัย 5 ธาตุใหม่ตามเอกสารซินแส (strongText/weakText) · v9 2026-09-22: luck ปีจร/เดือนจร มีคำอธิบายไทยเต็ม (ผล/ระวัง/จังหวะเชี่ยงแซ) · v8: บัสต์ luck=null · v7: + luck ปีจร/เดือนจร · v6: นิสัยรวมราศีล่าง · v5: วันดีเดือนนี้กรองวันเก่า · v4: เทพชื่อจริง
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -71,7 +71,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   // + เดือนปัจจุบัน: payload มี "วันดีเดือนนี้" (goodDays) → เดือนใหม่ต้อง miss แล้วคำนวณใหม่ ไม่งั้นได้วันดีเก่า.
   const now = new Date()
   const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
-  const birthKey = [CACHE_VERSION, rawInput.birthDate, rawInput.birthTime, rawInput.gender, rawInput.province, currentMonth].join("|")
+  const birthKey = [CACHE_VERSION, rawInput.birthDate, rawInput.birthTime, rawInput.timeUnknown ? "?" : "", rawInput.gender, rawInput.province, currentMonth].join("|")
   try {
     const cached = rowsOf(
       await db.execute(sql`SELECT payload FROM "bazi_destiny_cache" WHERE user_id = ${userId} AND birth_key = ${birthKey} LIMIT 1`),
@@ -149,13 +149,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const luck = essenceVal?.luck ?? null
 
   // วันดีเดือนนี้: top 3 วันคะแนนสูงสุดจาก man-vs-day (เฉพาะใจความ ไม่เอาทั้งเดือน)
-  type MonthDay = { date?: string; dayOfMonth?: number; weekday?: string; overallPercent?: number | null; grade?: string | null }
+  type MonthDay = { date?: string; dayOfMonth?: number; weekday?: string; overallPercent?: number | null; grade?: string | null; dayClash?: boolean }
   const monthVal = val(monthDays) as { days?: MonthDay[] } | null
   // 2026-09-16 (ผู้ใช้ขอ): ไม่โชว์วันที่ผ่านมาแล้ว — คัดเฉพาะวันนี้+วันข้างหน้าก่อนเลือก top 3 เพื่อให้ "วันดีเดือนนี้"
   // เป็นวันที่กดใช้ได้จริง (FE ยังกรองซ้ำด้วยวันปัจจุบันสด กัน cache รายเดือนค้างวันเก่า)
   const todayBkk = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" })
   const goodDays = (Array.isArray(monthVal?.days) ? monthVal!.days! : [])
     .filter((d) => typeof d.overallPercent === "number")
+    .filter((d) => d.dayClash !== true) // วันชงดิถี = วันระวัง ไม่ว่า % เท่าไร (เกณฑ์เดียวกับเล่ม Planner)
     .filter((d) => typeof d.date === "string" && d.date >= todayBkk)
     .sort((a, b) => (b.overallPercent as number) - (a.overallPercent as number))
     .slice(0, 3)

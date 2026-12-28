@@ -89,7 +89,7 @@ export type DestinyData = {
   lifeTimeline: LifeTimeline | null
   lifePath: LifePath | null
   strengthScore: { dayMaster: string; strengthScore: number } | null
-  domainPower: { domainPower: Record<string, { score: number; band?: string }> } | null
+  domainPower: { domainPower: Record<string, { score: number | null; band?: string | null }> } | null
   calculatedState: {
     fourPillars?: Record<string, { stem: string; branch: string }>
     mingGong?: { stem: string; branch: string }
@@ -887,7 +887,7 @@ export function DestinyScreen({ previewData }: { previewData?: DestinyData } = {
   const shareTitle = summary ? `คุณธาตุ${summary.elementTh}${polarityOf(summary.dayMaster)}` : "ดวงของฉัน"
   const shareSummary = summary?.tagline ?? "ดูดวงธาตุของคุณแบบละเอียดกับ Mumate"
   // #359 (B5): แถบสกิล 4 ด้านลงการ์ดแชร์ (ให้ภาพบอกได้ว่าคืออะไร) — จาก heroRows เดียวกับที่โชว์บนจอ
-  const shareSkills: ShareSkill[] = heroRows.map((d) => {
+  const shareSkills: ShareSkill[] = heroRows.filter((d) => d.score != null).map((d) => {
     const score = Math.round(d.score ?? 0)
     const g = gradeStyle(score)
     return { label: DOMAIN_TH[d.key] ?? d.key, percent: score, grade: g.grade, color: g.color, top: d.key === topKey }
@@ -1102,8 +1102,10 @@ export function DestinyScreen({ previewData }: { previewData?: DestinyData } = {
                 {heroRows.map((d) => {
                   const score = Math.round(d.score ?? 0)
                   const g = gradeStyle(score)
+                  // engine ไม่มีคะแนนด้านนี้ (ไม่ทราบเวลาเกิด / ดวงไม่มีลาภให้คำนวณ) → แถบว่างกับคำ แบบเดียวกับเล่ม Planner ไม่ใช่ 0% เกรด D-
+                  const blank = d.score == null ? (d.key === "learning" ? "ต้องทราบเวลาเกิด" : "ค่อย ๆ สร้าง") : null
                   return (
-                    <div key={d.key} className="flex items-center gap-3">
+                    <div key={d.key} className="flex items-center gap-3" data-testid={`destiny-skill-${d.key}`}>
                       <span className="grid h-14 w-14 flex-none place-items-center rounded-[14px] bg-[#eaf0fa] shadow-[inset_0_-2px_4px_rgba(20,85,164,0.08)]">
                         {DOMAIN_ICON[d.key] ? (
                           <span className="grid h-8 w-8 place-items-center overflow-hidden">
@@ -1129,15 +1131,21 @@ export function DestinyScreen({ previewData }: { previewData?: DestinyData } = {
                           <div className="h-[10px] flex-1 overflow-hidden rounded-full bg-[#eaecef]">
                             <div className="h-full rounded-full" style={{ width: `${score}%`, backgroundColor: g.color }} />
                           </div>
-                          <span className="text-[14px]" style={{ color: g.color }}>
-                            {score}%
-                          </span>
-                          <span
-                            className="grid h-6 min-w-[40px] place-items-center rounded-full px-2 text-[14px] font-bold"
-                            style={{ backgroundColor: g.color, color: g.badgeText }}
-                          >
-                            {g.grade}
-                          </span>
+                          {blank ? (
+                            <span className="text-[14px] text-white/90">{blank}</span>
+                          ) : (
+                            <>
+                              <span className="text-[14px]" style={{ color: g.color }}>
+                                {score}%
+                              </span>
+                              <span
+                                className="grid h-6 min-w-[40px] place-items-center rounded-full px-2 text-[14px] font-bold"
+                                style={{ backgroundColor: g.color, color: g.badgeText }}
+                              >
+                                {g.grade}
+                              </span>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>

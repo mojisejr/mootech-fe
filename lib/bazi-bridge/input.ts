@@ -23,6 +23,8 @@ export interface BaziRawInput {
   birthTime: string
   gender: 'male' | 'female'
   province: string
+  /** set only when birthTime is the 12:00 placeholder: the engine then leaves the hour pillar out of every score */
+  timeUnknown?: true
 }
 
 export interface BaziInputResult {
@@ -54,6 +56,7 @@ export function toBaziInput(fe: FeCalcInput): BaziInputResult {
       birthTime: hasBirthTime ? time : DEFAULT_BIRTH_TIME,
       gender: normalizeGender(fe.gender),
       province,
+      ...(hasBirthTime ? {} : { timeUnknown: true as const }),
     },
     hasBirthTime,
     name: nonEmpty(fe.name),
