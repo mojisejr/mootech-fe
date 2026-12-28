@@ -23,7 +23,8 @@ import { baziFetch } from '@/lib/bazi/fetch'
 
 // bump เมื่อเปลี่ยนรูป payload { fortune, persona } → ผลเก่าที่ cache miss แล้วคำนวณใหม่เอง (0022_home_fortune_cache)
 // v2 (Home v3 slice 2, 2026-11-30): fortune.chartElements — ธาตุอุปถัมภ์สำหรับ "สีตามพื้นดวง" บนการ์ด
-const CACHE_VERSION = 'v2'
+// v3 (2026-12-28): percent/grade/verdict จากสูตรเดียวกับเล่ม Planner Ver1
+const CACHE_VERSION = 'v3'
 const rowsOf = (r: unknown): Record<string, unknown>[] =>
   (Array.isArray(r) ? r : (r as { rows?: Record<string, unknown>[] })?.rows ?? []) as Record<string, unknown>[]
 

@@ -70,7 +70,9 @@ const MEM = new Map<string, MonthDays>()
 
 // Bump the version segment on any change to the stored shape → old-shape entries are ignored (and swept on
 // logout by the broader clear prefix below), never parsed as the new shape.
-const LS_WRITE_PREFIX = 'mumate:cal:v1:'
+// Bump it too when the engine's SCORES change for the same birth: these entries never expire, so an old month
+// would keep its old percent beside a new day detail. v2 2026-12-28: Planner Ver1 day scores.
+const LS_WRITE_PREFIX = 'mumate:cal:v2:'
 // Logout / hygiene sweeps EVERY version (mumate:cal:*), so no prior-version residue leaks to the next user.
 const LS_CLEAR_PREFIX = 'mumate:cal:'
 

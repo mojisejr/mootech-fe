@@ -193,6 +193,7 @@ describe('EC7 — the engine call', () => {
       birthTime: '12:00',
       gender: 'female',
       province: 'Bangkok',
+      timeUnknown: true, // the engine leaves the placeholder hour out of the scores
     })
   })
 
