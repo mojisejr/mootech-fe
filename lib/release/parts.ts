@@ -24,6 +24,8 @@ const SETTING = {
   /** the Limited time offer: home's popup and the อัพเกรด pill (slice 31). The offer itself is still
    *  LIMITED_OFFER_PACKAGE + LIMITED_OFFER_CODE; this says who may be shown it. */
   limitedOffer: (env: Env) => env.LIMITED_OFFER_OPEN,
+  /** the comeback offer: 7 days after a bought package ended (lib/v2/comeback-offer). Closed = its code is refused too. */
+  comebackOffer: (env: Env) => env.COMEBACK_OFFER_OPEN,
 }
 export type ReleasePart = keyof typeof SETTING
 
