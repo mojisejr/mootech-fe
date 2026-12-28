@@ -33,7 +33,7 @@ import { useCurrentUser } from '@/lib/auth/use-current-user'
 import { checkedInToday, todayBangkok, type Wallet } from '@/features/v2-qi/qi-model'
 import { useTourActive } from '@/features/v2-guide/OnboardingTour'
 import { formatCountdown, type LimitedOffer } from '../limited-offer'
-import { readLimitedOffer } from '../read-limited-offer'
+import { readLimitedOffer, showRenewalOffer } from '../read-limited-offer'
 import { track } from '@/lib/analytics/track'
 import { isPlannerPack } from '@/lib/planner/config'
 
@@ -96,6 +96,12 @@ export function suppressPlannerPaymentPromo(path: string, packageCode: unknown, 
   return SHARED_PAYMENT_PATHS.has(path) && (!routerReady || (typeof packageCode === 'string' && isPlannerPack(packageCode)))
 }
 
+/** The renewal offer (lib/v2/renewal-offer) never covers a payment screen, whatever is being paid for: the member is
+ *  already paying. Its clock does not start there either, because the pop-up is not shown. */
+export function suppressRenewalOffer(path: string): boolean {
+  return SHARED_PAYMENT_PATHS.has(path)
+}
+
 function hiddenNow(): boolean {
   try {
     const until = Number(window.localStorage.getItem(HIDE_KEY))
@@ -122,6 +128,85 @@ async function alreadyCheckedInToday(): Promise<boolean> {
     const wallet = (await res.json()) as Wallet
     return checkedInToday(wallet?.history, todayBangkok())
   } catch { return false }
+}
+
+const baht = (n: number): string => `฿${n.toLocaleString('th-TH')}`
+
+/** One line of the renewal card: a package, what it gives, and its price. `onClick` makes it a way to checkout. */
+function RenewalRow({ testid, on, name, note, price, list, onClick }: {
+  testid: string; on: boolean; name: string; note: string; price: number; list?: number; onClick?: () => void
+}) {
+  const cls = `mt-2 flex w-full items-center justify-between gap-3 rounded-[16px] border-2 bg-white px-4 py-2 text-left ${on ? 'border-v3-sapphire' : 'border-[#D9E8FB]'}`
+  const inner = (
+    <>
+      <span>
+        <b className="block text-[17px] font-black leading-6 text-v3-navy">{name}</b>
+        <small className="block text-[13px] leading-5 text-v3-navy">{note}</small>
+      </span>
+      <strong className="shrink-0 text-right text-[20px] font-black leading-7 text-v3-navy tabular-nums">
+        {list !== undefined && <s className="mr-2 text-[15px] font-bold text-[#8C8C8C]" data-testid={`${testid}-list`}>{baht(list)}</s>}
+        <span data-testid={`${testid}-price`}>{baht(price)}</span>
+      </strong>
+    </>
+  )
+  return onClick
+    ? <button type="button" onClick={onClick} data-testid={testid} className={cls}>{inner}</button>
+    : <div data-testid={testid} className={cls} {...(on ? { 'data-selected': 'true' } : {})}>{inner}</div>
+}
+
+/** The renewal offer's card body (owner-approved sample of 2026-12-27, the 7-day round): the yearly package of the
+ *  member's own level at the offer price, with the monthly package at its normal price beside it. Every baht comes
+ *  from the server; the words are the sample's. */
+function RenewalBody({ offer, renewal, expired, countdown, onYearly, onMonthly, onList, onLater, onClose }: {
+  offer: LimitedOffer; renewal: NonNullable<LimitedOffer['renewal']>; expired: boolean; countdown: string
+  onYearly: () => void; onMonthly: () => void; onList: () => void; onLater: () => void; onClose: () => void
+}) {
+  if (expired) {
+    return (
+      <>
+        <span data-testid="promo-offer-ribbon" className="mt-1 inline-block rounded-full bg-v3-lime px-6 py-0.5 text-[28px] font-black leading-10 text-v3-navy">หมดเวลา</span>
+        <h2 className="mt-1 text-[28px] font-black leading-[40px] text-v3-navy" data-testid="promo-offer-title">ส่วนลดหมดเวลาแล้ว</h2>
+        <p className="mt-0.5 text-[15px] leading-6 text-v3-navy" data-testid="promo-offer-keep">ต่อราคาปกติได้ วันที่เหลือไม่หาย</p>
+        <RenewalRow testid="promo-offer-yearly" on name="รายปี" note="ใช้ต่ออีก 1 ปี" price={offer.listBaht} />
+        <RenewalRow testid="promo-offer-monthly" on={false} name="รายเดือน" note="ราคาปกติ" price={renewal.monthlyBaht} onClick={onMonthly} />
+        <button type="button" onClick={onList} data-testid="promo-offer-list-buy"
+          className="mt-3 grid h-14 w-full place-items-center rounded-full bg-v3-sapphire text-[22px] font-black text-white">
+          ต่อราคาปกติ
+        </button>
+        <button type="button" onClick={onClose} data-testid="promo-offer-later"
+          className="relative z-10 mx-auto mt-2 block text-[17px] font-bold text-v3-navy underline underline-offset-4">
+          ปิด
+        </button>
+      </>
+    )
+  }
+  return (
+    <>
+      <span data-testid="promo-offer-ribbon" className="mt-1 inline-block rounded-full bg-v3-lime px-6 py-0.5 text-[26px] font-black leading-10 text-v3-navy">
+        {renewal.daysLeft > 0 ? `เหลืออีก ${renewal.daysLeft} วัน` : 'เวลาจำกัด'}
+      </span>
+      <h2 className="mt-0.5 text-[32px] font-black leading-[44px] text-v3-navy" data-testid="promo-offer-title">
+        ต่อรายปีลด <span className="text-[40px] underline decoration-v3-lime decoration-4 underline-offset-[6px]">{offer.percentOff}%</span>
+      </h2>
+      <p className="mt-0.5 text-[15px] leading-6 text-v3-navy" data-testid="promo-offer-keep">วันที่เหลืออยู่ไม่หาย บวกต่อท้ายให้</p>
+      {offer.endsAt && (
+        <p className="mx-auto mt-2 w-fit rounded-full bg-[#D9E8FB] px-8 py-1 text-[26px] font-black leading-9 text-v3-sapphire tabular-nums"
+          data-testid="promo-offer-countdown" aria-label={`เหลือเวลาอีก ${countdown}`}>
+          {countdown.replace(/^00:/, '') /* under an hour the sample shows minutes and seconds: 15:00 */}
+        </p>
+      )}
+      <RenewalRow testid="promo-offer-yearly" on name={`รายปี ลด ${offer.percentOff}%`} note="ใช้ต่ออีก 1 ปี" price={offer.priceBaht} list={offer.listBaht} />
+      <RenewalRow testid="promo-offer-monthly" on={false} name="รายเดือน" note="ราคาปกติ" price={renewal.monthlyBaht} onClick={onMonthly} />
+      <button type="button" onClick={onYearly} data-testid="promo-offer-buy"
+        className="mt-3 grid h-14 w-full place-items-center rounded-full bg-v3-sapphire text-[22px] font-black text-white">
+        ต่อรายปี {baht(offer.priceBaht)}
+      </button>
+      <button type="button" onClick={onLater} data-testid="promo-offer-later"
+        className="relative z-10 mx-auto mt-2 block text-[17px] font-bold text-v3-navy underline underline-offset-4">
+        ไว้ทีหลัง
+      </button>
+    </>
+  )
 }
 
 export function PromoPopup() {
@@ -167,6 +252,19 @@ export function PromoPopup() {
     // อ่านครั้งเดียว: มีโปร → เด้งโปรก่อน · ไม่มีโปร → เด้งเช็กอินเมื่อยังไม่เช็กอินวันนี้
     void Promise.all([checkinHidden ? Promise.resolve(true) : alreadyCheckedInToday(), delay, readLimitedOffer()]).then(([done, , limited]) => {
       if (!alive) return
+      if (limited?.renewal) {
+        // The renewal offer: never over a payment screen (not counted as seen, so it can come up on the next page),
+        // and never without the member's own clock behind it. Telling the server it is shown starts that clock once.
+        if (suppressRenewalOffer(router.pathname)) return
+        void showRenewalOffer().then((mine) => {
+          if (!alive) return
+          if (!mine) { markShown(); return }
+          setOffer(mine)
+          setOpen('limited')
+          track('promo_offer_view', { offer: mine.packageCode })
+        })
+        return
+      }
       if (limited) {
         // slice 31: the offer counts as seen when the member closes it, not when it pops up (as the maintenance
         // notice does). On a promote day the new service worker reloads the page seconds after it opens, and the
@@ -207,6 +305,14 @@ export function PromoPopup() {
     setOpen(null)
     void router.push(offer.href)
   }
+  /** the renewal offer's other ways out: the monthly package, or the yearly one at its normal price after time is up */
+  const goFromOffer = (href: string, action: string) => {
+    if (!offer) return
+    track('promo_offer_click', { offer: offer.packageCode, action })
+    markShown()
+    setOpen(null)
+    void router.push(href)
+  }
   const laterOffer = () => {
     if (offer) track('promo_offer_click', { offer: offer.packageCode, action: 'later' })
     markShown()
@@ -215,6 +321,7 @@ export function PromoPopup() {
 
   // Render guard also prevents an existing popup flashing over the QR before the effect runs.
   if (plannerPayment || !open || touring) return null
+  if (open === 'limited' && offer?.renewal && suppressRenewalOffer(router.pathname)) return null
 
   const notice = open === 'notice'
   const limited = open === 'limited' ? offer : null
@@ -244,7 +351,11 @@ export function PromoPopup() {
               <Image src={OFFER_ART.logo} alt="Mumate ดูดวงไทย - จีน ครบในแอปเดียว" width={482} height={190} className="mx-auto h-auto w-[164px]" data-testid="promo-offer-logo" />
               <Image src={expired ? OFFER_ART.expired : OFFER_ART.live} alt="" width={923} height={expired ? 532 : 528} priority
                 className="mx-auto -mt-1 h-auto w-full" data-testid="promo-offer-art" />
-              {expired ? (
+              {limited.renewal ? (
+                <RenewalBody offer={limited} renewal={limited.renewal} expired={expired} countdown={countdown}
+                  onYearly={buyOffer} onMonthly={() => goFromOffer(limited.renewal!.monthlyHref, 'monthly')}
+                  onList={() => goFromOffer(limited.renewal!.listHref, 'list')} onLater={laterOffer} onClose={close} />
+              ) : expired ? (
                 /* หมดเวลา — Figma 55755:3908 (slice 14): ไม่มีนาฬิกา · ราคาเต็มไม่ขีดฆ่า · ปุ่มเทากดไม่ได้ · ไม่มี "ไว้ทีหลัง" */
                 <>
                   <span data-testid="promo-offer-ribbon" className="mt-1 inline-block rounded-full bg-v3-lime px-6 py-0.5 text-[28px] font-black leading-10 text-v3-navy">หมดเวลา</span>

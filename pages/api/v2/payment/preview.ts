@@ -11,7 +11,7 @@ import { isPlannerPack } from '@/lib/planner/config'
 import { resolveBuyer } from '@/lib/planner/buyer'
 import { priceFor } from '@/lib/discount/preview-flow'
 import { insertQuote } from '@/lib/discount/repo'
-import { comebackRefusal } from '@/lib/v2/comeback-offer'
+import { memberCodeRefusal } from '@/lib/v2/renewal-offer'
 import { decidePurchaseFor } from '@/lib/payment/repo'
 import { gatewayNameFromEnv, selectGateway } from '@/lib/payment/select-gateway'
 import { isCoursePackage } from '@/lib/course/content'
@@ -36,8 +36,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(priced.status).json({ error: priced.error, codeError: priced.codeError })
   }
 
-  // bug report 7 — the comeback code is honoured only for a member in their own 7 days (lib/v2/comeback-offer)
-  const notTheirs = await comebackRefusal(priced, who.userId, now)
+  // bug report 7 — the comeback code is honoured only for a member in their own 7 days (lib/v2/comeback-offer),
+  // and the renewal code only while that member's own clock runs (lib/v2/renewal-offer). No quote here: no grace.
+  const notTheirs = await memberCodeRefusal(priced, who.userId, now)
   if (notTheirs) {
     return res.status(400).json({ error: 'code cannot be used', codeError: notTheirs })
   }

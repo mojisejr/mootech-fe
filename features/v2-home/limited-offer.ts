@@ -17,6 +17,30 @@ export type LimitedOffer = {
   /** ISO ของเวลาสิ้นสุดโค้ด (null = โค้ดไม่กำหนดวันหมด → ไม่โชว์นาฬิกา) */
   endsAt: string | null
   href: string
+  /** set only for the renewal offer (lib/v2/renewal-offer): the yearly package of the level the member holds */
+  renewal?: RenewalPart
+}
+
+export type RenewalPart = {
+  /** false until the pop-up has been shown to the member: their clock has not started, so there is no endsAt yet */
+  started: boolean
+  /** days left on the package that is ending (0 = it ends today) */
+  daysLeft: number
+  /** the monthly package of the same level, at its normal price */
+  monthlyBaht: number
+  monthlyHref: string
+  /** the yearly package at its normal price, for after the clock has run out */
+  listHref: string
+}
+
+const v2Href = (v: unknown): v is string => typeof v === 'string' && v.startsWith('/v2/')
+/** a renewal part that is whole, or undefined: half of one is treated as no renewal part */
+function parseRenewal(v: unknown): RenewalPart | undefined {
+  if (!v || typeof v !== 'object') return undefined
+  const r = v as Record<string, unknown>
+  if (typeof r.started !== 'boolean' || typeof r.daysLeft !== 'number' || !(r.daysLeft >= 0)) return undefined
+  if (typeof r.monthlyBaht !== 'number' || !(r.monthlyBaht > 0) || !v2Href(r.monthlyHref) || !v2Href(r.listHref)) return undefined
+  return { started: r.started, daysLeft: Math.floor(r.daysLeft), monthlyBaht: r.monthlyBaht, monthlyHref: r.monthlyHref, listHref: r.listHref }
 }
 
 const PKG_RE = /^[A-Z0-9_]{3,40}$/
@@ -81,6 +105,7 @@ export function parseOffer(j: unknown): LimitedOffer | null {
     percentOff: typeof f.percentOff === 'number' ? f.percentOff : Math.round((1 - f.priceBaht / f.listBaht) * 100),
     endsAt,
     href: f.href,
+    ...(parseRenewal(f.renewal) ? { renewal: parseRenewal(f.renewal) } : {}),
   }
 }
 

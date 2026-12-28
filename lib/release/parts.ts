@@ -26,6 +26,9 @@ const SETTING = {
   limitedOffer: (env: Env) => env.LIMITED_OFFER_OPEN,
   /** the comeback offer: 7 days after a bought package ended (lib/v2/comeback-offer). Closed = its code is refused too. */
   comebackOffer: (env: Env) => env.COMEBACK_OFFER_OPEN,
+  /** the renewal offer: the last 7 days of a bought monthly package (lib/v2/renewal-offer). That module also asks
+   *  for the setting to be SET: unset is closed everywhere, staging too. Closed = its code is refused too. */
+  renewalOffer: (env: Env) => env.RENEWAL_OFFER_OPEN,
 }
 export type ReleasePart = keyof typeof SETTING
 
