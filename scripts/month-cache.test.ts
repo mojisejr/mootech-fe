@@ -96,7 +96,7 @@ t('reopen app: value only in localStorage → peek reads it AND promotes to memo
   clearMonthCache() // memory empty
   const k = monthKey('u1', SIG1, monthYM(2026, 8))
   // simulate a prior session having persisted it (write straight to LS under the versioned prefix + shape)
-  ls.setItem('mumate:cal:v1:' + k, JSON.stringify({ t: 1, d: DAYS_A }))
+  ls.setItem('mumate:cal:v2:' + k, JSON.stringify({ t: 1, d: DAYS_A }))
   assert.equal(_monthCacheMemSize(), 0, 'precondition: memory empty')
   assert.deepEqual(peekMonth(k, PAID_VIEWER), DAYS_A, 'reads from localStorage')
   assert.equal(_monthCacheMemSize(), 1, 'promoted into memory (next read is parse-free)')
@@ -179,27 +179,27 @@ t('corrupt localStorage JSON → miss + evicts the bad key', () => {
   installLS(ls)
   clearMonthCache()
   const k = monthKey('u1', SIG1, monthYM(2026, 8))
-  ls.setItem('mumate:cal:v1:' + k, '{not valid json')
+  ls.setItem('mumate:cal:v2:' + k, '{not valid json')
   assert.equal(peekMonth(k, PAID_VIEWER), undefined, 'corrupt → miss')
-  assert.equal(ls.getItem('mumate:cal:v1:' + k), null, 'bad key evicted')
+  assert.equal(ls.getItem('mumate:cal:v2:' + k), null, 'bad key evicted')
 })
 t('wrong-shape persisted value (no `d` array) → miss + evict', () => {
   const ls = makeFakeLS()
   installLS(ls)
   clearMonthCache()
   const k = monthKey('u1', SIG1, monthYM(2026, 8))
-  ls.setItem('mumate:cal:v1:' + k, JSON.stringify({ nope: true }))
+  ls.setItem('mumate:cal:v2:' + k, JSON.stringify({ nope: true }))
   assert.equal(peekMonth(k, PAID_VIEWER), undefined)
-  assert.equal(ls.getItem('mumate:cal:v1:' + k), null)
+  assert.equal(ls.getItem('mumate:cal:v2:' + k), null)
 })
 t('legacy array-shape entry (pre-{t,d}) → miss + evict (graceful migration, no crash)', () => {
   const ls = makeFakeLS()
   installLS(ls)
   clearMonthCache()
   const k = monthKey('u1', SIG1, monthYM(2026, 8))
-  ls.setItem('mumate:cal:v1:' + k, JSON.stringify(DAYS_A)) // the shape a Vercel-preview visitor may hold
+  ls.setItem('mumate:cal:v2:' + k, JSON.stringify(DAYS_A)) // the shape a Vercel-preview visitor may hold
   assert.equal(peekMonth(k, PAID_VIEWER), undefined, 'old array shape not mis-read')
-  assert.equal(ls.getItem('mumate:cal:v1:' + k), null, 'evicted → next view re-fetches')
+  assert.equal(ls.getItem('mumate:cal:v2:' + k), null, 'evicted → next view re-fetches')
 })
 
 // ── BOUNDED: never grows without limit (บอง's catch — silent DoD-#3 death when unbounded) ──
@@ -213,7 +213,7 @@ t(`localStorage capped at MONTH_CACHE_MAX (=${MONTH_CACHE_MAX}) — oldest-writt
     setMonth(monthKey('u1', SIG1, `2020-${String(i + 1).padStart(2, '0')}`), DAYS_A, 1000 + i)
   }
   let ours = 0
-  for (let i = 0; i < ls.length; i++) if ((ls.key(i) ?? '').startsWith('mumate:cal:v1:')) ours++
+  for (let i = 0; i < ls.length; i++) if ((ls.key(i) ?? '').startsWith('mumate:cal:v2:')) ours++
   assert.equal(ours, MONTH_CACHE_MAX, 'localStorage bounded at the cap')
   // the 5 oldest (i=0..4, t=1000..1004) evicted; the newest present
   assert.equal(peekMonth(monthKey('u1', SIG1, '2020-01'), PAID_VIEWER), undefined, 'oldest evicted')
@@ -264,11 +264,11 @@ t('quota from OUR OWN growth → evict oldest + retry → newest persists, never
   }
   assert.equal(threw, false, 'setMonth never throws under quota')
   // the MOST RECENT month is persisted ON DISK (not silently dropped) — read the fake LS directly
-  const raw = ls.getItem('mumate:cal:v1:' + monthKey('u1', SIG1, '2020-40'))
+  const raw = ls.getItem('mumate:cal:v2:' + monthKey('u1', SIG1, '2020-40'))
   assert.ok(raw, 'newest month persisted to localStorage despite quota')
   assert.deepEqual((JSON.parse(raw as string) as { d: unknown }).d, DAYS_A, 'and it is the right data')
   let ours = 0
-  for (let i = 0; i < ls.length; i++) if ((ls.key(i) ?? '').startsWith('mumate:cal:v1:')) ours++
+  for (let i = 0; i < ls.length; i++) if ((ls.key(i) ?? '').startsWith('mumate:cal:v2:')) ours++
   assert.ok(ours <= 15, `our LS entries stay bounded under quota (${ours} ≤ 15)`)
 })
 
@@ -322,9 +322,9 @@ t('locked month (free 7-day window) is never cached, and a stale one is evicted 
   assert.equal(isCacheableMonth({ allowed: true, days: locked }), false, 'a free-window month is not a real month')
   // simulate a stale entry written before this fix (straight into localStorage, as an old build did)
   const k = monthKey('U1', 'sig', '2026-10')
-  localStorage.setItem('mumate:cal:v1:' + k, JSON.stringify({ t: 1, d: locked }))
+  localStorage.setItem('mumate:cal:v2:' + k, JSON.stringify({ t: 1, d: locked }))
   assert.equal(peekMonth(k, { paid: true }), undefined, 'paid viewer must refetch, not read the locked copy')
-  assert.equal(localStorage.getItem('mumate:cal:v1:' + k), null, 'stale locked entry evicted')
+  assert.equal(localStorage.getItem('mumate:cal:v2:' + k), null, 'stale locked entry evicted')
   // memory layer too
   setMonth(k, locked as never)
   assert.equal(peekMonth(k, { paid: true }), undefined, 'memory copy with locked days is a miss')
