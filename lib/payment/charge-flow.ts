@@ -7,6 +7,7 @@ import { resolveSessionUserId } from '@/lib/v2/resolve-user'
 import { getUserEmail, insertPendingReserved, attachChargeId, abandonPending, recordChargeFailure, decidePurchaseFor } from './repo'
 import { priceFor } from '@/lib/discount/preview-flow'
 import { getQuote } from '@/lib/discount/repo'
+import { comebackRefusal } from '@/lib/v2/comeback-offer'
 import type { ChargeResult } from './gateway'
 import { isRefusedCharge } from './gateway'
 import { gatewayNameFromEnv } from './select-gateway'
@@ -63,6 +64,13 @@ export async function runChargeFlow(
   const priced = await priceFor(packageCode, codeStr, now)
   if (!priced.ok) {
     res.status(priced.status).json({ error: priced.error, codeError: priced.codeError })
+    return
+  }
+
+  // bug report 7 — the comeback code is honoured only for a member in their own 7 days (lib/v2/comeback-offer)
+  const notTheirs = await comebackRefusal(priced, who.userId, now)
+  if (notTheirs) {
+    res.status(400).json({ error: 'code cannot be used', codeError: notTheirs })
     return
   }
 
