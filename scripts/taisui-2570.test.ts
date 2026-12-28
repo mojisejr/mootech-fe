@@ -466,6 +466,21 @@ describe('the team meeting of 2026-11-24 (revision 0.14)', () => {
     expect(motionSrc).toContain("$('adProCard').hidden = !!proImg")
     expect(motionSrc).toMatch(/el\('small', 'upNote imgNote', 'สิทธิ์ Plus ที่เหลือจะสิ้นสุดเมื่ออัปเกรด/)
   })
+  it('sends the Planner banner to /planner, where the Planner is on sale', async () => {
+    const motionSrc = (await import('node:fs')).readFileSync('features/v2-taisui/components/taisui-motion.ts', 'utf8')
+    // the picture is a plain same-tab link (the page is static HTML and needs no login), counted once per press
+    expect(motionSrc).toContain("adImg('a', PLANNER_AD_IMAGE, 'แพลนเนอร์ดวงของคุณปี 2570') as HTMLAnchorElement")
+    expect(motionSrc).toContain("planImg.href = '/planner'")
+    expect(motionSrc).toContain("on(planImg, 'click', () => { api.track('taisui_shop', { item: 'planner' }) })")
+    expect(motionSrc).not.toContain("$('adPlan').click()")
+    expect(motionSrc).not.toMatch(/planImg[^\n]*target|planImg[^\n]*gate\(/)
+    // the text card kept behind the picture goes to the same place
+    expect(TAISUI_MARKUP).toContain('<a class="go alt" id="adPlan" href="/planner">')
+    expect(TAISUI_MARKUP).not.toContain('<button class="go alt" type="button" id="adPlan"')
+    // and nothing says the Planner is not open yet
+    expect(motionSrc).not.toContain('เปิดจองเร็วๆ นี้')
+    expect(TAISUI_MARKUP).not.toContain('เปิดจองเร็วๆ นี้')
+  })
   it('reads the code from the server env, never from this repository', async () => {
     const fs = await import('node:fs')
     const page = fs.readFileSync('pages/taisui-2570.tsx', 'utf8')
