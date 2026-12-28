@@ -803,10 +803,12 @@ export function startTaisui(root: HTMLElement, api: TaisuiApi): () => void {
   }
   const planCard = $('adPlan').closest('.ad') as HTMLElement | null
   if (planCard) {
-    const planImg = adImg('button', PLANNER_AD_IMAGE, 'Planner ดวงปี 2570 ของคุณ สนใจ Planner')
+    // the Planner is on sale at /planner (static HTML, bought without a login): a plain link, same tab, no gate
+    const planImg = adImg('a', PLANNER_AD_IMAGE, 'แพลนเนอร์ดวงของคุณปี 2570') as HTMLAnchorElement
+    planImg.href = '/planner'
     planCard.before(planImg); planCard.hidden = true
     cleanups.push(() => { planImg.remove(); planCard.hidden = false })
-    on(planImg, 'click', () => $('adPlan').click())
+    on(planImg, 'click', () => { api.track('taisui_shop', { item: 'planner' }) })
   }
   const proImg = proImageFits(offer) ? (adImg('a', PRO_AD_IMAGE.src, `ดูดวงแบบเต็มกับ Mumate Pro ลด ${offer.percentOff}% สมัครเลย`) as HTMLAnchorElement) : null
   if (proImg) {
@@ -887,7 +889,7 @@ export function startTaisui(root: HTMLElement, api: TaisuiApi): () => void {
     if (readSec) { const io1 = new IntersectionObserver((es) => { readsIn = es[0].isIntersecting; updFloat() }, { threshold: 0.15 }); io1.observe(readSec); cleanups.push(() => io1.disconnect()) }
     const io2 = new IntersectionObserver((es) => { cueIn = es[0].isIntersecting; updFloat() }); io2.observe(cue); cleanups.push(() => io2.disconnect())
   }
-  on($('adPlan'), 'click', () => { api.track('taisui_shop', { item: 'planner' }); $('adHint').textContent = 'Planner เปิดจองเร็วๆ นี้ เราจะแจ้งทาง LINE ของ MuMate ครับ' })
+  on($('adPlan'), 'click', () => { api.track('taisui_shop', { item: 'planner' }) })
 
   // the LINE OA reward: asked once per page load as soon as the visitor is a member
   let oaAsked = false, oaWaiting = false
