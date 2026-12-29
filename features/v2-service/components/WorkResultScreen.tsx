@@ -75,7 +75,8 @@ function birthLineOf(chart: ChartTable | null, timeKnown: boolean): string {
   return formatCompatBirth(chart.birthDate, timeKnown ? chart.birthTime ?? '' : '')
 }
 
-/** Figma 720:29221: avatar 40 · รูปจริง หรือ ตัวย่อบน #DAE2FF สี #3758F9 · rank-badge 22 สีเกรด ทับมุมล่าง */
+/** Figma 720:29221: avatar 40 · รูปจริง หรือ ตัวย่อบน #DAE2FF สี #3758F9 · rank-badge 22 สีเกรด ทับมุมล่างขวา
+ *  (ไม่ใช่กึ่งกลางล่าง — ตรงนั้นทับตัวย่อของคนที่ไม่มีรูป) */
 function Avatar({ entry, showRank, badgeTestId }: { entry: WorkEntry; showRank: boolean; badgeTestId: string }) {
   const url = entry.person.pictureUrl?.trim()
   const tier = gradeTier(entry.grade)
@@ -92,7 +93,7 @@ function Avatar({ entry, showRank, badgeTestId }: { entry: WorkEntry; showRank: 
       {showRank && entry.rankFromEngine ? (
         <span
           data-testid={badgeTestId}
-          className="absolute -bottom-1.5 left-1/2 grid size-[22px] -translate-x-1/2 place-items-center rounded-full text-[12px] font-bold ring-2 ring-white"
+          className="absolute -bottom-1.5 -right-2 grid size-[22px] place-items-center rounded-full text-[12px] font-bold ring-2 ring-white"
           style={{ backgroundColor: TIER_COLOR[tier], color: TIER_INK[tier] }}
         >
           {entry.rank}
