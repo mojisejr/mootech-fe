@@ -45,8 +45,7 @@ import { trimWorkResponse, readRankedCandidates, buildWorkResult, type WorkCompa
  * 🔴 A NEW VALUE, not one of LOVE/BOSS/EMPLOYEE/FRIEND. Reusing one of those would make this press
  * indistinguishable from a pair press in every row that carries the type, and `matchTypeLabel`
  * (features/v2-service/compatibility-recent.ts:30-33) would then print a chip claiming the run was
- * something it was not. An unknown type there returns `undefined` and the card hides the chip (D43),
- * which is the correct behaviour until the colleague card gets a label of its own.
+ * something it was not. It has a label of its own there: "เทียบเพื่อนร่วมงาน" (owner, 2026-12-30).
  */
 export const WORK_COMPARE_TYPE = 'WORK_COMPARE'
 

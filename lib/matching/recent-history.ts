@@ -5,7 +5,7 @@
 // while the route drifts — the exact shape of "a checker with no original".
 import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { blockedSql, pairHidSql } from '@/lib/v2/friend-privacy'
+import { accountGoneSql, blockedSql, pairHidSql } from '@/lib/v2/friend-privacy'
 
 export type RecentHistoryRow = {
   id: string
@@ -18,6 +18,8 @@ export type RecentHistoryRow = {
   friend_name: string | null
   friend_surname: string | null
   friend_picture_url: string | null
+  /** how many people the reading is with: 1 for a pair, up to 3 for a colleague comparison */
+  people: number
 }
 
 const rowsOf = (r: unknown): RecentHistoryRow[] =>
@@ -51,7 +53,8 @@ export async function listRecentHistory(userId: string): Promise<RecentHistoryRo
                u.picture_url        AS user_picture_url,
                f.name               AS friend_name,
                f.surname            AS friend_surname,
-               f.picture_url        AS friend_picture_url
+               f.picture_url        AS friend_picture_url,
+               1                    AS people
           FROM log_matching lm
           JOIN user_matching um   ON lm.matching_id = um.id
           LEFT JOIN "user" u      ON lm.user_id = u.user_id
@@ -73,15 +76,24 @@ export async function listRecentHistory(userId: string): Promise<RecentHistoryRo
              u.name              AS user_name,
              u.surname           AS user_surname,
              u.picture_url       AS user_picture_url,
-             f.name              AS friend_name,
-             f.surname           AS friend_surname,
-             f.picture_url       AS friend_picture_url
+             c.name              AS friend_name,
+             c.surname           AS friend_surname,
+             c.picture_url       AS friend_picture_url,
+             c.people            AS people
         FROM work_comparison wc
         JOIN user_matching um  ON um.id = wc.matching_id
         LEFT JOIN "user" u     ON u.user_id = wc.user_id
-        LEFT JOIN work_comparison_candidate wcc
-               ON wcc.matching_id = wc.matching_id AND wcc.slot = 0
-        LEFT JOIN member_with_friend f ON f.id = wcc.friend_id
+        -- The card names and counts exactly the people the result shows (mayPairWith in
+        -- pages/api/v2/matching/work/[id].ts). Nobody left there is a 404, so the card leaves the list too.
+        JOIN LATERAL (
+          SELECT f.name, f.surname, f.picture_url, (COUNT(*) OVER ())::int AS people
+            FROM work_comparison_candidate wcc
+            LEFT JOIN member_with_friend f ON f.id = wcc.friend_id
+           WHERE wcc.matching_id = wc.matching_id
+             AND NOT COALESCE(f.is_member AND f.member_id <> '' AND (${pairHidSql(sql`f.member_id`, userId)} OR ${blockedSql(sql`f.member_id`, userId)} OR ${accountGoneSql(sql`f.member_id`)}), false)
+           ORDER BY wcc.slot
+           LIMIT 1
+        ) c ON true
        WHERE wc.user_id = ${userId}
 
       ORDER BY create_at DESC

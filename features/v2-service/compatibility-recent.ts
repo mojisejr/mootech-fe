@@ -8,6 +8,8 @@
 // fallback 'เพื่อน' or a default avatar. This module gives the caller undefined for absent fields (it does
 // not invent them) and `undefined` for a type it won't label.
 
+import { formatThaiDateAbbr } from '@/lib/v2/thai-date'
+
 // The v1 item shape (only the fields the v2 card reads). picture/name are optional — real rows omit them.
 export type RecentMatchItem = {
   /** = matching_id — the id the result route reads */
@@ -24,6 +26,10 @@ export type RecentMatchItem = {
   lane?: 'pair' | 'work' 
   user?: { picture?: string | null } | null
   friend?: { name?: string | null; picture?: string | null } | null
+  /** when the reading was made, Bangkok time 'YYYY-MM-DD HH:mm:ss' */
+  createdAt?: string | null
+  /** how many people the reading is with; `friend` is the first of them */
+  people?: number | null
 }
 
 // Chip label per matching_type. v2 offers only LOVE + FRIEND; BOSS/EMPLOYEE are legacy-only. We label the
@@ -33,6 +39,8 @@ export type RecentMatchItem = {
 const TYPE_LABEL: Record<string, string> = {
   LOVE: 'คู่รัก',
   FRIEND: 'เพื่อนร่วมงาน',
+  // the comparison of up to three colleagues (WORK_COMPARE_TYPE): its own words, so it never reads as a FRIEND pair
+  WORK_COMPARE: 'เทียบเพื่อนร่วมงาน',
 }
 
 export function matchTypeLabel(type: string | undefined): string | undefined {
@@ -61,6 +69,18 @@ export function recentCardTitle(friendName: string | null | undefined): string {
   const name = (friendName ?? '').trim()
   // MUT mut-fake-friend-name: return `คุณ & เพื่อน` on absent name (v1's rule-4 bug) → rule-4 check CAUGHT.
   return name ? `คุณ & ${name}` : 'คุณ'
+}
+
+/** "และอีก 2 คน" when the reading is with more people than the one the title names; '' otherwise. */
+export function recentCardMore(friendName: string | null | undefined, people: number | null | undefined): string {
+  const others = Math.floor(Number(people ?? 1)) - 1
+  return (friendName ?? '').trim() && others > 0 ? `และอีก ${others} คน` : ''
+}
+
+/** The small line above the title: "<type> · <date>", or whichever half is known. */
+export function recentCardMeta(item: Pick<RecentMatchItem, 'type' | 'createdAt'>): { type?: string; date?: string } {
+  // stored as Bangkok civil time already, so the date is its first ten characters; junk gives ''
+  return { type: matchTypeLabel(item.type), date: formatThaiDateAbbr(String(item.createdAt ?? '').slice(0, 10)) || undefined }
 }
 
 /**

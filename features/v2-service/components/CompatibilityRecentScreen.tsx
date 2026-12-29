@@ -14,7 +14,7 @@ import { backLinkClick } from "@/features/v2-shell/go-back"
 import { useRouter } from 'next/router'
 import { Menubar } from '@/features/v2-shell/components/Menubar'
 import { useCompatibilityRecent } from '../hooks/useCompatibilityRecent'
-import { matchTypeLabel, recentCardTitle, recentHrefFor, type RecentMatchItem } from '../compatibility-recent'
+import { recentCardMeta, recentCardMore, recentCardTitle, recentHrefFor, type RecentMatchItem } from '../compatibility-recent'
 
 function BackChevron() {
   return (
@@ -36,7 +36,8 @@ function Avatar({ src, seed, className }: { src?: string | null; seed?: string |
 
 function RecentCard({ item, onOpen }: { item: RecentMatchItem; onOpen: (item: RecentMatchItem) => void }) {
   const friendName = item.friend?.name ?? ''
-  const typeLabel = matchTypeLabel(item.type) // undefined for legacy/unknown → chip hidden (D43)
+  const { type: typeLabel, date } = recentCardMeta(item) // type undefined for legacy/unknown → hidden (D43)
+  const more = recentCardMore(friendName, item.people)
   return (
     <button
       type="button"
@@ -50,10 +51,18 @@ function RecentCard({ item, onOpen }: { item: RecentMatchItem; onOpen: (item: Re
         <Avatar src={item.friend?.picture} seed={friendName} className="-ml-3 ring-2 ring-white" />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {typeLabel ? (
-          <span data-testid={`compat-recent-card-${item.id}-type`} className="text-[13px] font-medium text-v3-text-body">{typeLabel}</span>
+        {typeLabel || date ? (
+          <span className="text-[13px] font-medium text-v3-text-body">
+            {typeLabel ? <span data-testid={`compat-recent-card-${item.id}-type`} className="whitespace-nowrap">{typeLabel}</span> : null}
+            {typeLabel && date ? ' · ' : null}
+            {date ? <span data-testid={`compat-recent-card-${item.id}-date`} className="whitespace-nowrap">{date}</span> : null}
+          </span>
         ) : null}
-        <span data-testid={`compat-recent-card-${item.id}-title`} className="truncate text-[17px] font-bold text-v3-navy">{recentCardTitle(friendName)}</span>
+        {/* the name gives way first; how many people stays readable */}
+        <span className="flex gap-1 text-[17px] font-bold text-v3-navy">
+          <span data-testid={`compat-recent-card-${item.id}-title`} className="min-w-0 truncate">{recentCardTitle(friendName)}</span>
+          {more ? <span data-testid={`compat-recent-card-${item.id}-more`} className="shrink-0">{more}</span> : null}
+        </span>
       </span>
       <span aria-hidden className="shrink-0 text-v3-sapphire"><svg viewBox="0 0 20 20" className="size-5" fill="none"><path d="M7.5 5l5 5-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
     </button>
