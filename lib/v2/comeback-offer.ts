@@ -22,7 +22,7 @@ export const COMEBACK_DAYS = 7
 export const COMEBACK_PACKAGES: readonly string[] = ['V2_PLUS_MONTHLY', 'V2_PLUS_YEARLY', 'V2_PRO_MONTHLY', 'V2_PRO_YEARLY']
 
 export type Comeback = { packageCode: string; endsAt: string }
-type Bought = { packageCode: string; expireAt: string }
+export type Bought = { packageCode: string; expireAt: string }
 
 export const isComebackCode = (code: string | null | undefined): boolean =>
   (code ?? '').trim().toUpperCase().startsWith(COMEBACK_PREFIX)
@@ -38,21 +38,26 @@ export function comebackFrom(bought: Bought[], now: Date): Comeback | null {
   return now.getTime() < endsAt.getTime() ? { packageCode: last.packageCode, endsAt: endsAt.toISOString() } : null
 }
 
-/** This member's window, or null: a member who is still paid by any source has nothing to come back to. A row the
- *  member paid for and still owns only: a gift has no paid payment, a refund is EXPIRED, an upgrade is REPLACED. */
-export async function comebackFor(userId: string, now: Date, db: Db = defaultDb): Promise<Comeback | null> {
+/** The packages this member paid for and still owns. The renewal offer (lib/v2/renewal-offer) reads the same rows. */
+export async function boughtPackages(userId: string, db: Db = defaultDb): Promise<Bought[]> {
   const rows = await db
     .select({ packageCode: memberSubscription.packageCode, expireAt: memberSubscription.expireAt })
     .from(memberSubscription)
     .innerJoin(v2Payment, eq(memberSubscription.v2PaymentId, v2Payment.id))
     .where(and(eq(memberSubscription.userId, userId), eq(memberSubscription.status, 'ACTIVE'), eq(v2Payment.status, 'APPROVED')))
-  const window = comebackFrom(rows.map((r) => ({ packageCode: r.packageCode, expireAt: String(r.expireAt).slice(0, 10) })), now)
+  return rows.map((r) => ({ packageCode: r.packageCode, expireAt: String(r.expireAt).slice(0, 10) }))
+}
+
+/** This member's window, or null: a member who is still paid by any source has nothing to come back to. A row the
+ *  member paid for and still owns only: a gift has no paid payment, a refund is EXPIRED, an upgrade is REPLACED. */
+export async function comebackFor(userId: string, now: Date, db: Db = defaultDb): Promise<Comeback | null> {
+  const window = comebackFrom(await boughtPackages(userId, db), now)
   if (!window) return null
   return (await readEntitlement(userId, now)).isPaid === false ? window : null
 }
 
 /** Used, or being paid for now. A QR nobody scanned stops counting when its quote ends, as in lib/discount/repo. */
-async function used(codeId: string, userId: string, db: Db): Promise<boolean> {
+export async function used(codeId: string, userId: string, db: Db): Promise<boolean> {
   const r: unknown = await db.execute(sql`
     SELECT 1 FROM discount_redemption dr
       JOIN v2_payment p ON p.id = dr.payment_id

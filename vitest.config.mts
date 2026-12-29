@@ -370,6 +370,8 @@ export default defineConfig({
       'scripts/home-upgrade-pill.test.tsx',
       'scripts/limited-offer-open.test.tsx',
       'scripts/comeback-offer.test.ts', // bug report 7 — 7 days after a bought package ended: who, which package, and refused at checkout for anybody else
+      'scripts/renewal-offer.test.ts', // the renewal offer (7-day round): a member's own 15 minutes, at the popup and at checkout, never beside the comeback offer
+      'scripts/renewal-offer-popup.test.tsx', // the renewal card: the sample's words, server prices, never on a payment screen
       'scripts/friend-requests-db.test.ts', // หน้าเพื่อนตาม Figma: ซ่อน/บล็อก/รายงาน · ส่วนตัว · ดวงคู่จากหน้าเพื่อน (ชิ้นที่ 19, 2026-12-02)
       'scripts/in-app-friends-open-db.test.ts', // friends in the app before it opens to everyone: gone accounts, no birth province, D9 (slice 31, 2026-12-14)
       'scripts/push-allowed-db.test.ts', // no push to a deleted/paused account or to a member who turned all notifications off (slice 31 part 4, 2026-12-14)

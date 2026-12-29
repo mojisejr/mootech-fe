@@ -1298,6 +1298,12 @@ export const friendShare = pgTable("friend_share", {
 	shareMatch: boolean("share_match").default(true).notNull(),
 	decidedAt: timestamp("decided_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [primaryKey({ columns: [table.userId, table.memberId] }), index("idx_friend_share_member").on(table.memberId)]);
+// 0049 — the renewal pop-up: when a member was first shown the offer for one ending package (lib/v2/renewal-offer).
+export const renewalOfferClock = pgTable("renewal_offer_clock", {
+	userId: text("user_id").notNull(),
+	packageExpireAt: date("package_expire_at").notNull(),
+	startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [primaryKey({ columns: [table.userId, table.packageExpireAt] })]);
 
 // book_order (#3 ซินแสนุ้ย 2026-09-15) — ออเดอร์หนังสือ "Your Life Code" (ฟอร์มในแอป + จ่าย PromptPay).
 // ฟิลด์ตามฟอร์มจริง forms.gle/Lf5f7HUdoj3TvKVk9. รูปแบบ PDF/PHYSICAL (เล่มโชว์ที่อยู่จัดส่ง). status:

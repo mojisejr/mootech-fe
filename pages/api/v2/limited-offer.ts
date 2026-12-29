@@ -10,10 +10,10 @@ import { limitedOfferConfig, limitedOfferFrom } from '@/features/v2-home/limited
 import { releaseOpen } from '@/lib/release/parts'
 import { resolveOptionalRouteMember } from '@/lib/v2/resolve-user'
 import { offerIsForMember } from '@/lib/v2/limited-offer-member'
-import { comebackOffer } from '@/lib/v2/comeback-offer'
+import { memberOffer, renewalOffer } from '@/lib/v2/renewal-offer'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  if (req.method !== 'GET') {
+  if (req.method !== 'GET' && req.method !== 'PUT') {
     res.status(405).json({ error: 'Method not allowed' })
     return
   }
@@ -25,8 +25,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!userId) return void none()
     const now = new Date()
     // bug report 7: a member whose bought package just ended is offered that package first, for their own 7 days
-    const comeback = await comebackOffer(userId, now)
-    if (comeback) return void res.status(200).json({ offer: comeback })
+    // then the renewal offer, for a member whose bought monthly package is about to end (lib/v2/renewal-offer).
+    // PUT = "the pop-up is on the member's screen now": the only call that starts their clock, and only once.
+    if (req.method === 'PUT') {
+      const shown = await renewalOffer(userId, now, true)
+      return void res.status(200).json({ offer: shown === 'quiet' ? null : shown })
+    }
+    const own = await memberOffer(userId, now)
+    if (own === 'quiet') return void none()
+    if (own) return void res.status(200).json({ offer: own })
     if (!cfg || !releaseOpen('limitedOffer', userId)) return void none()
     const priced = await priceFor(cfg.pkg, cfg.code, now)
     const offer = priced.ok ? limitedOfferFrom(priced, cfg.pkg, cfg.code) : null

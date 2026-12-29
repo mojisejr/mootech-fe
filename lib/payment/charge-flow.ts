@@ -7,7 +7,7 @@ import { resolveSessionUserId } from '@/lib/v2/resolve-user'
 import { getUserEmail, insertPendingReserved, attachChargeId, abandonPending, recordChargeFailure, decidePurchaseFor } from './repo'
 import { priceFor } from '@/lib/discount/preview-flow'
 import { getQuote } from '@/lib/discount/repo'
-import { comebackRefusal } from '@/lib/v2/comeback-offer'
+import { memberCodeRefusal } from '@/lib/v2/renewal-offer'
 import type { ChargeResult } from './gateway'
 import { isRefusedCharge } from './gateway'
 import { gatewayNameFromEnv } from './select-gateway'
@@ -67,8 +67,10 @@ export async function runChargeFlow(
     return
   }
 
-  // bug report 7 — the comeback code is honoured only for a member in their own 7 days (lib/v2/comeback-offer)
-  const notTheirs = await comebackRefusal(priced, who.userId, now)
+  // bug report 7 — the comeback code is honoured only for a member in their own 7 days (lib/v2/comeback-offer),
+  // and the renewal code only while that member's own clock runs (lib/v2/renewal-offer). The quote is handed over
+  // for the renewal's grace: a member who was quoted before their clock ran out may still pay that quote.
+  const notTheirs = await memberCodeRefusal(priced, who.userId, now, quoteId)
   if (notTheirs) {
     res.status(400).json({ error: 'code cannot be used', codeError: notTheirs })
     return
