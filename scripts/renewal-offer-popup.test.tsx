@@ -82,6 +82,15 @@ describe.each(CASES)('$name', (c) => {
     expect(nav.push).toHaveBeenCalledWith(`/v2/shop/checkout?package_code=${c.monthly}`)
   })
 
+  it('on the last day the ribbon says so, instead of counting zero days', async () => {
+    const lastDay = (started: boolean) => { const o = offerOf(c, started); return { ...o, renewal: { ...o.renewal, daysLeft: 0 } } }
+    read = lastDay(false); shown = lastDay(true)
+    render(<PromoPopup />)
+    await settle()
+    expect(screen.getByTestId('promo-offer-ribbon').textContent).toBe('วันสุดท้าย')
+    expect(screen.getByTestId('promo-offer-title').textContent).toBe('ต่อรายปีลด 30%')
+  })
+
   it('when the time runs out on screen: no discount is shown, and the way on is the normal price', async () => {
     render(<PromoPopup />)
     await settle()

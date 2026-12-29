@@ -183,7 +183,7 @@ function RenewalBody({ offer, renewal, expired, countdown, onYearly, onMonthly, 
   return (
     <>
       <span data-testid="promo-offer-ribbon" className="mt-1 inline-block rounded-full bg-v3-lime px-6 py-0.5 text-[26px] font-black leading-10 text-v3-navy">
-        {renewal.daysLeft > 0 ? `เหลืออีก ${renewal.daysLeft} วัน` : 'เวลาจำกัด'}
+        {renewal.daysLeft > 0 ? `เหลืออีก ${renewal.daysLeft} วัน` : 'วันสุดท้าย'}
       </span>
       <h2 className="mt-0.5 text-[32px] font-black leading-[44px] text-v3-navy" data-testid="promo-offer-title">
         ต่อรายปีลด <span className="text-[40px] underline decoration-v3-lime decoration-4 underline-offset-[6px]">{offer.percentOff}%</span>
