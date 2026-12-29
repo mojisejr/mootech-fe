@@ -110,7 +110,7 @@ export function ChartTableCard({ person, chart, roleLabel, side = 'self', testId
             <span className="grid size-10 place-items-center rounded-full bg-[#DAE2FF] text-[16px] font-bold text-[#3758F9]">{(person.initials ?? name.slice(0, 2)).toUpperCase()}</span>
           )}
           {person.rank ? (
-            <span data-testid={`${testId}-rank`} className="absolute -bottom-1.5 left-1/2 grid size-[22px] -translate-x-1/2 place-items-center rounded-full bg-[#66BB6A] text-[12px] font-bold text-white ring-2 ring-white">
+            <span data-testid={`${testId}-rank`} className="absolute -bottom-1.5 -right-2 grid size-[22px] place-items-center rounded-full bg-[#66BB6A] text-[12px] font-bold text-white ring-2 ring-white">
               {person.rank}
             </span>
           ) : null}
