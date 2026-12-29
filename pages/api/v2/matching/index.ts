@@ -36,6 +36,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         user: { name: r.user_name, user_surname: r.user_surname, picture: r.user_picture_url },
         friend: { name: r.friend_name, user_surname: r.friend_surname, picture: r.friend_picture_url },
         type: r.type,
+        // additive: when the reading was made (Bangkok 'YYYY-MM-DD HH:mm:ss') and with how many people
+        createdAt: r.create_at,
+        people: r.people,
       })),
     )
   } catch (e) {

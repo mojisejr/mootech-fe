@@ -10,7 +10,7 @@
 //
 // ANCHOR: scripts/compat-recent.test.ts#compat-recent-rule4-seam
 import assert from 'node:assert/strict'
-import { parseRecentMatches, matchTypeLabel, recentCardTitle } from '../features/v2-service/compatibility-recent'
+import { parseRecentMatches, matchTypeLabel, recentCardTitle, recentCardMore, recentCardMeta } from '../features/v2-service/compatibility-recent'
 import { test as t } from 'vitest'
 
 
@@ -49,4 +49,17 @@ t('null / undefined → ok:false, items:[]', () => {
   assert.equal(parseRecentMatches(undefined).ok, false)
 })
 
-
+// --- the comparison card (owner, 2026-12-30): its own label, how many people, and the day of the reading ---
+t('a comparison has its own label, not the FRIEND pair one', () => assert.equal(matchTypeLabel('WORK_COMPARE'), 'เทียบเพื่อนร่วมงาน'))
+t('"และอีก N คน" counts the others only, and only next to a name', () => {
+  assert.equal(recentCardMore('ก้อง', 3), 'และอีก 2 คน')
+  assert.equal(recentCardMore('ก้อง', 1), '')
+  assert.equal(recentCardMore('ก้อง', undefined), '')
+  assert.equal(recentCardMore('', 3), '')
+})
+t('the date is the stored Bangkok day, and junk shows no date', () => {
+  assert.deepEqual(recentCardMeta({ type: 'LOVE', createdAt: '2026-12-28 23:59:59' }), { type: 'คู่รัก', date: '28 ธ.ค. 2569' })
+  assert.deepEqual(recentCardMeta({ type: 'BOSS', createdAt: '2026-01-02 00:00:01' }), { type: undefined, date: '2 ม.ค. 2569' })
+  assert.deepEqual(recentCardMeta({ type: 'LOVE', createdAt: 'x' }), { type: 'คู่รัก', date: undefined })
+  assert.deepEqual(recentCardMeta({ type: 'LOVE', createdAt: null }), { type: 'คู่รัก', date: undefined })
+})

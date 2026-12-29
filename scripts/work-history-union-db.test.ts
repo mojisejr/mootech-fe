@@ -95,6 +95,37 @@ describe.skipIf(!TEST_URL)('#585 ประวัติสองเลน — ก
     expect(rows.filter((r) => matchingIds.includes(r.id))).toHaveLength(0)
   })
 
+  it('⑤ จำนวนคนของใบเทียบมาจากคนที่บันทึกไว้จริง และชื่อยังเป็นคนแรก', async () => {
+    const before = (await listRecentHistory(userId)).find((r) => r.id === matchingIds[1])
+    expect(before?.people).toBe(1)
+    await sql`INSERT INTO work_comparison_candidate (matching_id, slot, friend_id, rank_score)
+              VALUES (${matchingIds[1]}, 1, ${friendId}, 40), (${matchingIds[1]}, 2, ${friendId}, 30)`
+    const rows = (await listRecentHistory(userId)).filter((r) => r.id === matchingIds[1])
+    expect(rows).toHaveLength(1) // three people are one card, never three
+    expect(rows[0].people).toBe(3)
+    expect(rows[0].friend_name).toBe(before?.friend_name)
+  })
+
+  it('⑥ คนที่หน้าผลไม่แสดงแล้ว ไม่ถูกนับและไม่ขึ้นชื่อบนการ์ด · ไม่เหลือใครเลย = การ์ดออกจากรายการ', async () => {
+    const memberRow = '585-test-member'
+    const id = matchingIds[1]
+    await sql`INSERT INTO member_with_friend
+              SELECT (jsonb_populate_record(NULL::member_with_friend, to_jsonb(f) || ${sql.json({ id: memberRow, is_member: true, member_id: otherUserId, name: 'คนที่ซ่อน' })})).*
+                FROM member_with_friend f WHERE f.id = ${friendId}`
+    try {
+      await sql`UPDATE work_comparison_candidate SET friend_id = ${memberRow} WHERE matching_id = ${id} AND slot = 0`
+      await sql`INSERT INTO friend_block (user_id, member_id) VALUES (${otherUserId}, ${userId})`
+      const card = (await listRecentHistory(userId)).find((r) => r.id === id)
+      expect(card?.people).toBe(2)
+      expect(card?.friend_name).not.toBe('คนที่ซ่อน')
+      await sql`UPDATE work_comparison_candidate SET friend_id = ${memberRow} WHERE matching_id = ${id}`
+      expect((await listRecentHistory(userId)).some((r) => r.id === id)).toBe(false)
+    } finally {
+      await sql`DELETE FROM friend_block WHERE user_id = ${otherUserId} AND member_id = ${userId}`
+      await sql`DELETE FROM member_with_friend WHERE id = ${memberRow}`
+    }
+  })
+
   it('④ เรียงจากใหม่ไปเก่า และเลนคู่เดิมยังอยู่ในลิสต์เดียวกันได้', async () => {
     const rows = await listRecentHistory(userId)
     const stamps = rows.map((r) => String(r.create_at ?? ''))
