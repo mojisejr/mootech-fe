@@ -125,11 +125,14 @@ export function mapDayDetail(mvd: unknown, almanacDay: unknown): DayDetail {
     // จุดแข็ง = ด้านที่ "คะแนนสูงสุด" (ผู้ใช้ 2026-09-12): เดิมผูกกับ isMain ของ engine = ด้านหลัก/คู่ครอง
     // ตายตัว จึงไปเกาะแถว 50% ทั้งที่อีกแถว 95% — ป้าย "จุดแข็ง" ต้องหมายถึงด้านที่แรงที่สุด. mark แถวแรกที่ถึง max.
     // (isMain ยังใช้เลือก advice = mainFacet ด้านบน ไม่กระทบ)
+    // ด้านที่ไม่มีคะแนน (คนที่ไม่ทราบเวลาเกิด ไม่มีเสายาม → ด้านบ้าน percent null, grade "-") ไม่แสดง:
+    // คะแนนไม่มีจริง และ "-" ไม่ใช่เกรด ถ้าส่งเข้า parseApiGrade จะ throw ทั้งหน้ารายละเอียดวัน (พบ 2026-12-29)
     compatAreas: (() => {
-      const pct = facets.map((f) => num((f as { percent?: unknown }).percent))
+      const scored = facets.filter((f) => num((f as { percent?: unknown }).percent) !== null)
+      const pct = scored.map((f) => num((f as { percent?: unknown }).percent))
       const maxPct = pct.reduce<number | null>((mx, p) => (p !== null && (mx === null || p > mx) ? p : mx), null)
       const strengthIdx = maxPct === null ? -1 : pct.findIndex((p) => p === maxPct)
-      return facets.map((f, i) => {
+      return scored.map((f, i) => {
         const fa = f as { key?: unknown; label?: unknown; percent?: unknown; grade?: unknown; lines?: unknown }
         return {
           key: str(fa.key),

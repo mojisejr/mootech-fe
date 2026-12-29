@@ -64,6 +64,8 @@ const d = mapDayDetail(MVD, ALMANAC_DAY)
 
 ok('summary ← summaryHeadline', d.summary === 'วันแห่งการทบทวน')
 ok('grade ← mvd.grade (pass-through, not re-derived)', d.grade === 'C-')
+// คนที่ไม่ทราบเวลาเกิด: engine ส่งด้านบ้านเป็น percent null + grade "-" (สูตร Ver1). หน้าต้องเปิดได้และไม่โชว์ด้านนั้น
+ok('ด้านที่ไม่มีคะแนนถูกข้าม ไม่ throw', JSON.stringify(mapDayDetail({ ...MVD, facets: [{ key: 'home', label: 'บ้าน', percent: null, grade: '-', isMain: false, lines: [] }, ...MVD.facets] }, ALMANAC_DAY).compatAreas) === JSON.stringify(d.compatAreas))
 ok('grade null when absent', mapDayDetail({ ...MVD, grade: undefined }, ALMANAC_DAY).grade === null)
 // suitable/avoid = string[] (μุน #178 review): the UI does .slice().map() — a bare string crashes it.
 // Adapter splits the "/"-delimited best/worst text into a LIST; it must be an ARRAY, never a string.
