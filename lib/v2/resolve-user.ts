@@ -18,6 +18,7 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { getServerSession } from 'next-auth/next'
 import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
+import { retrySafeRead } from '@/lib/db/resilient-sql'
 import { authOptions } from '@/pages/api/auth/[...nextauth]'
 import { isSecureDeploy } from '@/lib/auth/liff-carry'
 import { issueMemberSeal, memberSealNeedsRefresh, readMemberSeal } from '@/lib/auth/member-seal'
@@ -78,7 +79,9 @@ async function resolveMemberIdFallback(req: NextApiRequest): Promise<ResolvedIde
   const seal = readMemberSeal(req.cookies, process.env.NEXTAUTH_SECRET, isSecureDeploy())
   if (!seal || seal.u.toLowerCase() !== raw.toLowerCase()) return { ok: false, status: 401, error: 'not signed in' }
   try {
-    const rows = rowsOf(await db.execute(sql`SELECT user_id FROM "user" WHERE user_id = ${seal.u} LIMIT 1`))
+    const rows = rowsOf(
+      await retrySafeRead(() => db.execute(sql`SELECT user_id FROM "user" WHERE user_id = ${seal.u} LIMIT 1`)),
+    )
     return resolveUserFromRows(rows)
   } catch {
     return { ok: false, status: 401, error: 'not signed in' }
@@ -115,10 +118,11 @@ export async function resolveSessionUserId(
   if (!providerId || !provider) return resolveMemberIdFallback(req)
 
   const rows = rowsOf(
-    await db.execute(
+    // A pure read that runs before almost every member route: one stalled connection must not fail the page.
+    await retrySafeRead(() => db.execute(
       sql`SELECT user_id FROM user_provider
           WHERE id_token = ${providerId} AND lower(provider) = lower(${provider})`,
-    ),
+    )),
   )
   // session ถูกต้อง → เชื่อผลตามแถว (404 = ไม่มีบัญชี, 409 = กำกวม) ไม่ fallback (fallback ใช้เฉพาะกรณี "ไม่มี session")
   const resolved = resolveUserFromRows(rows)

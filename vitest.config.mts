@@ -91,6 +91,7 @@ export default defineConfig({
       'scripts/do-bazi-client-identity.test.ts', // mumate-vercel-to-do-001 slice 2
       'scripts/engine-chart.test.ts', // mumate-be-retirement-001 slice 1 — engine glyphs → animal / stem element+power / element_cycle, result_code format
       'scripts/engine-chart-db.test.ts', // mumate-be-retirement-001 slice 1 — STEM_TABLE + element_cycle vocabulary against real Postgres (env-gated)
+      'scripts/stalled-read-retry.test.ts', // a stalled pure read is tried once more; a write never is
       'scripts/birth-chart-save.test.ts', // mumate-be-retirement-001 slice 1 — register/edit-birth writer: columns, time '', session identity, minimal log_calculate
       'scripts/birth-chart-db.test.ts', // mumate-be-retirement-001 slice 1 — the writer's transaction against real Postgres (env-gated)
       'scripts/chart-routes.test.ts', // mumate-be-retirement-001 slice 1 — GET /api/chinese-horoscope from the engine, element finder without BE
