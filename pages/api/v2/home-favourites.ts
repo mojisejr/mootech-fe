@@ -5,6 +5,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
+import { retrySafeRead } from '@/lib/db/resilient-sql'
 import { resolveRouteMember } from '@/lib/v2/resolve-user'
 import { parseFavourites } from '@/features/v2-home/shortcuts'
 
@@ -28,7 +29,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         ON CONFLICT (user_id) DO UPDATE SET keys = EXCLUDED.keys, updated_at = now()`)
       return res.status(200).json({ keys })
     }
-    const [row] = rowsOf(await db.execute(sql`SELECT keys FROM home_favourite WHERE user_id = ${who.userId} LIMIT 1`))
+    const [row] = rowsOf(await retrySafeRead(() => db.execute(sql`SELECT keys FROM home_favourite WHERE user_id = ${who.userId} LIMIT 1`)))
     if (!row) return res.status(200).json({ keys: null })
     return res.status(200).json({ keys: parseFavourites(typeof row.keys === 'string' ? row.keys : JSON.stringify(row.keys)) })
   } catch (e) {

@@ -13,6 +13,7 @@
 //      member_payment membership, NEVER to free (the DoD teeth).
 import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
+import { retrySafeRead } from '@/lib/db/resilient-sql'
 import { memberSubscription } from '@/lib/db/schema'
 import { bkkDateStr, classifyMembership, type MembershipReason } from '@/lib/usage-core'
 import { resolveMembership } from '@/lib/usage'
@@ -296,10 +297,10 @@ export async function resolveSubscription(
   now: Date = new Date(),
 ): Promise<ResolvedMembership> {
   const today = bkkDateStr(now)
-  const rows = await db
+  const rows = await retrySafeRead(() => db
     .select()
     .from(memberSubscription)
-    .where(eq(memberSubscription.userId, userId))
+    .where(eq(memberSubscription.userId, userId)))
   const candidates = toSubRows(rows)
   // Skip the legacy read only when a live v2 row already decides it OUTRIGHT — that is, when the row's tier
   // is one the pure rule answers from alone. The second query is a cost and its answer would be discarded.
