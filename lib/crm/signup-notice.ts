@@ -1,7 +1,6 @@
 // lib/crm/signup-notice.ts — one line in the business team's Discord room for each new member (owner, 2026-12-31: at
 // once, for everyone, with the name). Needs both: SIGNUP_DISCORD_WEBHOOK (the room) and the part signupNotice open
 // (SIGNUP_NOTICE_OPEN), so a webhook on the server never starts the messages by itself. The caller does not wait for it.
-import type { FirstSource } from './first-source'
 
 const SOCIAL: Record<string, string> = { line: 'LINE', google: 'Google', facebook: 'Facebook', twitter: 'X' }
 
@@ -14,10 +13,9 @@ export function safeName(raw: string): string {
   return cut.replace(/([\\*_~`|>[\]()#<@:])/g, '\\$1')
 }
 
-export function signupLine(m: { name: string; provider: string; source: FirstSource | null }, now: Date): string {
+export function signupLine(m: { name: string; provider: string }, now: Date): string {
   const at = now.toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false })
-  const from = m.source?.source ? [m.source.source, m.source.medium, m.source.campaign].filter(Boolean).join(' / ') : m.source?.referrer
-  return `🌱 สมัครใหม่ **${safeName(m.name)}** · ${SOCIAL[m.provider.toLowerCase()] ?? 'อื่นๆ'}${from ? ` · มาจาก ${from.replace(/_/g, '\\_')}` : ''} · ${at} น.`
+  return `🌱 สมัครใหม่ **${safeName(m.name)}** · ${SOCIAL[m.provider.toLowerCase()] ?? 'อื่นๆ'} · ${at} น.`
 }
 
 export function webhookOf(env: Partial<Record<string, string>> = process.env): string | null {

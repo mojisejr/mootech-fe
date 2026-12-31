@@ -121,7 +121,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           })
 
     // The customer table on bdash. After this member's own reads, and never waited for.
-    void recordAppOpen(userId, req.headers?.cookie ?? '')
+    void recordAppOpen(userId, policyConsent?.version, req.headers?.cookie ?? '')
     return res.status(200).json({
       ...user,
       payment: {

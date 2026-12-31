@@ -78,7 +78,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // hardening slice 1: ตราสมาชิก (httpOnly, เซ็น HMAC) สำหรับ user_id ที่ session นี้เพิ่งยืนยัน — fallback #391 เชื่อตรานี้แทน cookie-mumate-id
     if (result?.user_id) issueMemberSeal(res, result.user_id, { secret: process.env.NEXTAUTH_SECRET, secure })
     // Not awaited: a slow Discord or database must not hold up the member's first screen.
-    if (result?.is_user_new && result.user_id) void afterSignup({ userId: result.user_id, name: result.name, provider: input.provider }, req)
+    if (result?.is_user_new && result.user_id) void afterSignup({ userId: result.user_id, name: result.name, provider: input.provider })
     return res.status(200).json(result)
   } catch (error) {
     if (error instanceof RegisterLoginError) {

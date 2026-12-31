@@ -33,6 +33,7 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { PDPA_POLICY_VERSION } from '@/constants/pdpa'
 import { resolveSessionUserId } from '@/lib/v2/resolve-user'
 import { recordOnboardingConsent } from '@/lib/v2/consent-store'
+import { keepFirstSource } from '@/lib/crm/member-trace'
 
 // The six IntentCheckScreen goals (GoalId). Kept in sync with features/v2-first-run/components/IntentCheckScreen.
 const GOALS = ['finance', 'health', 'family', 'growth', 'love', 'work'] as const
@@ -65,6 +66,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       // into 502; 404 says what it is.
       return res.status(404).json({ ok: false, error: 'user not found' })
     }
+    void keepFirstSource(userId, req) // where they came from, now that they have accepted the policy; never waited for
     // onboarded_at is the load-bearing field — without it the gate loops. Surface it so the caller can
     // confirm the stamp actually happened rather than assuming a 200 means done.
     return res.status(200).json({ ok: true, onboarded_at: r.onboarded_at, onboarding_goal: r.onboarding_goal })

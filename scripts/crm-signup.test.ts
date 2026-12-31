@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/db', () => ({ db: { execute: vi.fn(async () => []) } }))
 import { afterSignup } from '@/lib/crm/after-signup'
 import { cleanReferrer, cleanTag, decodeFirstSource, encodeFirstSource, firstSourceOf } from '@/lib/crm/first-source'
-import { clearSeen, recordAppOpen, saveFirstSource } from '@/lib/crm/member-trace'
+import { PRIVACY_POLICY } from '@/constants/privacy-policy'
+import { clearSeen, keepFirstSource, recordAppOpen, saveFirstSource } from '@/lib/crm/member-trace'
 import { safeName, sendSignupNotice, signupLine, webhookOf } from '@/lib/crm/signup-notice'
 import handler from '@/pages/api/v2/first-source'
 
@@ -50,31 +51,31 @@ describe('POST /api/v2/first-source', () => {
 
 describe('after a sign-up', () => {
   const m = { userId: 'u1', name: 'ฟ้า', provider: 'LINE' }
-  const run = async (cookie = '') => {
-    const save = vi.fn(async () => {}), send = vi.fn(async () => true)
-    await afterSignup(m, { cookies, headers: { cookie } }, { save, send, now: NOW })
-    return { save, send }
-  }
-  it('does nothing on production while closed, even with the webhook on the server', async () => {
+  it('says nothing on production while closed, even with the webhook on the server', async () => {
     vi.stubEnv('SIGNUP_DISCORD_WEBHOOK', HOOK)
-    const { save, send } = await run()
-    expect(save).not.toHaveBeenCalled(); expect(send).not.toHaveBeenCalled()
-  })
-  it('the notice alone says nothing about the source', async () => {
+    const send = vi.fn(async () => true)
+    await afterSignup(m, { send, now: NOW }); expect(send).not.toHaveBeenCalled()
     vi.stubEnv('SIGNUP_NOTICE_OPEN', 'on')
-    const { save, send } = await run()
-    expect(save).not.toHaveBeenCalled(); expect(send).toHaveBeenCalledWith('🌱 สมัครใหม่ **ฟ้า** · LINE · 14:32 น.')
-  })
-  it('with both open: source saved and named; a member who switched analytics off is not traced', async () => {
-    vi.stubEnv('SIGNUP_NOTICE_OPEN', 'on'); vi.stubEnv('MEMBER_TRACE_OPEN', 'on')
-    const a = await run()
-    expect(a.save).toHaveBeenCalledWith('u1', fb)
-    expect(a.send).toHaveBeenCalledWith('🌱 สมัครใหม่ **ฟ้า** · LINE · มาจาก facebook / ads / new\\_year · 14:32 น.')
-    expect((await run('mumate-ca=0')).save).not.toHaveBeenCalled()
+    await afterSignup(m, { send, now: NOW }); expect(send).toHaveBeenCalledWith('🌱 สมัครใหม่ **ฟ้า** · LINE · 14:32 น.')
   })
   it('never throws into the sign-up', async () => {
     vi.stubEnv('SIGNUP_NOTICE_OPEN', 'on'); vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await expect(afterSignup(m, { cookies, headers: {} }, { send: async () => { throw new Error('x') } })).resolves.toBeUndefined()
+    await expect(afterSignup(m, { send: async () => { throw new Error('x') } })).resolves.toBeUndefined()
+  })
+})
+
+describe('where they came from, once the policy is accepted', () => {
+  it('is kept only when open, and never for a member who switched analytics off', async () => {
+    const execute = vi.fn(async () => [])
+    const go = (cookie = '', c: Record<string, string> = cookies) => keepFirstSource('u1', { cookies: c, headers: { cookie } }, { execute } as any)
+    await go(); expect(execute).toHaveBeenCalledTimes(0)
+    vi.stubEnv('MEMBER_TRACE_OPEN', 'on')
+    await go('mumate-ca=0'); await go('', {}); expect(execute).toHaveBeenCalledTimes(0)
+    await go(); expect(execute).toHaveBeenCalledTimes(1)
+  })
+  it('the policy and the switch both say what is recorded', () => {
+    const text = JSON.stringify(PRIVACY_POLICY)
+    for (const w of ['ช่องทางที่มา', 'วันที่เปิดแอป', 'ระบบดูแลลูกค้า (CRM)', 'เป็นรายบุคคล']) expect(text).toContain(w)
   })
 })
 
@@ -83,7 +84,7 @@ describe('the Discord line', () => {
     expect(safeName('**@everyone** <@1>')).toBe('\\*\\*\\@everyone\\*\\* \\<\\@1\\>')
     for (const hide of ['a@b.co', '081-234-5678', 'https://x.co', 'discord.gg/x']) expect(safeName(hide)).toBe('ไม่แสดงชื่อ')
     expect(safeName(' \n ')).toBe('ไม่มีชื่อ')
-    expect(signupLine({ name: 'A', provider: 'google', source: { source: null, medium: null, campaign: null, referrer: 'tiktok.com' } }, NOW)).toContain('Google · มาจาก tiktok.com')
+    expect(signupLine({ name: 'A', provider: 'google' }, NOW)).toContain('**A** · Google')
   })
   it('posts only to Discord, without mentions, waits out one rate limit, and never logs the address', async () => {
     expect(webhookOf({ SIGNUP_DISCORD_WEBHOOK: 'https://evil.co/api/webhooks/1/a' })).toBeNull()
@@ -101,10 +102,10 @@ describe('the Discord line', () => {
 describe('app opens', () => {
   it('writes once per member per Bangkok day, only when open and allowed, and tries again after a failure', async () => {
     const execute = vi.fn(async () => [])
-    const go = (id: string, cookie = '', at = NOW) => recordAppOpen(id, cookie, at, { execute } as any)
+    const go = (id: string, cookie = '', at = NOW, accepted: string | null = PRIVACY_POLICY.version) => recordAppOpen(id, accepted, cookie, at, { execute } as any)
     await go('u1'); expect(execute).toHaveBeenCalledTimes(0)
     vi.stubEnv('MEMBER_TRACE_OPEN', 'on')
-    await go('u1', 'mumate-ca=0'); expect(execute).toHaveBeenCalledTimes(0)
+    await go('u1', 'mumate-ca=0'); await go('u1', '', NOW, '2026-10.1'); await go('u1', '', NOW, null); expect(execute).toHaveBeenCalledTimes(0)
     await go('u1'); await go('u1'); expect(execute).toHaveBeenCalledTimes(1)
     await go('u2'); await go('u1', '', new Date('2026-12-31T17:00:00Z')); expect(execute).toHaveBeenCalledTimes(3) // 00:00 ไทย
     vi.spyOn(console, 'warn').mockImplementation(() => {})
