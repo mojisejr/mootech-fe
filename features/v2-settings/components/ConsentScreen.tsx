@@ -19,7 +19,7 @@ type Impact = { tone: 'subtle' | 'red'; text: string; always?: boolean }
 const PURPOSES: Array<{ kind: string; title: string; sub: string; locked?: boolean; def: boolean; impact?: Impact }> = [
   { kind: 'pdpa', title: 'ใช้วันเกิดเพื่อคำนวณดวงให้คุณ', sub: 'ข้อมูลพื้นฐานที่ทำให้บริการทำงานได้', locked: true, def: true, impact: { tone: 'subtle', always: true, text: 'จำเป็นต่อการให้บริการ ถ้าไม่ยินยอมข้อนี้ กรุณาลบบัญชีแทน' } },
   { kind: 'history', title: 'เก็บประวัติการดูดวง', sub: 'ทำให้กลับมาดูผลเก่าและให้คำทำนายต่อเนื่องได้', def: true, impact: { tone: 'red', text: 'ปิดแล้ว: ประวัติที่บันทึกไว้จะถูกลบ และดูผลย้อนหลังไม่ได้' } },
-  { kind: 'analytics', title: 'ใช้ข้อมูลเพื่อพัฒนาคำทำนาย', sub: 'วิเคราะห์แบบไม่ระบุตัวตนเพื่อปรับความแม่นยำ', def: true, impact: { tone: 'red', text: 'ปิดแล้ว: ใช้งานได้ตามปกติทุกอย่าง' } },
+  { kind: 'analytics', title: 'ใช้ข้อมูลการใช้งานเพื่อพัฒนาและดูแลคุณ', sub: 'เช่น คุณมาจากช่องทางไหน เปิดแอปวันไหน ทีมงานดูเป็นรายคนได้', def: true, impact: { tone: 'red', text: 'ปิดแล้ว: เราหยุดบันทึกข้อมูลส่วนนี้ ใช้งานได้ตามปกติทุกอย่าง' } },
   { kind: AI_TRAINING_KIND, title: AI_TRAINING_TITLE, sub: AI_TRAINING_SUB, def: false, impact: { tone: 'red', text: AI_TRAINING_OFF_IMPACT } },
   // slice 11 — FOMO 03: off until the member turns it on (owner, 2026-12-01). Read by lib/v2/friends-opened.
   { kind: FRIEND_ACTIVITY_KIND, title: FRIEND_ACTIVITY_TITLE, sub: FRIEND_ACTIVITY_SUB, def: false },
