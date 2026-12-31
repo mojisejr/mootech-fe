@@ -79,7 +79,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!user) {
       return res.status(400).json({ status: 400, error: 'User not found.' })
     }
-    void recordAppOpen(userId, req.headers.cookie ?? '') // the customer table on bdash; never waited for
     // bigint columns come back as strings via postgres.js -> coerce to number (TypeORM parity)
     if (user.used_point != null) user.used_point = Number(user.used_point)
     if (user.total_point != null) user.total_point = Number(user.total_point)
@@ -121,6 +120,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             expireAt: memberPayment ? (memberPayment.expire_at ?? null) : null,
           })
 
+    // The customer table on bdash. After this member's own reads, and never waited for.
+    void recordAppOpen(userId, req.headers?.cookie ?? '')
     return res.status(200).json({
       ...user,
       payment: {

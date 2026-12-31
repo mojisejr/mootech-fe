@@ -29,8 +29,10 @@ export async function recordAppOpen(userId: string, cookieHeader: string, now = 
   if (day !== seenDay) { seenDay = day; seen.clear() }
   if (seen.has(userId)) return
   seen.add(userId)
-  await exec.execute(sql`INSERT INTO member_app_open (user_id, day) VALUES (${userId}, ${day}::date) ON CONFLICT DO NOTHING`).catch((e) => {
+  try {
+    await exec.execute(sql`INSERT INTO member_app_open (user_id, day) VALUES (${userId}, ${day}::date) ON CONFLICT DO NOTHING`)
+  } catch (e) {
     seen.delete(userId)
     say('open')(e)
-  })
+  }
 }
