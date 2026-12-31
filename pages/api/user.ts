@@ -6,6 +6,7 @@
 // #383 additionally attaches a `membership` composite ({ isPaid, tier, source }) so a v2 screen can show
 // WHICH package level a member holds, not just paid/free. It is a PURE ADDITION: every pre-existing key —
 // `payment.*` included — keeps its exact value and type, and no v1 consumer reads the new one.
+import { recordAppOpen } from '@/lib/crm/member-trace'
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
@@ -78,6 +79,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!user) {
       return res.status(400).json({ status: 400, error: 'User not found.' })
     }
+    void recordAppOpen(userId, req.headers.cookie ?? '') // the customer table on bdash; never waited for
     // bigint columns come back as strings via postgres.js -> coerce to number (TypeORM parity)
     if (user.used_point != null) user.used_point = Number(user.used_point)
     if (user.total_point != null) user.total_point = Number(user.total_point)

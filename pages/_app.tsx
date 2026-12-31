@@ -1,3 +1,4 @@
+import FirstSource from "@/components/crm/FirstSource";
 import "@/styles/globals.css";
 import "@/styles/what-if.css";
 import "leaflet/dist/leaflet.css";
@@ -108,6 +109,7 @@ export default function App({ Component, pageProps: { session, ...pageProps } }:
           <LiffStateRoute />
           {/* Analytics identity: watches the member id land and sends login + user_id once per login. */}
           {!privatePlanner && <AnalyticsIdentity />}
+          {!privatePlanner && <FirstSource />}
           {/* #399 — a single render throw used to blank the whole app. The boundary keeps the
               rest of the page recoverable (reload / home) and still logs the trace. */}
           <AppErrorBoundary>
