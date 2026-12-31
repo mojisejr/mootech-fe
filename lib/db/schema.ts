@@ -1305,6 +1305,20 @@ export const renewalOfferClock = pgTable("renewal_offer_clock", {
 	startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [primaryKey({ columns: [table.userId, table.packageExpireAt] })]);
 
+// member_first_source + member_app_open (migration 0050) — written by lib/crm, read by bdash in bazi-sft-dataset.
+export const memberFirstSource = pgTable("member_first_source", {
+	userId: text("user_id").primaryKey().notNull(),
+	source: text(),
+	medium: text(),
+	campaign: text(),
+	referrer: text(),
+	createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+export const memberAppOpen = pgTable("member_app_open", {
+	userId: text("user_id").notNull(),
+	day: date().notNull(),
+}, (table) => [primaryKey({ columns: [table.userId, table.day] })]);
+
 // book_order (#3 ซินแสนุ้ย 2026-09-15) — ออเดอร์หนังสือ "Your Life Code" (ฟอร์มในแอป + จ่าย PromptPay).
 // ฟิลด์ตามฟอร์มจริง forms.gle/Lf5f7HUdoj3TvKVk9. รูปแบบ PDF/PHYSICAL (เล่มโชว์ที่อยู่จัดส่ง). status:
 // NEW=สร้างตอนกรอก, PAID=ผูก charge หลังจ่ายสำเร็จ (v2_payment tier_code='BOOK'). ดู migration 0029.

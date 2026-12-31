@@ -29,6 +29,10 @@ const SETTING = {
   /** the renewal offer: the last 7 days of a bought monthly package (lib/v2/renewal-offer). That module also asks
    *  for the setting to be SET: unset is closed everywhere, staging too. Closed = its code is refused too. */
   renewalOffer: (env: Env) => env.RENEWAL_OFFER_OPEN,
+  /** one line in the team's Discord room for each new member (lib/crm/signup-notice) */
+  signupNotice: (env: Env) => env.SIGNUP_NOTICE_OPEN,
+  /** where a new member came from, and the days a member opened the app (lib/crm/member-trace) */
+  memberTrace: (env: Env) => env.MEMBER_TRACE_OPEN,
 }
 export type ReleasePart = keyof typeof SETTING
 

@@ -490,6 +490,7 @@ export default defineConfig({
       'scripts/planner-guest-db.test.ts',
       'scripts/planner-my-books.test.tsx',
       'scripts/planner-support-clean.test.tsx',
+      'scripts/crm-signup.test.ts',
     ],
   },
   resolve: {
