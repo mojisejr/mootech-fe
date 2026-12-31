@@ -1,12 +1,14 @@
 // lib/crm/member-trace.ts — the two things the customer table can not know from what the app already stores: where a
 // member came from, and the days they opened the app. Closed on production until MEMBER_TRACE_OPEN is set
-// (lib/release/parts). Neither may slow down or fail what the member is doing: callers do not wait, errors are logged.
+// (lib/release/parts), and only for a member who has accepted the CURRENT privacy policy, which is the one that says
+// so (2026-12.1; the business team, 2026-12-31). Neither may slow down or fail what the member is doing: callers do not wait, errors are logged.
 import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { analyticsAllowed } from '@/lib/analytics/consent'
 import { releaseOpen } from '@/lib/release/parts'
 import { bkkDateStr } from '@/lib/usage-core'
-import type { FirstSource } from './first-source'
+import { PDPA_POLICY_VERSION } from '@/constants/pdpa'
+import { decodeFirstSource, FIRST_SOURCE_COOKIE, type FirstSource } from './first-source'
 
 type Exec = Pick<typeof db, 'execute'>
 const say = (what: string) => (e: unknown) => console.warn(`[member-trace] ${what} not saved`, e instanceof Error ? e.message.split('\n')[0] : 'unknown error')
@@ -22,9 +24,16 @@ let seenDay = ''
 const seen = new Set<string>()
 export function clearSeen(): void { seenDay = ''; seen.clear() }
 
-/** The member's app is open today. cookieHeader carries their analytics switch; switched off = nothing is written. */
-export async function recordAppOpen(userId: string, cookieHeader: string, now = new Date(), exec: Exec = db): Promise<void> {
-  if (!releaseOpen('memberTrace', userId) || !analyticsAllowed(cookieHeader)) return
+/** Called where a new member has just accepted the policy (first run). Never throws. */
+export async function keepFirstSource(userId: string, req: { cookies?: Partial<Record<string, string>>; headers?: { cookie?: string } }, exec: Exec = db): Promise<void> {
+  if (!releaseOpen('memberTrace', userId) || !analyticsAllowed(req.headers?.cookie ?? '')) return
+  const s = decodeFirstSource(req.cookies?.[FIRST_SOURCE_COOKIE])
+  if (s) await saveFirstSource(userId, s, exec)
+}
+
+/** The member's app is open today. accepted = the policy version they accepted last. cookieHeader carries their analytics switch; switched off = nothing is written. */
+export async function recordAppOpen(userId: string, accepted: string | null | undefined, cookieHeader: string, now = new Date(), exec: Exec = db): Promise<void> {
+  if (accepted !== PDPA_POLICY_VERSION || !releaseOpen('memberTrace', userId) || !analyticsAllowed(cookieHeader)) return
   const day = bkkDateStr(now)
   if (day !== seenDay) { seenDay = day; seen.clear() }
   if (seen.has(userId)) return

@@ -23,7 +23,7 @@ const store = vi.hoisted(() => ({ latestPolicyVersion: vi.fn(), recordPolicyCons
 vi.mock('@/lib/v2/consent-store', () => store)
 
 import { PDPA_POLICY_VERSION } from '@/constants/pdpa'
-import { PRIVACY_POLICY, PRIVACY_POLICY_STAMP } from '@/constants/privacy-policy'
+import { PRIVACY_POLICY, PRIVACY_POLICY_STAMP, thaiLongDate } from '@/constants/privacy-policy'
 import { needsReconsent, safeNext } from '@/lib/home/first-run-gate'
 import { checkPolicyStamp, policyContentSha256 } from '@/lib/privacy/policy-stamp'
 import { AI_TRAINING_KIND, AI_TRAINING_SUB, AI_TRAINING_TITLE, AI_TRAINING_VERSION } from '@/features/v2-privacy/aiTraining'
@@ -268,7 +268,7 @@ describe('R6 words, policy page, stamp', () => {
 
   it('policy page shows the version, the effective date and the AI section', () => {
     render(<PrivacyPolicyPage />)
-    expect(screen.getByTestId('policy-version').textContent).toBe(`ฉบับ ${PRIVACY_POLICY.version} · มีผลตั้งแต่ 24 ตุลาคม 2569`)
+    expect(screen.getByTestId('policy-version').textContent).toBe(`ฉบับ ${PRIVACY_POLICY.version} · มีผลตั้งแต่ ${thaiLongDate(PRIVACY_POLICY.effectiveDate)}`)
     expect(document.getElementById('ai')?.textContent).toContain('สิทธิในการปิดการใช้งานและถอนความยินยอม:')
   })
 

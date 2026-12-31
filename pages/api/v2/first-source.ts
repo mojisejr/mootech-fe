@@ -1,5 +1,5 @@
 // POST /api/v2/first-source — a landing page tells the server which link or site brought this visitor. The first answer
-// wins and stays in an httpOnly cookie for 30 days, read once when they sign up (lib/crm/after-signup). Closed
+// wins and stays in an httpOnly cookie for 30 days, read once when they accept the policy in first run (lib/crm/member-trace). Closed
 // (MEMBER_TRACE_OPEN) or analytics switched off = no cookie. Always 204: the page has nothing to do with the answer.
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { analyticsAllowed } from '@/lib/analytics/consent'
